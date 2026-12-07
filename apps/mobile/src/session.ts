@@ -1,9 +1,10 @@
 import type { User } from '@hector/protocol';
 import { useEffect, useState } from 'react';
-import { api } from './app-context';
+import { api, apiReady } from './app-context';
 
 async function check(): Promise<boolean> {
   try {
+    await apiReady();
     await api.me();
     return true;
   } catch {

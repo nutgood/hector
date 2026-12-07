@@ -42,8 +42,39 @@ const secureTokenStore: TokenStore = {
 
 const isWeb = Platform.OS === 'web';
 
+const SERVER_URL_KEY = 'hector.serverUrl';
+
+let nativeServerUrl = '';
+
+const serverUrlReady: Promise<void> = isWeb
+  ? Promise.resolve()
+  : getItemAsync(SERVER_URL_KEY)
+      .then((value) => {
+        if (value !== null) {
+          nativeServerUrl = value;
+        }
+      })
+      .catch(() => undefined);
+
+export function apiReady(): Promise<void> {
+  return serverUrlReady;
+}
+
+export function setNativeServerUrl(url: string): void {
+  nativeServerUrl = url;
+}
+
+export function savedServerUrl(): Promise<string> {
+  return serverUrlReady.then(() => nativeServerUrl);
+}
+
+export function saveServerUrl(url: string): Promise<void> {
+  nativeServerUrl = url;
+  return setItemAsync(SERVER_URL_KEY, url);
+}
+
 export const api = createApi({
-  baseUrl: isWeb ? sameOriginBaseUrl() : '',
+  baseUrl: () => (isWeb ? sameOriginBaseUrl() : nativeServerUrl),
   mode: isWeb ? 'web' : 'native',
   tokenStore: isWeb ? emptyTokenStore : secureTokenStore,
 });

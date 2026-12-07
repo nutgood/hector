@@ -53,15 +53,28 @@ export function sameOriginBaseUrl(): string {
 
 type Parser<T> = { safeParse(value: unknown): { success: boolean; data?: T } };
 
-export type ApiOptions = { baseUrl: string; mode: 'web' | 'native'; tokenStore: TokenStore };
+export type ApiOptions = { baseUrl: string | (() => string); mode: 'web' | 'native'; tokenStore: TokenStore };
+
+export function toApiError(response: Response, payload: unknown): ApiError {
+  const parsed = ErrorBody.safeParse(payload);
+  if (parsed.success) {
+    return new ApiError(response.status, parsed.data.error.code, parsed.data.error.message);
+  }
+  return new ApiError(response.status, 'bad_response', 'unexpected error response');
+}
 
 export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
-  const root = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   let refreshInFlight: Promise<void> | null = null;
 
-  async function send(path: string, method: string, body?: unknown): Promise<Response> {
+  function resolveRoot(): string {
+    const value = typeof baseUrl === 'function' ? baseUrl() : baseUrl;
+    return value.endsWith('/') ? value.slice(0, -1) : value;
+  }
+
+  async function send(path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+    const isForm = body instanceof FormData;
     const headers: Record<string, string> = {};
-    if (body !== undefined) {
+    if (body !== undefined && !isForm) {
       headers['content-type'] = 'application/json';
     }
     if (mode === 'native') {
@@ -70,11 +83,12 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
         headers.authorization = `Bearer ${tokens.accessToken}`;
       }
     }
-    return fetch(`${root}/api/v1${path}`, {
+    return fetch(`${resolveRoot()}/api/v1${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       credentials: mode === 'web' ? 'include' : 'omit',
+      signal,
     });
   }
 
@@ -89,18 +103,10 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
     }
   }
 
-  function apiError(response: Response, payload: unknown): ApiError {
-    const parsed = ErrorBody.safeParse(payload);
-    if (parsed.success) {
-      return new ApiError(response.status, parsed.data.error.code, parsed.data.error.message);
-    }
-    return new ApiError(response.status, 'bad_response', 'unexpected error response');
-  }
-
   async function parseOk<T>(response: Response, schema: Parser<T>): Promise<T> {
     const payload = await readJson(response);
     if (!response.ok) {
-      throw apiError(response, payload);
+      throw toApiError(response, payload);
     }
     const parsed = schema.safeParse(payload);
     if (!parsed.success || parsed.data === undefined) {
@@ -112,7 +118,7 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
   async function parseOkVoid(response: Response): Promise<void> {
     const payload = await readJson(response);
     if (!response.ok) {
-      throw apiError(response, payload);
+      throw toApiError(response, payload);
     }
   }
 
@@ -156,7 +162,7 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
   async function request<T>(path: string, method: string, schema: Parser<T>, body?: unknown): Promise<T> {
     const response = await send(path, method, body);
     if (response.status === 401) {
-      const failure = apiError(response, await readJson(response));
+      const failure = toApiError(response, await readJson(response));
       if (failure.code !== 'session_expired') {
         throw failure;
       }
@@ -169,7 +175,7 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
   async function requestVoid(path: string, method: string, body?: unknown): Promise<void> {
     const response = await send(path, method, body);
     if (response.status === 401) {
-      const failure = apiError(response, await readJson(response));
+      const failure = toApiError(response, await readJson(response));
       if (failure.code !== 'session_expired') {
         throw failure;
       }
@@ -240,6 +246,8 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
   return {
     request,
     requestVoid,
+    send,
+    refresh,
     me,
     logout,
     loginOptions,
