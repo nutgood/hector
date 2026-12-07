@@ -12,12 +12,14 @@ import { getConnInfo } from 'hono/bun';
 import { createApp } from './app';
 import { createAuditWriter } from './audit';
 import { createPgRateLimiter } from './auth/rate-limit';
+import { sweepInterruptedTurns } from './chat/sweep';
 import { runAdminCommand } from './cli/admin';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
 import { createWsRuntime, startServer } from './server';
 
 const usage = 'usage: hector-server [serve|migrate|admin]';
+const TURN_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 function reportConfigError(err: ConfigError): void {
   for (const issue of err.issues) {
@@ -55,12 +57,20 @@ async function serve(config: Config): Promise<void> {
   });
   const running = startServer(deps, app, { ws });
   logger.info({ port: running.port }, 'listening');
+  const sweepTurns = (): void => {
+    void sweepInterruptedTurns(deps).catch((err: unknown) => {
+      logger.error({ err }, 'interrupted turn sweep failed');
+    });
+  };
+  sweepTurns();
+  const sweepTimer = setInterval(sweepTurns, TURN_SWEEP_INTERVAL_MS);
   let closing = false;
   const shutdown = (): void => {
     if (closing) {
       return;
     }
     closing = true;
+    clearInterval(sweepTimer);
     void (async () => {
       logger.info('shutting down');
       await running.shutdown();

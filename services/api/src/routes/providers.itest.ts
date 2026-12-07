@@ -404,6 +404,12 @@ describe('loadProviderConfigs', () => {
         name: 'Keyless',
         kind: 'anthropic',
         models: ['m2'],
+        enabled: true,
+      });
+      const disabled = await createProvider(admin, {
+        name: 'Off',
+        kind: 'openai',
+        models: ['m3'],
         enabled: false,
       });
       const configs = await loadProviderConfigs(admin.ctx.deps);
@@ -412,13 +418,41 @@ describe('loadProviderConfigs', () => {
         kind: 'openai',
         baseUrl: null,
         apiKey,
+        models: ['m1'],
       });
       expect(configs.get(withoutKey.provider.id)).toEqual({
         id: withoutKey.provider.id,
         kind: 'anthropic',
         baseUrl: null,
         apiKey: null,
+        models: ['m2'],
       });
+      expect(configs.has(disabled.provider.id)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a disabled provider is not loaded',
+    async () => {
+      const admin = await makeActor('admin');
+      const off = await createProvider(admin, {
+        name: 'Later Off',
+        kind: 'openai',
+        models: ['m1'],
+        enabled: true,
+      });
+      const enabledBefore = await loadProviderConfigs(admin.ctx.deps);
+      expect(enabledBefore.has(off.provider.id)).toBe(true);
+      const patched = await admin.app.request(`/api/v1/admin/providers/${off.provider.id}`, {
+        method: 'PATCH',
+        headers: jsonBearer(admin.access),
+        body: JSON.stringify({ enabled: false }),
+      });
+      expect(patched.status).toBe(200);
+      await patched.body?.cancel();
+      const configs = await loadProviderConfigs(admin.ctx.deps);
+      expect(configs.has(off.provider.id)).toBe(false);
     },
     TEST_TIMEOUT_MS,
   );

@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'bun:test';
 import { languageModel } from './providers';
-import { streamChat } from './stream-chat';
+import { type ProviderErrorInfo, streamChat } from './stream-chat';
 import { startMockModelServer } from './test-mock-server';
 import type { ChatAttachment, ChatMessage, ModelRef, ProviderConfig, StreamEvent } from './types';
 
@@ -40,6 +40,7 @@ async function collect(
     messages?: ChatMessage[];
     signal?: AbortSignal;
     fetch?: typeof fetch;
+    onProviderError?: (info: ProviderErrorInfo) => void;
   } = {},
 ): Promise<StreamEvent[]> {
   const events: StreamEvent[] = [];
@@ -50,6 +51,7 @@ async function collect(
     messages: options.messages ?? [userMessage('hello')],
     signal: options.signal ?? new AbortController().signal,
     fetch: options.fetch,
+    onProviderError: options.onProviderError,
   })) {
     events.push(event);
   }
@@ -99,21 +101,30 @@ test('errors without fallback when the stream fails after the first delta', asyn
     { type: 'start', model: 'srv/dies-midway' },
     { type: 'delta', text: 'partial ' },
   ]);
-  expect(events[2]?.type).toBe('error');
+  expect(events[2]).toEqual({ type: 'error', message: 'The model provider returned an error' });
   expect(mock.requestCount('dies-midway')).toBe(1);
   expect(mock.requestCount('backup-unused')).toBe(0);
 });
 
-test('emits a single sanitized error when every ref fails', async () => {
+test('emits a single fixed error when every ref fails', async () => {
   mock.setScript('bad-a', { deltas: [], status: 500, errorBody: 'boom '.repeat(200) });
   mock.setScript('bad-b', { deltas: [], status: 503 });
   const events = await collect([ref('bad-a'), ref('bad-b')]);
-  expect(events.map((event) => event.type)).toEqual(['error']);
-  const message = events[0]?.type === 'error' ? events[0].message : '';
-  expect(message.length).toBeGreaterThan(0);
-  expect(message.length).toBeLessThanOrEqual(300);
+  expect(events).toEqual([{ type: 'error', message: 'The model provider returned an error' }]);
   expect(mock.requestCount('bad-a')).toBe(1);
   expect(mock.requestCount('bad-b')).toBe(1);
+});
+
+test('keeps provider error details out of the events and reports them through onProviderError', async () => {
+  mock.setScript('unauthorized', { deltas: [], status: 401, errorBody: 'invalid api key sk-secret-123' });
+  const infos: ProviderErrorInfo[] = [];
+  const events = await collect([ref('unauthorized')], {
+    onProviderError: (info) => {
+      infos.push(info);
+    },
+  });
+  expect(events).toEqual([{ type: 'error', message: 'The model provider returned an error' }]);
+  expect(infos).toEqual([{ model: 'srv/unauthorized', status: 401, name: 'AI_APICallError' }]);
 });
 
 test('skips refs whose provider is missing', async () => {

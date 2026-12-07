@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { type MockModelServer, startMockModelServer } from '@hector/agent-core/test-mock-server';
 import { FakeClock } from '@hector/core';
-import { messages, withUser } from '@hector/db';
+import { eq, messages, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http/env';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
-import { markTurnCrashed } from './chat';
+import { finalizeTurn, markTurnCrashed } from './chat';
 
 const TEST_TIMEOUT_MS = 60_000;
 const POLL_TIMEOUT_MS = 5_000;
@@ -20,6 +20,7 @@ const MOCK_MODELS = [
   'disconnect-model',
   'slow',
   'vision-model',
+  'secret-401',
 ];
 
 let tdb: TestDatabase;
@@ -76,6 +77,44 @@ async function createThreadOk(actor: Harness, body: Record<string, unknown> = {}
   });
   expect(res.status).toBe(201);
   return ((await res.json()) as { thread: { id: string } }).thread.id;
+}
+
+async function createProviderOk(actor: Harness, body: Record<string, unknown>): Promise<string> {
+  const res = await actor.app.request('/api/v1/admin/providers', {
+    method: 'POST',
+    headers: jsonBearer(actor.access),
+    body: JSON.stringify(body),
+  });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { provider: { id: string } }).provider.id;
+}
+
+async function patchProviderOk(actor: Harness, id: string, body: Record<string, unknown>): Promise<void> {
+  const res = await actor.app.request(`/api/v1/admin/providers/${id}`, {
+    method: 'PATCH',
+    headers: jsonBearer(actor.access),
+    body: JSON.stringify(body),
+  });
+  expect(res.status).toBe(200);
+  await res.body?.cancel();
+}
+
+async function insertAssistantStreaming(tdb: TestDatabase, userId: string, threadId: string): Promise<string> {
+  return withUser(tdb.app, { userId, role: 'member' }, async (tx) => {
+    const rows = await tx
+      .insert(messages)
+      .values({ threadId, userId, role: 'assistant', content: '', status: 'streaming' })
+      .returning({ id: messages.id });
+    const row = rows[0];
+    if (row === undefined) {
+      throw new Error('assistant insert returned no row');
+    }
+    return row.id;
+  });
+}
+
+function memberAuth(actor: Harness): { userId: string; role: 'member'; deviceId: string; via: 'bearer' } {
+  return { userId: actor.userId, role: 'member', deviceId: 'itest-device', via: 'bearer' };
 }
 
 interface MessageJson {
@@ -507,6 +546,147 @@ test(
     const parts = last?.content as { type: string; text?: string; image_url?: { url: string } }[];
     expect(parts[0]).toEqual({ type: 'text', text: 'look' });
     expect(parts[1]?.image_url?.url).toBe('data:image/png;base64,AQID');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a provider error only ever shows the fixed message in events, the row and the logs',
+  async () => {
+    mock.setScript('secret-401', { deltas: [], status: 401, errorBody: 'invalid api key sk-secret-123' });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('secret-401')]);
+    const threadId = await createThreadOk(actor);
+
+    const events = await readEvents(await send(actor, threadId, { content: 'go' }));
+    expect(events).toEqual([{ type: 'error', message: 'The model provider returned an error' }]);
+
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('error');
+    expect(assistant.error).toBe('The model provider returned an error');
+    expect(actor.ctx.logs.join('\n')).not.toContain('sk-secret-123');
+    expect(actor.ctx.logs.some((line) => line.includes('chat provider error'))).toBe(true);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a disabled provider in the chain is skipped',
+  async () => {
+    mock.setScript('p2-model', { deltas: [], status: 500, errorBody: 'p2 must not be called' });
+    mock.setScript('chat-model', { deltas: ['after skip'], usage: { input: 1, output: 1 } });
+    const admin = await makeActor('admin');
+    const secondId = await createProviderOk(admin, {
+      name: 'Second',
+      kind: 'openai_compatible',
+      baseUrl: `${mock.baseUrl}/v1`,
+      apiKey: 'second-key',
+      models: ['p2-model'],
+      enabled: true,
+    });
+    const actor = await makeActor('member');
+    await putChain(actor, [`${secondId}/p2-model`, modelRef('chat-model')]);
+    await patchProviderOk(admin, secondId, { enabled: false });
+
+    const threadId = await createThreadOk(actor);
+    const events = await readEvents(await send(actor, threadId, { content: 'go' }));
+    expect(events[0]?.model).toBe(modelRef('chat-model'));
+    expect(events.at(-1)?.type).toBe('finish');
+    expect(mock.requestCount('p2-model')).toBe(0);
+
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('complete');
+    expect(assistant.content).toBe('after skip');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a model removed from its provider is skipped',
+  async () => {
+    mock.setScript('doomed-model', { deltas: [], status: 500, errorBody: 'doomed must not be called' });
+    mock.setScript('kept-model', { deltas: ['kept wins'], usage: { input: 2, output: 1 } });
+    const admin = await makeActor('admin');
+    const thirdId = await createProviderOk(admin, {
+      name: 'Third',
+      kind: 'openai_compatible',
+      baseUrl: `${mock.baseUrl}/v1`,
+      apiKey: 'third-key',
+      models: ['doomed-model', 'kept-model'],
+      enabled: true,
+    });
+    const actor = await makeActor('member');
+    await putChain(actor, [`${thirdId}/doomed-model`, `${thirdId}/kept-model`]);
+    await patchProviderOk(admin, thirdId, { models: ['kept-model'] });
+
+    const threadId = await createThreadOk(actor);
+    const events = await readEvents(await send(actor, threadId, { content: 'go' }));
+    expect(events.map((event) => event.type)).toEqual(['start', 'delta', 'finish']);
+    expect(events[0]?.model).toBe(`${thirdId}/kept-model`);
+    expect(mock.requestCount('doomed-model')).toBe(0);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a chain whose entries are all filtered out gets 400 No model configured',
+  async () => {
+    const admin = await makeActor('admin');
+    const fourthId = await createProviderOk(admin, {
+      name: 'Fourth',
+      kind: 'openai_compatible',
+      baseUrl: `${mock.baseUrl}/v1`,
+      apiKey: 'fourth-key',
+      models: ['solo-model'],
+      enabled: true,
+    });
+    const actor = await makeActor('member');
+    await putChain(actor, [`${fourthId}/solo-model`]);
+    await patchProviderOk(admin, fourthId, { enabled: false });
+
+    const threadId = await createThreadOk(actor);
+    const res = await send(actor, threadId, { content: 'hello' });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: { code?: string; message?: string } };
+    expect(body.error?.code).toBe('bad_request');
+    expect(body.error?.message).toBe('No model configured');
+    expect((await getThread(actor, threadId)).messages).toEqual([]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'the terminal write survives one failed attempt',
+  async () => {
+    const actor = await makeActor('member');
+    const threadId = await createThreadOk(actor);
+    const assistantId = await insertAssistantStreaming(tdb, actor.userId, threadId);
+
+    let attempts = 0;
+    await finalizeTurn(
+      actor.ctx.deps,
+      memberAuth(actor),
+      { threadId, assistantId, setTitle: null },
+      { content: 'retried', model: modelRef('chat-model'), usage: null, status: 'complete', error: null },
+      async (deps, auth, args, outcome) => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new Error('transient write failure');
+        }
+        await withUser(deps.db.app, { userId: auth.userId, role: auth.role }, (tx) =>
+          tx
+            .update(messages)
+            .set({ content: outcome.content, status: outcome.status })
+            .where(eq(messages.id, args.assistantId)),
+        );
+      },
+    );
+
+    expect(attempts).toBe(2);
+    expect(actor.ctx.logs.some((line) => line.includes('chat terminal write retry'))).toBe(true);
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('complete');
+    expect(assistant.content).toBe('retried');
   },
   TEST_TIMEOUT_MS,
 );

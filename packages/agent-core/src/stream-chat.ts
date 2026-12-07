@@ -1,9 +1,23 @@
-import { type FilePart, type LanguageModelUsage, type ModelMessage, streamText, type TextPart } from 'ai';
+import {
+  APICallError,
+  type FilePart,
+  type LanguageModelUsage,
+  type ModelMessage,
+  StreamProviderError,
+  streamText,
+  type TextPart,
+} from 'ai';
 import { languageModel } from './providers';
 import type { ChatMessage, ModelRef, ProviderConfig, StreamEvent, TokenUsage } from './types';
 
-const MAX_ERROR_MESSAGE_LENGTH = 300;
+const PROVIDER_ERROR_MESSAGE = 'The model provider returned an error';
 const NO_OUTPUT_MESSAGE = 'No model produced a response';
+
+export interface ProviderErrorInfo {
+  model: string;
+  status: number | null;
+  name: string;
+}
 
 export async function* streamChat(input: {
   chain: ModelRef[];
@@ -12,8 +26,12 @@ export async function* streamChat(input: {
   messages: ChatMessage[];
   signal: AbortSignal;
   fetch?: typeof fetch;
+  onProviderError?: (info: ProviderErrorInfo) => void;
 }): AsyncGenerator<StreamEvent> {
   let lastError: unknown;
+  const report = (model: string, error: unknown): void => {
+    input.onProviderError?.({ model, status: providerErrorStatus(error), name: errorName(error) });
+  };
   for (const ref of input.chain) {
     if (input.signal.aborted) return;
     const config = input.providers.get(ref.providerId);
@@ -29,6 +47,7 @@ export async function* streamChat(input: {
         messages: toModelMessages(input.messages),
         abortSignal: input.signal,
         maxRetries: 0,
+        onError: () => {},
       });
       for await (const part of result.fullStream) {
         if (input.signal.aborted) return;
@@ -45,8 +64,9 @@ export async function* streamChat(input: {
         } else if (part.type === 'error') {
           if (input.signal.aborted) return;
           lastError = part.error;
+          report(model, part.error);
           if (started) {
-            yield { type: 'error', message: errorMessage(part.error) };
+            yield { type: 'error', message: PROVIDER_ERROR_MESSAGE };
             return;
           }
           failedBeforeStart = true;
@@ -60,14 +80,15 @@ export async function* streamChat(input: {
     } catch (error) {
       if (input.signal.aborted) return;
       lastError = error;
+      report(model, error);
       if (started) {
-        yield { type: 'error', message: errorMessage(error) };
+        yield { type: 'error', message: PROVIDER_ERROR_MESSAGE };
         return;
       }
     }
   }
   if (input.signal.aborted) return;
-  yield { type: 'error', message: lastError === undefined ? NO_OUTPUT_MESSAGE : errorMessage(lastError) };
+  yield { type: 'error', message: lastError === undefined ? NO_OUTPUT_MESSAGE : PROVIDER_ERROR_MESSAGE };
 }
 
 function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
@@ -101,8 +122,13 @@ function toUsage(usage: LanguageModelUsage): TokenUsage {
   };
 }
 
-function errorMessage(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error);
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return (flat === '' ? 'model request failed' : flat).slice(0, MAX_ERROR_MESSAGE_LENGTH);
+function providerErrorStatus(error: unknown): number | null {
+  if (error instanceof APICallError || error instanceof StreamProviderError) {
+    return error.statusCode ?? null;
+  }
+  return null;
+}
+
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : 'unknown';
 }

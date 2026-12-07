@@ -1,5 +1,5 @@
 import { open } from '@hector/core';
-import { providers } from '@hector/db';
+import { eq, providers } from '@hector/db';
 import { ProviderKind, type ProviderKind as ProviderKindType } from '@hector/protocol';
 import type { Deps } from '../deps';
 
@@ -8,6 +8,7 @@ export interface ProviderRuntimeConfig {
   kind: ProviderKindType;
   baseUrl: string | null;
   apiKey: string | null;
+  models: string[];
 }
 
 function providerKind(value: string): ProviderKindType {
@@ -19,7 +20,7 @@ function providerKind(value: string): ProviderKindType {
 }
 
 export async function loadProviderConfigs(deps: Deps): Promise<Map<string, ProviderRuntimeConfig>> {
-  const rows = await deps.db.auth.select().from(providers);
+  const rows = await deps.db.auth.select().from(providers).where(eq(providers.enabled, true));
   const configs = new Map<string, ProviderRuntimeConfig>();
   for (const row of rows) {
     configs.set(row.id, {
@@ -27,6 +28,7 @@ export async function loadProviderConfigs(deps: Deps): Promise<Map<string, Provi
       kind: providerKind(row.kind),
       baseUrl: row.baseUrl,
       apiKey: row.apiKeyEnc === null ? null : await open(row.apiKeyEnc, deps.secretKey),
+      models: row.models,
     });
   }
   return configs;

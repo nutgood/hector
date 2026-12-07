@@ -3,6 +3,7 @@ import {
   type ChatAttachment,
   type ChatMessage,
   type ModelRef,
+  type ProviderConfig,
   streamChat,
   type TokenUsage,
 } from '@hector/agent-core';
@@ -12,7 +13,7 @@ import { IdParam, MessageRole, SendMessageRequest, StreamEvent } from '@hector/p
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { requireSession } from '../auth/require-session';
-import { loadProviderConfigs } from '../chat/providers';
+import { loadProviderConfigs, type ProviderRuntimeConfig } from '../chat/providers';
 import { beginTurn, cancelTurn, type TurnSlot } from '../chat/turns';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
@@ -134,6 +135,21 @@ function buildChain(threadModel: string | null, userChain: string[]): ModelRef[]
   return chain;
 }
 
+function usableChain(chain: ModelRef[], configs: Map<string, ProviderRuntimeConfig>): ModelRef[] {
+  return chain.filter((ref) => {
+    const config = configs.get(ref.providerId);
+    return config !== undefined && config.models.includes(ref.modelId);
+  });
+}
+
+function modelConfigs(configs: Map<string, ProviderRuntimeConfig>): Map<string, ProviderConfig> {
+  const models = new Map<string, ProviderConfig>();
+  for (const [id, config] of configs) {
+    models.set(id, { id: config.id, kind: config.kind, baseUrl: config.baseUrl, apiKey: config.apiKey });
+  }
+  return models;
+}
+
 async function planTurn(deps: Deps, auth: AuthContext, threadId: string, body: SendMessageRequest): Promise<TurnPlan> {
   return withUser(deps.db.app, dbCtx(auth), async (tx) => {
     const threadRows = await tx
@@ -248,7 +264,7 @@ async function writeProgress(deps: Deps, auth: AuthContext, assistantId: string,
   }
 }
 
-interface TurnOutcome {
+export interface TurnOutcome {
   content: string;
   model: string | null;
   usage: TokenUsage | null;
@@ -256,10 +272,20 @@ interface TurnOutcome {
   error: string | null;
 }
 
-async function finalizeTurn(
+interface FinalizeArgs {
+  threadId: string;
+  assistantId: string;
+  setTitle: string | null;
+}
+
+type TerminalWrite = (deps: Deps, auth: AuthContext, args: FinalizeArgs, outcome: TurnOutcome) => Promise<void>;
+
+const TERMINAL_WRITE_RETRY_DELAYS_MS = [100, 500];
+
+async function writeTerminalTurn(
   deps: Deps,
   auth: AuthContext,
-  args: { threadId: string; assistantId: string; setTitle: string | null },
+  args: FinalizeArgs,
   outcome: TurnOutcome,
 ): Promise<void> {
   await withUser(deps.db.app, dbCtx(auth), async (tx) => {
@@ -290,6 +316,28 @@ async function finalizeTurn(
   });
 }
 
+export async function finalizeTurn(
+  deps: Deps,
+  auth: AuthContext,
+  args: FinalizeArgs,
+  outcome: TurnOutcome,
+  write: TerminalWrite = writeTerminalTurn,
+): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await write(deps, auth, args, outcome);
+      return;
+    } catch (err) {
+      const delayMs = TERMINAL_WRITE_RETRY_DELAYS_MS[attempt];
+      if (delayMs === undefined) {
+        throw err;
+      }
+      deps.logger.warn({ assistantId: args.assistantId, attempt: attempt + 1 }, 'chat terminal write retry');
+      await Bun.sleep(delayMs);
+    }
+  }
+}
+
 export async function markTurnCrashed(args: {
   deps: Deps;
   auth: AuthContext;
@@ -313,6 +361,7 @@ interface RunTurnArgs {
   threadId: string;
   assistantId: string;
   chain: ModelRef[];
+  providers: Map<string, ProviderRuntimeConfig>;
   history: ChatMessage[];
   setTitle: string | null;
   slot: TurnSlot;
@@ -328,13 +377,14 @@ async function runTurn(args: RunTurnArgs): Promise<void> {
   let error: string | null = null;
   let lastWriteMs = 0;
   try {
-    const providers = await loadProviderConfigs(deps);
     for await (const event of streamChat({
       chain: args.chain,
-      providers,
+      providers: modelConfigs(args.providers),
       system: SYSTEM_PROMPT,
       messages: args.history,
       signal: slot.controller.signal,
+      onProviderError: (info) =>
+        deps.logger.warn({ model: info.model, status: info.status, name: info.name }, 'chat provider error'),
     })) {
       queue.push(event);
       if (event.type === 'delta') {
@@ -384,7 +434,8 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
     const { id: threadId } = IdParam.parse(c.req.param());
     const body = await readJson(c, SendMessageRequest);
     const plan = await planTurn(deps, auth, threadId, body);
-    const chain = buildChain(plan.threadModel, plan.userChain);
+    const providers = await loadProviderConfigs(deps);
+    const chain = usableChain(buildChain(plan.threadModel, plan.userChain), providers);
     if (chain.length === 0) {
       throw new HttpError(400, 'bad_request', 'No model configured');
     }
@@ -401,6 +452,7 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
         threadId,
         assistantId: started.assistantId,
         chain,
+        providers,
         history: started.history,
         setTitle: plan.setTitle,
         slot,
