@@ -80,6 +80,7 @@ export const sessionTokens = pgTable(
   },
   (t) => [
     index('session_tokens_device_id_idx').on(t.deviceId),
+    index('session_tokens_user_id_idx').on(t.userId),
     check('session_tokens_kind_check', sql`${t.kind} in ('access', 'refresh')`),
   ],
 );

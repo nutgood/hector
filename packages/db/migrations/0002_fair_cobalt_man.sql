@@ -1,0 +1,1 @@
+CREATE INDEX "session_tokens_user_id_idx" ON "session_tokens" USING btree ("user_id");
