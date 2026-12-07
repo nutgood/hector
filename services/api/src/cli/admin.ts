@@ -1,13 +1,15 @@
 import { parseArgs } from 'node:util';
-import type { Clock, Config } from '@hector/core';
+import type { Clock, Config, Logger } from '@hector/core';
 import type { Db } from '@hector/db';
 import { CreateInviteRequest } from '@hector/protocol';
 import { createCliInvite } from '../admin/store';
+import { createAuditWriter } from '../audit';
 
 export interface AdminCommandDeps {
   config: Config;
   db: Db;
   clock: Clock;
+  logger: Logger;
   out: (line: string) => void;
   err: (line: string) => void;
 }
@@ -57,12 +59,18 @@ export async function runAdminCommand(argv: string[], deps: AdminCommandDeps): P
   }
 
   const request = parsedRequest.data;
-  const { token } = await createCliInvite(deps.db, {
+  const { inviteId, token } = await createCliInvite(deps.db, {
     name: request.name,
     email: request.email ?? null,
     role: request.role,
     ttlHours: request.ttlHours,
     now: deps.clock.now(),
+  });
+  const audit = createAuditWriter(deps.db, deps.clock, deps.logger);
+  await audit.write({
+    action: 'invite.created',
+    actorUserId: null,
+    data: { inviteId, role: request.role, via: 'cli' },
   });
   deps.out(`${deps.config.publicUrl}/invite#${token}`);
   return 0;

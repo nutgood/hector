@@ -13,7 +13,7 @@ import type { AppEnv } from '../http/env';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { CHALLENGE_TTL_MS } from './constants';
 import { createPgRateLimiter } from './rate-limit';
-import { CounterRegressionError, completeLogin } from './store';
+import { CounterRegressionError, completeLogin, UserInactiveError } from './store';
 import { generateRecoveryCode, generateToken, hashRecoveryCode, hashToken, normalizeRecoveryCode } from './tokens';
 import { uuidToBytes } from './webauthn';
 
@@ -877,6 +877,88 @@ test(
     const res = await post(f.app, '/api/v1/auth/recovery/options', { code });
     expect(res.status).toBe(400);
     expect(await errorCode(res)).toBe('recovery_invalid');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'recovery verify for a user disabled after options is rejected and leaves the code unused',
+  async () => {
+    const f = flow('198.51.100.44');
+    const invite = await seedInvite(f.clock, { name: 'Frozen Mid', email: 'frozen-mid@example.test', role: 'member' });
+    const oldAuth = new SoftAuthenticator({ origin: ORIGIN });
+    const redeemed = await redeem(f, invite.token, oldAuth);
+    const redeemedBody = (await redeemed.json()) as VerifyBody & { recoveryCodes: string[] };
+    const code = redeemedBody.recoveryCodes[0];
+    if (code === undefined) {
+      throw new Error('missing recovery code');
+    }
+    const optionsRes = await post(f.app, '/api/v1/auth/recovery/options', { code });
+    expect(optionsRes.status).toBe(200);
+    const optionsBody = (await optionsRes.json()) as {
+      challengeId: string;
+      options: PublicKeyCredentialCreationOptionsJSON;
+    };
+    const response = await new SoftAuthenticator({ origin: ORIGIN }).register(optionsBody.options);
+    await tdb.auth.update(users).set({ status: 'disabled' }).where(eq(users.id, redeemedBody.user.id));
+
+    const verifyRes = await post(f.app, '/api/v1/auth/recovery/verify', {
+      challengeId: optionsBody.challengeId,
+      code,
+      response,
+      device: { name: 'New Phone', client: 'native' },
+    });
+    expect(verifyRes.status).toBe(400);
+    expect(await errorCode(verifyRes)).toBe('recovery_invalid');
+
+    const unused = await tdb.auth
+      .select({ id: recoveryCodes.id })
+      .from(recoveryCodes)
+      .where(and(eq(recoveryCodes.userId, redeemedBody.user.id), isNull(recoveryCodes.usedAt)));
+    expect(unused.length).toBe(10);
+    const stored = await passkeyRows(redeemedBody.user.id);
+    expect(stored.length).toBe(1);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'login verify for a user disabled after options is rejected and completeLogin refuses the session',
+  async () => {
+    const f = flow('198.51.100.45');
+    const invite = await seedInvite(f.clock, { name: 'Late Ban', email: 'late-ban@example.test', role: 'member' });
+    const auth = new SoftAuthenticator({ origin: ORIGIN });
+    const redeemed = await redeem(f, invite.token, auth);
+    const redeemedBody = (await redeemed.json()) as VerifyBody;
+    const { challengeId, options } = await loginOptions(f);
+    const assertion = await auth.authenticate(options);
+    await tdb.auth.update(users).set({ status: 'disabled' }).where(eq(users.id, redeemedBody.user.id));
+
+    const res = await loginVerify(f, challengeId, assertion);
+    expect(res.status).toBe(401);
+    expect(await errorCode(res)).toBe('passkey_invalid');
+
+    const rows = await passkeyRows(redeemedBody.user.id);
+    const passkeyId = rows[0]?.id;
+    if (passkeyId === undefined) {
+      throw new Error('missing stored passkey');
+    }
+    const device = {
+      userId: redeemedBody.user.id,
+      name: 'Phone',
+      client: 'native' as const,
+      userAgent: 'itest',
+      ip: '198.51.100.45',
+      now: f.clock.now(),
+    };
+    await expect(completeLogin(tdb.auth, { passkeyId, newCounter: 99, device })).rejects.toBeInstanceOf(
+      UserInactiveError,
+    );
+    const userDevices = await tdb.auth
+      .select({ id: devices.id })
+      .from(devices)
+      .where(eq(devices.userId, redeemedBody.user.id));
+    expect(userDevices.length).toBe(1);
   },
   TEST_TIMEOUT_MS,
 );

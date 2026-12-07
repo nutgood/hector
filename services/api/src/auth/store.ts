@@ -573,11 +573,22 @@ export async function findPasskeyByCredentialId(db: Db | Tx, credentialId: strin
 
 export class CounterRegressionError extends Error {}
 
+export class UserInactiveError extends Error {}
+
 export async function completeLogin(
   db: Db,
   input: { passkeyId: string; newCounter: number; device: DeviceSessionInput },
 ): Promise<{ user: User; session: IssuedSession }> {
   return db.transaction(async (tx) => {
+    const locked = await tx
+      .select({ status: users.status })
+      .from(users)
+      .where(eq(users.id, input.device.userId))
+      .limit(1)
+      .for('update');
+    if (locked[0]?.status !== 'active') {
+      throw new UserInactiveError('user is missing or not active');
+    }
     const updated = await tx
       .update(passkeys)
       .set({ signCount: input.newCounter, lastUsedAt: input.device.now })
@@ -644,6 +655,15 @@ export async function recoverWithCode(
   const now = input.device.now;
   try {
     return await db.transaction(async (tx) => {
+      const locked = await tx
+        .select({ status: users.status })
+        .from(users)
+        .where(eq(users.id, input.userId))
+        .limit(1)
+        .for('update');
+      if (locked[0]?.status !== 'active') {
+        throw new UserInactiveError('user is missing or not active');
+      }
       const spent = await tx
         .update(recoveryCodes)
         .set({ usedAt: now })
@@ -671,7 +691,7 @@ export async function recoverWithCode(
       return { user, session, remainingRecoveryCodes: remaining[0]?.total ?? 0 };
     });
   } catch (err) {
-    if (err instanceof RecoveryCodeSpentError) {
+    if (err instanceof RecoveryCodeSpentError || err instanceof UserInactiveError) {
       return null;
     }
     throw err;
@@ -712,6 +732,7 @@ export async function regenerateRecoveryCodes(
   input: { userId: string; codeHashes: Uint8Array[]; now: Date },
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).limit(1).for('update');
     await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, input.userId));
     await tx
       .insert(recoveryCodes)

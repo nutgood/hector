@@ -388,3 +388,50 @@ test(
   },
   TEST_TIMEOUT_MS,
 );
+
+test(
+  'concurrent recovery-code regeneration keeps exactly the ten codes of one response',
+  async () => {
+    const f = flow('192.0.2.106');
+    const invite = await seedInvite(f.clock, { name: 'Racer', email: 'racer@example.test', role: 'member' });
+    const user = await redeemUser(f, invite.token, new SoftAuthenticator({ origin: ORIGIN }));
+
+    const [resA, resB] = await Promise.all([
+      post(f.app, '/api/v1/me/recovery-codes', {}, bearer(user)),
+      post(f.app, '/api/v1/me/recovery-codes', {}, bearer(user)),
+    ]);
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    const codesA = ((await resA.json()) as { recoveryCodes: string[] }).recoveryCodes;
+    const codesB = ((await resB.json()) as { recoveryCodes: string[] }).recoveryCodes;
+    expect(codesA.length).toBe(10);
+    expect(codesB.length).toBe(10);
+    expect(await recoveryRowCount(user.userId, false)).toBe(10);
+    expect(await recoveryRowCount(user.userId, true)).toBe(10);
+
+    const stored = await tdb.auth
+      .select({ codeHash: recoveryCodes.codeHash })
+      .from(recoveryCodes)
+      .where(eq(recoveryCodes.userId, user.userId));
+    const storedHexes = new Set(stored.map((row) => Buffer.from(row.codeHash).toString('hex')));
+    const hexSet = (codes: string[]) =>
+      new Set(codes.map((code) => Buffer.from(hashRecoveryCode(normalized(code))).toString('hex')));
+    const covers = (codes: string[]) => [...hexSet(codes)].every((hex) => storedHexes.has(hex));
+    const winnerIsA = covers(codesA);
+    expect(winnerIsA !== covers(codesB)).toBe(true);
+    const winnerCodes = winnerIsA ? codesA : codesB;
+    const loserCodes = winnerIsA ? codesB : codesA;
+    const winnerCode = winnerCodes[0];
+    const loserCode = loserCodes[0];
+    if (winnerCode === undefined || loserCode === undefined) {
+      throw new Error('missing recovery code');
+    }
+
+    const rejected = await post(f.app, '/api/v1/auth/recovery/options', { code: loserCode });
+    expect(rejected.status).toBe(400);
+    expect(await errorCode(rejected)).toBe('recovery_invalid');
+    const accepted = await post(f.app, '/api/v1/auth/recovery/options', { code: winnerCode });
+    expect(accepted.status).toBe(200);
+  },
+  TEST_TIMEOUT_MS,
+);

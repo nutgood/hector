@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { FakeClock, loadConfig } from '@hector/core';
-import { eq, invites } from '@hector/db';
+import { createLogger, FakeClock, loadConfig } from '@hector/core';
+import { auditEvents, eq, invites } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import { hashToken } from '../auth/tokens';
 import { runAdminCommand } from './admin';
@@ -20,15 +20,21 @@ afterAll(async () => {
 function harness() {
   const out: string[] = [];
   const err: string[] = [];
+  const logs: string[] = [];
   const config = loadConfig({ HECTOR_ENV: 'test', HECTOR_PUBLIC_URL: 'https://hector.test' });
   const deps = {
     config,
     db: tdb.auth,
     clock: new FakeClock(),
+    logger: createLogger(config, {
+      write: (line) => {
+        logs.push(line);
+      },
+    }),
     out: (line: string) => out.push(line),
     err: (line: string) => err.push(line),
   };
-  return { out, err, deps };
+  return { out, err, logs, deps };
 }
 
 test(
@@ -99,6 +105,40 @@ test(
     expect(code).toBe(2);
     expect(out.length).toBe(0);
     expect(err.length).toBe(1);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a successful invite writes exactly one invite.created audit event without the token',
+  async () => {
+    const { out, deps } = harness();
+    const code = await runAdminCommand(['invite', '--name', 'Turing', '--role', 'member'], deps);
+    expect(code).toBe(0);
+    const token = (out[0] ?? '').split('#')[1] ?? '';
+    expect(token).not.toBe('');
+
+    const inviteRows = await tdb.auth
+      .select({ id: invites.id })
+      .from(invites)
+      .where(eq(invites.tokenHash, hashToken(token)));
+    const inviteRow = inviteRows[0];
+    if (inviteRow === undefined) {
+      throw new Error('invite row not found by token hash');
+    }
+
+    const auditRows = await tdb.auth.select().from(auditEvents).where(eq(auditEvents.action, 'invite.created'));
+    const mine = auditRows.filter((row) => row.data.inviteId === inviteRow.id);
+    expect(mine.length).toBe(1);
+    const row = mine[0];
+    if (row === undefined) {
+      throw new Error('invite.created audit row missing');
+    }
+    expect(row.actorUserId).toBeNull();
+    expect(row.data).toEqual({ inviteId: inviteRow.id, role: 'member', via: 'cli' });
+    for (const value of Object.values(row)) {
+      expect(JSON.stringify(value)).not.toContain(token);
+    }
   },
   TEST_TIMEOUT_MS,
 );

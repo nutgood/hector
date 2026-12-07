@@ -107,6 +107,7 @@ async function main(): Promise<void> {
         config,
         db,
         clock: systemClock,
+        logger: createLogger(config),
         out: (line) => {
           process.stdout.write(`${line}\n`);
         },

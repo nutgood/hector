@@ -29,6 +29,7 @@ import {
   recoverWithCode,
   redeemInvite,
   storeChallenge,
+  UserInactiveError,
 } from '../auth/store';
 import { generateRecoveryCode, hashRecoveryCode, hashToken, normalizeRecoveryCode } from '../auth/tokens';
 import {
@@ -323,8 +324,14 @@ export function authFlowRoutes(deps: Deps): Hono<AppEnv> {
       if (err instanceof CounterRegressionError) {
         return null;
       }
+      if (err instanceof UserInactiveError) {
+        return 'inactive' as const;
+      }
       throw err;
     });
+    if (result === 'inactive') {
+      return await loginFailure({ failKey, userId: passkey.userId, reason: 'user_disabled', ip, ua });
+    }
     if (result === null) {
       return await loginFailure({ failKey, userId: passkey.userId, reason: 'counter_regression', ip, ua });
     }
