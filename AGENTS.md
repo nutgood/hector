@@ -60,6 +60,8 @@ sections your task names. Plan and task cards: `docs/plan/`. Agents never edit `
   report the problem instead.
 - API contracts: code is the source of truth (D22). Request and response shapes are zod schemas in `@hector/protocol`; never
   hand-write OpenAPI or JSON Schema. Generated artifacts come from `mise run gen` and are never edited by hand.
+- Routes: each route module exports `xxxRoutes(deps)` and `xxxRouteSpecs = defineRoutes([...])` (`services/api/src/openapi/route-spec.ts`),
+  and both are added to `services/api/src/routes/index.ts`. `coverage.test.ts` fails on any mismatch; run `mise run gen` after changing routes.
 - Formatting: Biome (`biome.json`); `mise run fix` formats.
 
 ## Commits

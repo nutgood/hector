@@ -92,7 +92,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
 - **Accept:** itests for each endpoint, including cross-user isolation (404s), last-passkey 409, signout-all, admin-only 403s,
   audit pagination, and the CLI printing the URL.
 
-### P0-13 · Generated OpenAPI document
+### P0-13 · Generated OpenAPI document — DONE (P0-13a; every later route module registers specs)
 - **Deps:** P0-08
 - **Read:** `00-decisions.md` D22, `docs/design/04-api.md`
 - **Do:** a route registry in `services/api/src/openapi/` (each route module registers method, path, auth, request and response schemas
