@@ -54,6 +54,7 @@ sections your task names. Plan and task cards: `docs/plan/`. Agents never edit `
 - DB: user-scoped access only through `withUser` on the app pool. The auth pool (`hector_auth`) may be imported only by
   `services/api/src/auth/store.ts`, `services/api/src/admin/store.ts`, `services/api/src/audit.ts`,
   `services/api/src/auth/rate-limit.ts` and `services/api/src/cli/*`.
+- Drizzle: import operators (`sql`, `eq`, `and`, `isNull`, `desc`, …) from `@hector/db`, never from `drizzle-orm` directly; `services/*` don't depend on it. Bind timestamps in raw `sql` as ISO strings cast `::timestamptz` (a `Date` fails in `db.execute`); query-builder values take `Date`.
 - Tests: `bun:test`. Table-driven where it fits (`for (const [name, tc] of Object.entries(cases)) test(name, …)`).
   Unit tests `*.test.ts`; Postgres tests `*.itest.ts` using `createTestDatabase()`. Never skip a test to make it pass;
   report the problem instead.

@@ -59,7 +59,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   - `main.ts` with `serve` and `migrate`
 - **Accept:** unit tests for every middleware (table-driven), the error mapping and readiness; `mise run build` produces `dist/hector-server`.
 
-### P0-06 · Auth core: tokens, auth store, sessions, PG rate limits, audit
+### P0-06 · Auth core: tokens, auth store, sessions, PG rate limits, audit — 06a DONE (tokens, rate limits, audit); 06b pending (store, sessions, refresh, logout)
 - **Deps:** P0-05
 - **Read:** `docs/design/02-auth.md` § Secrets and tokens, Sessions, Rate limits § Layer 2, Audit; `03-database.md` § Tables
 - **Do:**
