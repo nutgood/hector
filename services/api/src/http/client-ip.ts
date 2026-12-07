@@ -44,6 +44,20 @@ export function resolveClientIp(peer: string, forwardedFor: string | undefined, 
   return lastValid;
 }
 
+export function rateLimitKey(ip: string): string {
+  const parsed = parseIp(ip);
+  if (parsed === null) return `invalid:${ip.slice(0, 64)}`;
+  if (parsed.family === 4) return parsed.bytes.join('.');
+  const groups: string[] = [];
+  for (let index = 0; index < 4; index += 1) {
+    const high = parsed.bytes[index * 2];
+    const low = parsed.bytes[index * 2 + 1];
+    if (high === undefined || low === undefined) return `invalid:${ip.slice(0, 64)}`;
+    groups.push(((high << 8) | low).toString(16));
+  }
+  return `ip6:${groups.join(':')}::/64`;
+}
+
 export function clientIp(config: Config, peerAddress: (c: Context<AppEnv>) => string): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set('clientIp', resolveClientIp(peerAddress(c), c.req.header('X-Forwarded-For'), config.trustedProxies));

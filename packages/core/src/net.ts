@@ -12,13 +12,18 @@ export function parseIp(ip: string): { family: 4 | 6; bytes: Uint8Array } | null
 
 export function parseCidr(cidr: string): Cidr | null {
   const slash = cidr.indexOf('/');
-  const ip = parseIp(slash === -1 ? cidr : cidr.slice(0, slash));
+  const address = slash === -1 ? cidr : cidr.slice(0, slash);
+  const ip = parseIp(address);
   if (ip === null) return null;
   const max = ip.family === 4 ? 32 : 128;
   if (slash === -1) return { family: ip.family, bytes: ip.bytes, prefix: max };
   const text = cidr.slice(slash + 1);
   if (!/^(0|[1-9][0-9]*)$/.test(text)) return null;
   const prefix = Number(text);
+  if (ip.family === 4 && address.includes(':')) {
+    if (prefix < 96 || prefix > 128) return null;
+    return { family: 4, bytes: ip.bytes, prefix: prefix - 96 };
+  }
   if (prefix > max) return null;
   return { family: ip.family, bytes: ip.bytes, prefix };
 }

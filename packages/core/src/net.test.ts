@@ -95,7 +95,13 @@ const cidrCases: [string, { family: 4 | 6; prefix: number } | null][] = [
   ['2001:db8::/129', null],
   ['10.0.0.1', { family: 4, prefix: 32 }],
   ['2001:db8::1', { family: 6, prefix: 128 }],
-  ['::ffff:10.0.0.1/32', { family: 4, prefix: 32 }],
+  ['::ffff:10.0.0.1/128', { family: 4, prefix: 32 }],
+  ['::ffff:10.0.0.1/32', null],
+  ['::ffff:10.0.0.1', { family: 4, prefix: 32 }],
+  ['::ffff:0:0/96', { family: 4, prefix: 0 }],
+  ['::ffff:10.0.0.0/104', { family: 4, prefix: 8 }],
+  ['::ffff:10.0.0.0/95', null],
+  ['::ffff:10.0.0.1/129', null],
   ['10.0.0.0/8/8', null],
   ['10.0.0.0/x', null],
   ['10.0.0.0/', null],
@@ -133,6 +139,10 @@ const containsCases: [string, string, boolean][] = [
   ['1.2.3.4/32', '1.2.3.4', true],
   ['1.2.3.4/32', '1.2.3.5', false],
   ['::/0', '::1', true],
+  ['::ffff:0:0/96', '1.2.3.4', true],
+  ['::ffff:0:0/96', '::ffff:1.2.3.4', true],
+  ['::ffff:10.0.0.0/104', '10.9.9.9', true],
+  ['::ffff:10.0.0.0/104', '11.0.0.1', false],
 ];
 
 for (const [cidr, ip, expected] of containsCases) {

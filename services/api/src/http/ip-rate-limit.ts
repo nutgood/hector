@@ -1,5 +1,6 @@
 import { type Clock, HttpError } from '@hector/core';
 import type { MiddlewareHandler } from 'hono';
+import { rateLimitKey } from './client-ip';
 import type { AppEnv } from './env';
 
 export interface RateDecision {
@@ -86,7 +87,7 @@ export function ipRateLimit(limiter: IpRateLimiter): MiddlewareHandler<AppEnv> {
       await next();
       return;
     }
-    const decision = limiter.take(c.var.clientIp);
+    const decision = limiter.take(rateLimitKey(c.var.clientIp));
     if (!decision.allowed) {
       throw new HttpError(429, 'rate_limited', 'Too many requests', {
         headers: { 'Retry-After': String(decision.retryAfterSec) },

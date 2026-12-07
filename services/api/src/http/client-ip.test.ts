@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Cidr } from '@hector/core';
 import { parseCidr } from '@hector/core';
 import { testApp, testDeps } from '../test-helpers';
-import { resolveClientIp } from './client-ip';
+import { rateLimitKey, resolveClientIp } from './client-ip';
 
 const trusted: Cidr[] = [parseCidr('10.0.0.0/8'), parseCidr('2001:db8::/32')].flatMap((cidr) =>
   cidr === null ? [] : [cidr],
@@ -51,4 +51,22 @@ describe('clientIp middleware', () => {
     const body = (await res.json()) as { ip: string };
     expect(body.ip).toBe('8.8.4.4');
   });
+});
+
+describe('rateLimitKey', () => {
+  const cases: [string, string, string][] = [
+    ['ipv4 unchanged', '1.2.3.4', '1.2.3.4'],
+    ['mapped ipv4 normalized', '::ffff:1.2.3.4', '1.2.3.4'],
+    ['ipv6 short form uses its /64', '2001:db8:abcd:12::1', 'ip6:2001:db8:abcd:12::/64'],
+    ['ipv6 long form shares the key', '2001:0db8:abcd:0012:ffff::9', 'ip6:2001:db8:abcd:12::/64'],
+    ['ipv6 loopback', '::1', 'ip6:0:0:0:0::/64'],
+    ['invalid value', 'not-an-ip', 'invalid:not-an-ip'],
+    ['invalid value truncated to 64', 'x'.repeat(70), `invalid:${'x'.repeat(64)}`],
+  ];
+
+  for (const [name, input, expected] of cases) {
+    test(name, () => {
+      expect(rateLimitKey(input)).toBe(expected);
+    });
+  }
 });

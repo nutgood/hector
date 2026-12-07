@@ -113,6 +113,17 @@ describe('ipRateLimit middleware', () => {
     expect(third.status).toBe(404);
   });
 
+  test('ipv6 clients in the same /64 share a bucket, other /64s are independent', async () => {
+    const ctx = testDeps();
+    const limiter = new IpRateLimiter({ perMinute: 1, clock: ctx.clock });
+    const first = testApp(ctx, { peer: '2001:db8:abcd:12::1', limiter });
+    const samePrefix = testApp(ctx, { peer: '2001:db8:abcd:12:dead:beef:cafe:1', limiter });
+    const otherPrefix = testApp(ctx, { peer: '2001:db8:abcd:13::1', limiter });
+    expect((await first.request('/nope')).status).toBe(404);
+    expect((await samePrefix.request('/nope')).status).toBe(429);
+    expect((await otherPrefix.request('/nope')).status).toBe(404);
+  });
+
   test('healthz and readyz are never limited', async () => {
     const ctx = testDeps();
     const limiter = new IpRateLimiter({ perMinute: 1, clock: ctx.clock });
