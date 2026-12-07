@@ -121,13 +121,13 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   - `helm lint` passes
   - `helm template` for both postgres modes passes `kubeconform -strict -ignore-missing-schemas`
 
-### P0-11 · kind cluster and smoke test — cluster DONE (P0-11a, `kind:up`, `kind:infra-check`); hector install + smoke pending (P0-11b)
+### P0-11 · kind cluster and smoke test — cluster DONE (P0-11a, `kind:up`, `kind:infra-check`); DONE (deploy, deploy-check, smoke in CI)
 - **Deps:** P0-08, P0-09, P0-10
 - **Read:** `docs/design/05-deploy.md` § Local cluster
 - **Do:** `deploy/kind/*`, mise tasks `kind:up`, `kind:smoke`, `kind:down` (guarded like `dev:infra:down`), and `scripts/smoke.ts`.
 - **Accept:** `mise run kind:up && mise run kind:smoke` green; the hand-off includes the smoke output.
 
-### P0-12 · CI — jobs done (P0-12a); kind job pending (P0-12b)
+### P0-12 · CI — jobs done (P0-12a); DONE (incl. kind e2e)
 - **Deps:** P0-11
 - **Read:** `docs/design/05-deploy.md` § CI
 - **Do:** `.github/workflows/ci.yml`, with actions pinned by SHA.
