@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Hector",
+    "slug": "hector",
+    "version": "1.0.0",
+    "scheme": "hector",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "org.futo.hector",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "org.futo.hector"
+    },
+    "web": {
+      "output": "single"
+    },
+    "plugins": ["expo-router"]
+  }
+}

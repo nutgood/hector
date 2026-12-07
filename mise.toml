@@ -25,7 +25,7 @@ run = "bunx biome ci ."
 run = "bunx biome check --write ."
 
 [tasks.typecheck]
-run = "bunx tsc --noEmit -p tsconfig.json"
+run = "bunx tsc --noEmit -p tsconfig.json && bunx tsc --noEmit -p apps/mobile"
 
 [tasks.test]
 run = "bun test --pass-with-no-tests"
