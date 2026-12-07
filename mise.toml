@@ -64,3 +64,59 @@ helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --
 
 [tasks.build]
 run = "bun build --compile --minify --sourcemap services/api/src/main.ts --outfile dist/hector-server"
+
+[tasks."image:build"]
+run = "docker build -t hector-server:dev ."
+
+[tasks."image:smoke"]
+run = '''
+set -euo pipefail
+image=hector-server:dev
+db=hector_image_smoke_$(openssl rand -hex 4)
+fail() { echo "image smoke: $1" >&2; exit 1; }
+cleanup() {
+  for id in $(docker ps -aq --filter name=hector-image-smoke-); do
+    docker rm -f "$id" >/dev/null 2>&1 || true
+  done
+  docker exec hector-dev-postgres-1 psql -U postgres -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+docker exec hector-dev-postgres-1 psql -U postgres -c "CREATE DATABASE $db OWNER hector_owner" >/dev/null
+
+set +e
+docker run --rm --name hector-image-smoke-usage --entrypoint /app/hector-server \
+  -e HECTOR_PUBLIC_URL=https://hector.test "$image" bogus
+usage_code=$?
+set -e
+[ "$usage_code" -eq 2 ] || fail "usage: expected exit 2, got $usage_code"
+
+user=$(docker image inspect "$image" -f '{% raw %}{{.Config.User}}{% endraw %}')
+[ "$user" = "65532:65532" ] || fail "user: expected 65532:65532, got $user"
+
+migrate_out=$(docker run --rm --name hector-image-smoke-migrate \
+  --add-host=host.docker.internal:host-gateway \
+  -e HECTOR_PUBLIC_URL=https://hector.test \
+  -e HECTOR_DATABASE_URL_MIGRATE="postgres://hector_owner:hector@host.docker.internal:15434/$db" \
+  --entrypoint /app/hector-server "$image" migrate 2>&1) \
+  || fail "migrate exited non-zero: $migrate_out"
+printf '%s\n' "$migrate_out"
+printf '%s' "$migrate_out" | grep -q 'migrations applied' || fail "migrate did not print migrations applied: $migrate_out"
+
+docker run -d --name hector-image-smoke-serve \
+  --add-host=host.docker.internal:host-gateway \
+  -e HECTOR_PUBLIC_URL=https://hector.test \
+  -e HECTOR_DATABASE_URL_APP="postgres://hector_app:hector@host.docker.internal:15434/$db" \
+  -e HECTOR_DATABASE_URL_AUTH="postgres://hector_auth:hector@host.docker.internal:15434/$db" \
+  -p 127.0.0.1:18081:8080 "$image" >/dev/null
+ready=''
+for _ in $(seq 30); do
+  ready=$(curl -sf --max-time 2 http://127.0.0.1:18081/readyz || true)
+  [ "$ready" = '{"ok":true}' ] && break
+  sleep 1
+done
+[ "$ready" = '{"ok":true}' ] || { docker logs hector-image-smoke-serve || true; fail 'readyz never returned {"ok":true} within 30s'; }
+docker stop -t 30 hector-image-smoke-serve >/dev/null
+serve_code=$(docker inspect hector-image-smoke-serve -f '{% raw %}{{.State.ExitCode}}{% endraw %}')
+[ "$serve_code" -eq 0 ] || { docker logs hector-image-smoke-serve || true; fail "serve stopped with exit code $serve_code, expected 0"; }
+echo "image smoke: all checks passed"
+'''
