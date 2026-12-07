@@ -16,7 +16,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   public URL with a path rejected, CIDR parsing; `requireFor` per command; redaction test (logger to a capture stream);
   FakeClock tests.
 
-### P0-02 · DB: schema, RLS, migrations, pools, test databases
+### P0-02 · DB: schema, RLS, migrations, pools, test databases — DONE
 - **Deps:** —
 - **Read:** `docs/design/03-database.md` (all), `docs/design/00-decisions.md` D8, D9
 - **Do:** `packages/db`:
