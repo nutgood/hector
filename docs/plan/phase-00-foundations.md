@@ -92,6 +92,14 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
 - **Accept:** itests for each endpoint, including cross-user isolation (404s), last-passkey 409, signout-all, admin-only 403s,
   audit pagination, and the CLI printing the URL.
 
+### P0-13 · Generated OpenAPI document
+- **Deps:** P0-08
+- **Read:** `00-decisions.md` D22, `docs/design/04-api.md`
+- **Do:** a route registry in `services/api/src/openapi/` (each route module registers method, path, auth, request and response schemas
+  next to its handler) and `scripts/gen-openapi.ts`, which writes `docs/api/openapi.json` (OpenAPI 3.1 from `z.toJSONSchema`). Add mise
+  tasks `gen` and `gen:check` (regenerate, then `git diff --exit-code`). `gen:check` joins `check`.
+- **Accept:** a test that every mounted Hono route is in the registry and vice versa; `mise run gen:check` is clean.
+
 ### P0-09 · WebSocket
 - **Deps:** P0-06
 - **Read:** `docs/design/02-auth.md` § WebSocket, § CSRF

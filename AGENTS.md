@@ -57,6 +57,8 @@ sections your task names. Plan and task cards: `docs/plan/`. Agents never edit `
 - Tests: `bun:test`. Table-driven where it fits (`for (const [name, tc] of Object.entries(cases)) test(name, …)`).
   Unit tests `*.test.ts`; Postgres tests `*.itest.ts` using `createTestDatabase()`. Never skip a test to make it pass;
   report the problem instead.
+- API contracts: code is the source of truth (D22). Request and response shapes are zod schemas in `@hector/protocol`; never
+  hand-write OpenAPI or JSON Schema. Generated artifacts come from `mise run gen` and are never edited by hand.
 - Formatting: Biome (`biome.json`); `mise run fix` formats.
 
 ## Commits
