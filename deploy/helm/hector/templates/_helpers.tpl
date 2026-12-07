@@ -1,0 +1,103 @@
+{{- define "hector.fullname" -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "hector.commonLabels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{- define "hector.labels" -}}
+{{ include "hector.commonLabels" . }}
+app.kubernetes.io/component: api
+{{- end -}}
+
+{{- define "hector.dbLabels" -}}
+{{ include "hector.commonLabels" . }}
+app.kubernetes.io/component: database
+{{- end -}}
+
+{{- define "hector.selectorLabels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: api
+{{- end -}}
+
+{{- define "hector.image" -}}
+{{- if .Values.image.digest -}}
+{{- printf "%s@%s" .Values.image.repository .Values.image.digest -}}
+{{- else -}}
+{{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "hector.publicHost" -}}
+{{- regexReplaceAll `^[a-zA-Z][a-zA-Z0-9+.-]*://(\[[0-9a-fA-F:]+\]|[^:/]+)(:[0-9]+)?$` .Values.publicUrl "${1}" -}}
+{{- end -}}
+
+{{- define "hector.commonEnv" -}}
+- name: HECTOR_ENV
+  value: {{ .Values.env | quote }}
+- name: HECTOR_PUBLIC_URL
+  value: {{ required "publicUrl is required" .Values.publicUrl | quote }}
+- name: HECTOR_LOG_LEVEL
+  value: {{ .Values.logLevel | quote }}
+{{- end -}}
+
+{{- define "hector.migrateEnv" -}}
+{{- include "hector.commonEnv" . }}
+{{- if eq .Values.postgres.mode "cnpg" }}
+- name: HECTOR_DB_OWNER_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "hector.fullname" . }}-db-owner
+      key: password
+# Kubernetes expands $(VAR) only into env entries defined after it
+- name: HECTOR_DATABASE_URL_MIGRATE
+  value: "postgres://hector_owner:$(HECTOR_DB_OWNER_PASSWORD)@{{ include "hector.fullname" . }}-db-rw:5432/hector?sslmode=require"
+{{- else }}
+{{- $secret := required "postgres.external.existingSecret is required when postgres.mode is external" .Values.postgres.external.existingSecret }}
+- name: HECTOR_DATABASE_URL_MIGRATE
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret | quote }}
+      key: migrateUrl
+{{- end }}
+{{- end -}}
+
+{{- define "hector.apiEnv" -}}
+{{- include "hector.commonEnv" . }}
+- name: HECTOR_TRUSTED_PROXIES
+  value: {{ join "," .Values.trustedProxies | quote }}
+{{- if eq .Values.postgres.mode "cnpg" }}
+- name: HECTOR_DB_APP_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "hector.fullname" . }}-db-app
+      key: password
+- name: HECTOR_DB_AUTH_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "hector.fullname" . }}-db-auth
+      key: password
+- name: HECTOR_DATABASE_URL_APP
+  value: "postgres://hector_app:$(HECTOR_DB_APP_PASSWORD)@{{ include "hector.fullname" . }}-db-rw:5432/hector?sslmode=require"
+- name: HECTOR_DATABASE_URL_AUTH
+  value: "postgres://hector_auth:$(HECTOR_DB_AUTH_PASSWORD)@{{ include "hector.fullname" . }}-db-rw:5432/hector?sslmode=require"
+{{- else }}
+{{- $secret := required "postgres.external.existingSecret is required when postgres.mode is external" .Values.postgres.external.existingSecret }}
+- name: HECTOR_DATABASE_URL_APP
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret | quote }}
+      key: appUrl
+- name: HECTOR_DATABASE_URL_AUTH
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret | quote }}
+      key: authUrl
+{{- end }}
+{{- end -}}

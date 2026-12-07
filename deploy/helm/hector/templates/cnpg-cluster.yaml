@@ -1,0 +1,48 @@
+{{- if eq .Values.postgres.mode "cnpg" }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "hector.fullname" . }}-db
+  labels:
+    {{- include "hector.dbLabels" . | nindent 4 }}
+spec:
+  instances: {{ .Values.postgres.cnpg.instances }}
+  {{- with .Values.postgres.cnpg.imageName }}
+  imageName: {{ . | quote }}
+  {{- end }}
+  storage:
+    size: {{ .Values.postgres.cnpg.storageSize | quote }}
+    {{- with .Values.postgres.cnpg.storageClass }}
+    storageClass: {{ . | quote }}
+    {{- end }}
+  bootstrap:
+    initdb:
+      database: hector
+      owner: hector_owner
+      secret:
+        name: {{ include "hector.fullname" . }}-db-owner
+  managed:
+    roles:
+      - name: hector_app
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        inherit: true
+        replication: false
+        bypassrls: false
+        passwordSecret:
+          name: {{ include "hector.fullname" . }}-db-app
+      - name: hector_auth
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        inherit: true
+        replication: false
+        bypassrls: false
+        passwordSecret:
+          name: {{ include "hector.fullname" . }}-db-auth
+{{- end }}

@@ -1,0 +1,52 @@
+image:
+  repository: ghcr.io/nutgood/hector/hector-server
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+publicUrl: ""
+env: production
+replicaCount: 2
+logLevel: info
+trustedProxies: []
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  tls:
+    secretName: ""
+    clusterIssuer: ""
+gateway:
+  enabled: false
+  parentRefs: []
+postgres:
+  mode: cnpg
+  cnpg:
+    instances: 2
+    storageSize: 10Gi
+    storageClass: ""
+    imageName: ""
+  external:
+    existingSecret: ""
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector: {}
+  cnpgOperatorNamespace: cnpg-system

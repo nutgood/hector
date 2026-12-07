@@ -1,0 +1,7 @@
+Hector {{ .Chart.Version }} was installed as release {{ .Release.Name }}.
+
+Public URL: {{ .Values.publicUrl }}
+
+Create the first admin:
+
+  kubectl exec deploy/{{ include "hector.fullname" . }} -c api -- /app/hector-server admin invite --role admin --name "<name>"

@@ -53,5 +53,14 @@ docker compose down
 dir = "packages/db"
 run = "bunx drizzle-kit generate"
 
+[tasks."helm:check"]
+run = '''
+set -euo pipefail
+helm lint deploy/helm/hector --set publicUrl=https://hector.example.com
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com | kubeconform -strict -summary -ignore-missing-schemas
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set postgres.mode=external --set postgres.external.existingSecret=db | kubeconform -strict -summary -ignore-missing-schemas
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set gateway.enabled=true --set 'gateway.parentRefs[0].name=gw' | kubeconform -strict -summary -ignore-missing-schemas
+'''
+
 [tasks.build]
 run = "bun build --compile --minify --sourcemap services/api/src/main.ts --outfile dist/hector-server"
