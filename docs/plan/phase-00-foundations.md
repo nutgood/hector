@@ -48,7 +48,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
 - **Accept:** round trips verified by `@simplewebauthn/server` `verifyRegistrationResponse`/`verifyAuthenticationResponse`;
   the negative cases fail verification (wrong origin, wrong RP ID, wrong challenge, UV unset, tampered signature).
 
-### P0-05 · API skeleton: pipeline, errors, health, lifecycle, `hector-server` entry
+### P0-05 · API skeleton: pipeline, errors, health, lifecycle, `hector-server` entry — DONE
 - **Deps:** P0-01, P0-02
 - **Read:** `docs/design/01-architecture.md` § HTTP pipeline, Health and lifecycle, Errors; `docs/design/02-auth.md` § CSRF and § Layer 1;
   `00-decisions.md` D7, D11
