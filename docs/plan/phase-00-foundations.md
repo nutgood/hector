@@ -121,7 +121,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   - `helm lint` passes
   - `helm template` for both postgres modes passes `kubeconform -strict -ignore-missing-schemas`
 
-### P0-11 · kind cluster and smoke test
+### P0-11 · kind cluster and smoke test — cluster DONE (P0-11a, `kind:up`, `kind:infra-check`); hector install + smoke pending (P0-11b)
 - **Deps:** P0-08, P0-09, P0-10
 - **Read:** `docs/design/05-deploy.md` § Local cluster
 - **Do:** `deploy/kind/*`, mise tasks `kind:up`, `kind:smoke`, `kind:down` (guarded like `dev:infra:down`), and `scripts/smoke.ts`.
