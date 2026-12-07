@@ -80,6 +80,9 @@ run = "deploy/kind/deploy.sh"
 [tasks."kind:deploy-check"]
 run = "deploy/kind/deploy-check.sh"
 
+[tasks."kind:smoke"]
+run = "bun scripts/smoke.ts"
+
 [tasks."kind:down"]
 run = '''
 if [ "${HECTOR_ALLOW_KIND_DOWN:-}" != "1" ]; then

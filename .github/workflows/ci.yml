@@ -75,6 +75,7 @@ jobs:
       - run: mise run kind:up
       - run: mise run kind:deploy
       - run: mise run kind:deploy-check
+      - run: mise run kind:smoke
       - name: diagnostics
         if: failure()
         run: |
