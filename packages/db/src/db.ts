@@ -1,0 +1,46 @@
+import { sql } from 'drizzle-orm';
+import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
+import * as schema from './schema';
+
+export type Db = PostgresJsDatabase<typeof schema>;
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export interface Pools {
+  app: Db;
+  auth: Db;
+  close(): Promise<void>;
+}
+
+export function createDb(url: string, max: number): { db: Db; close(): Promise<void> } {
+  const client = postgres(url, { max, onnotice: () => {} });
+  const db = drizzle(client, { schema });
+  return { db, close: () => client.end({ timeout: 5 }) };
+}
+
+export function createPools(opts: { appUrl: string; authUrl: string; max: number }): Pools {
+  const app = createDb(opts.appUrl, opts.max);
+  const auth = createDb(opts.authUrl, opts.max);
+  return {
+    app: app.db,
+    auth: auth.db,
+    close: async () => {
+      await app.close();
+      await auth.close();
+    },
+  };
+}
+
+export async function ping(db: Db, timeoutMs: number): Promise<boolean> {
+  try {
+    await Promise.race([
+      db.execute(sql`select 1`),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('ping timed out')), timeoutMs);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
