@@ -83,7 +83,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   - recovery consumes its code
   - the web client gets cookies and no tokens in the body
 
-### P0-08 · Me, admin, audit routes and the admin CLI
+### P0-08 · Me, admin, audit routes and the admin CLI — 08a DONE; 08b (add passkey, recovery codes) running
 - **Deps:** P0-07
 - **Read:** `docs/design/04-api.md`, `02-auth.md` § Audit, D12
 - **Do:**
