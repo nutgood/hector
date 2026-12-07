@@ -1,5 +1,7 @@
 import type { Clock, Config, Logger } from '@hector/core';
 import type { Db } from '@hector/db';
+import type { AuditWriter } from './audit';
+import type { PgRateLimiter } from './auth/rate-limit';
 import type { Readiness } from './http/readiness';
 
 export interface Deps {
@@ -8,4 +10,6 @@ export interface Deps {
   clock: Clock;
   db: { app: Db; auth: Db };
   readiness: Readiness;
+  audit: AuditWriter;
+  rateLimiter: PgRateLimiter;
 }

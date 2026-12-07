@@ -2,6 +2,8 @@ import { type Config, createLogger, FakeClock, loadConfig } from '@hector/core';
 import type { Db } from '@hector/db';
 import type { Hono } from 'hono';
 import { createApp } from './app';
+import type { AuditEventInput, AuditWriter } from './audit';
+import type { BucketDecision, PgRateLimiter } from './auth/rate-limit';
 import type { Deps } from './deps';
 import type { AppEnv } from './http/env';
 import type { IpRateLimiter } from './http/ip-rate-limit';
@@ -10,6 +12,9 @@ import { createReadiness } from './http/readiness';
 export interface TestOverrides {
   env?: Record<string, string>;
   clock?: FakeClock;
+  db?: { app: Db; auth: Db };
+  audit?: AuditWriter;
+  rateLimiter?: PgRateLimiter;
 }
 
 export interface PingState {
@@ -23,7 +28,10 @@ export interface TestContext {
   clock: FakeClock;
   logs: string[];
   pingState: PingState;
+  auditEvents: AuditEventInput[];
 }
+
+const allowAll: BucketDecision = { allowed: true, retryAfterSec: 0 };
 
 export function testDeps(overrides: TestOverrides = {}): TestContext {
   const config = loadConfig({
@@ -39,17 +47,33 @@ export function testDeps(overrides: TestOverrides = {}): TestContext {
     },
   });
   const pingState: PingState = { ok: true, calls: 0 };
+  const auditEvents: AuditEventInput[] = [];
+  const stubAudit: AuditWriter = {
+    async write(event) {
+      auditEvents.push(event);
+    },
+  };
+  const stubRateLimiter: PgRateLimiter = {
+    async take() {
+      return allowAll;
+    },
+    async peek() {
+      return allowAll;
+    },
+  };
   const deps: Deps = {
     config,
     logger,
     clock,
-    db: { app: {} as Db, auth: {} as Db },
+    db: overrides.db ?? { app: {} as Db, auth: {} as Db },
     readiness: createReadiness(async () => {
       pingState.calls += 1;
       return pingState.ok;
     }),
+    audit: overrides.audit ?? stubAudit,
+    rateLimiter: overrides.rateLimiter ?? stubRateLimiter,
   };
-  return { deps, config, clock, logs, pingState };
+  return { deps, config, clock, logs, pingState, auditEvents };
 }
 
 export function testApp(ctx: TestContext, opts?: { peer?: string; limiter?: IpRateLimiter }): Hono<AppEnv> {

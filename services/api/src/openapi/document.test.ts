@@ -183,11 +183,16 @@ test('no $schema key survives anywhere in the document', () => {
   expect(countKeys(doc, '$schema')).toBe(0);
 });
 
-test('the committed document parses and covers the health routes', () => {
+test('the committed document parses and covers the registered routes', () => {
   const generated = JSON.parse(readFileSync(new URL('../../../../docs/api/openapi.json', import.meta.url), 'utf8')) as {
     openapi: string;
     paths: Record<string, unknown>;
   };
   expect(generated.openapi).toBe('3.1.0');
-  expect(Object.keys(generated.paths).sort()).toEqual(['/healthz', '/readyz']);
+  expect(Object.keys(generated.paths).sort()).toEqual([
+    '/api/v1/auth/logout',
+    '/api/v1/auth/refresh',
+    '/healthz',
+    '/readyz',
+  ]);
 });
