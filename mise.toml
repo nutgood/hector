@@ -40,6 +40,7 @@ run = "actionlint"
 run = "bun scripts/gen-openapi.ts"
 
 [tasks."gen:check"]
+shell = "bash -c"
 run = '''
 set -euo pipefail
 git ls-files --error-unmatch docs/api/openapi.json >/dev/null
@@ -68,6 +69,7 @@ dir = "packages/db"
 run = "bunx drizzle-kit generate"
 
 [tasks."helm:check"]
+shell = "bash -c"
 run = '''
 set -euo pipefail
 helm lint deploy/helm/hector --set publicUrl=https://hector.example.com
@@ -83,6 +85,7 @@ run = "bun build --compile --minify --sourcemap services/api/src/main.ts --outfi
 run = "docker build -t hector-server:dev ."
 
 [tasks."image:smoke"]
+shell = "bash -c"
 run = '''
 set -euo pipefail
 image=hector-server:dev
