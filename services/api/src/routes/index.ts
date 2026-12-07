@@ -2,9 +2,12 @@ import type { Hono } from 'hono';
 import type { Deps } from '../deps';
 import type { AppEnv } from '../http/env';
 import type { RouteSpec } from '../openapi/route-spec';
+import { adminRouteSpecs, adminRoutes } from './admin';
+import { auditRouteSpecs, auditRoutes } from './audit';
 import { authFlowRouteSpecs, authFlowRoutes } from './auth-flows';
 import { authSessionRouteSpecs, authSessionRoutes } from './auth-session';
 import { healthRouteSpecs, healthRoutes } from './health';
+import { meRouteSpecs, meRoutes } from './me';
 import type { WsRouteOptions } from './ws';
 import { wsRouteSpecs, wsRoutes, wsUpgradeRequiredRoutes } from './ws';
 
@@ -17,6 +20,9 @@ export const routeSpecs: RouteSpec[] = [
   ...authSessionRouteSpecs,
   ...wsRouteSpecs,
   ...authFlowRouteSpecs,
+  ...meRouteSpecs,
+  ...auditRouteSpecs,
+  ...adminRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -28,4 +34,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
     app.route('/', wsRoutes(deps, opts.ws));
   }
   app.route('/', authFlowRoutes(deps));
+  app.route('/', meRoutes(deps));
+  app.route('/', auditRoutes(deps));
+  app.route('/', adminRoutes(deps));
 }

@@ -1,9 +1,10 @@
 import { type Config, ConfigError, createLogger, loadConfig, requireFor, systemClock } from '@hector/core';
-import { createPools, migrate, ping } from '@hector/db';
+import { createDb, createPools, migrate, ping } from '@hector/db';
 import { getConnInfo } from 'hono/bun';
 import { createApp } from './app';
 import { createAuditWriter } from './audit';
 import { createPgRateLimiter } from './auth/rate-limit';
+import { runAdminCommand } from './cli/admin';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
 import { createWsRuntime, startServer } from './server';
@@ -96,8 +97,25 @@ async function main(): Promise<void> {
       process.exit(await runMigrate(config));
     }
     if (command === 'admin') {
-      process.stderr.write('admin commands are not implemented yet\n');
-      process.exit(2);
+      requireFor(config, 'admin');
+      const authUrl = config.databaseUrlAuth;
+      if (authUrl === undefined) {
+        throw new ConfigError(['HECTOR_DATABASE_URL_AUTH: required for admin']);
+      }
+      const { db, close } = createDb(authUrl, 2);
+      const code = await runAdminCommand(process.argv.slice(3), {
+        config,
+        db,
+        clock: systemClock,
+        out: (line) => {
+          process.stdout.write(`${line}\n`);
+        },
+        err: (line) => {
+          process.stderr.write(`${line}\n`);
+        },
+      });
+      await close();
+      process.exit(code);
     }
     process.stderr.write(`${usage}\n`);
     process.exit(2);
@@ -111,6 +129,7 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch(() => {
+main().catch((err) => {
+  process.stderr.write(`${String(err instanceof Error ? (err.stack ?? err.message) : err)}\n`);
   process.exit(1);
 });
