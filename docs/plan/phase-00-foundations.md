@@ -112,7 +112,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   - cookie auth with a bad Origin → 403
   - a revoked device is closed with 4401 at the next revalidation
 
-### P0-10 · Image and Helm chart
+### P0-10 · Image and Helm chart — chart DONE (P0-10a); Dockerfile pending (P0-10b)
 - **Deps:** P0-05
 - **Read:** `docs/design/05-deploy.md` § Server binary and image, § Helm chart; `00-decisions.md` D16, D17
 - **Do:** `Dockerfile`, `.dockerignore`, and `deploy/helm/hector/**`.
