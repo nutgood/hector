@@ -127,7 +127,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
 - **Do:** `deploy/kind/*`, mise tasks `kind:up`, `kind:smoke`, `kind:down` (guarded like `dev:infra:down`), and `scripts/smoke.ts`.
 - **Accept:** `mise run kind:up && mise run kind:smoke` green; the hand-off includes the smoke output.
 
-### P0-12 · CI
+### P0-12 · CI — jobs done (P0-12a); kind job pending (P0-12b)
 - **Deps:** P0-11
 - **Read:** `docs/design/05-deploy.md` § CI
 - **Do:** `.github/workflows/ci.yml`, with actions pinned by SHA.
