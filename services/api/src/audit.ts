@@ -12,6 +12,7 @@ export type AuditAction =
   | 'auth.recovery_regenerated'
   | 'auth.refresh_reused'
   | 'auth.logout'
+  | 'auth.native_code_created'
   | 'session.revoked'
   | 'invite.created'
   | 'invite.redeemed'

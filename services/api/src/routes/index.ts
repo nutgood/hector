@@ -5,6 +5,7 @@ import type { RouteSpec } from '../openapi/route-spec';
 import { adminRouteSpecs, adminRoutes } from './admin';
 import { auditRouteSpecs, auditRoutes } from './audit';
 import { authFlowRouteSpecs, authFlowRoutes } from './auth-flows';
+import { authNativeRouteSpecs, authNativeRoutes } from './auth-native';
 import { authSessionRouteSpecs, authSessionRoutes } from './auth-session';
 import { healthRouteSpecs, healthRoutes } from './health';
 import { meRouteSpecs, meRoutes } from './me';
@@ -29,6 +30,7 @@ export const routeSpecs: RouteSpec[] = [
   ...meCredentialRouteSpecs,
   ...providersRouteSpecs,
   ...modelsRouteSpecs,
+  ...authNativeRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -46,4 +48,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', meCredentialRoutes(deps));
   app.route('/', providersRoutes(deps));
   app.route('/', modelsRoutes(deps));
+  app.route('/', authNativeRoutes(deps));
 }

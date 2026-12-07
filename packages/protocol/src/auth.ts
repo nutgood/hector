@@ -87,3 +87,34 @@ export type RefreshRequest = z.infer<typeof RefreshRequest>;
 
 export const RefreshResponse = z.object({ session: SessionInfo });
 export type RefreshResponse = z.infer<typeof RefreshResponse>;
+
+export const NativeSignInRedirect = z.literal('hector://auth');
+export type NativeSignInRedirect = z.infer<typeof NativeSignInRedirect>;
+
+export const PkceChallenge = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export type PkceChallenge = z.infer<typeof PkceChallenge>;
+
+export const PkceVerifier = z.string().regex(/^[A-Za-z0-9\-._~]{43,128}$/);
+export type PkceVerifier = z.infer<typeof PkceVerifier>;
+
+export const NativeCode = z.string().regex(/^hcn_[A-Za-z0-9_-]{43}$/);
+export type NativeCode = z.infer<typeof NativeCode>;
+
+export const NativeCodeRequest = z.strictObject({
+  challenge: PkceChallenge,
+  redirect: NativeSignInRedirect,
+});
+export type NativeCodeRequest = z.infer<typeof NativeCodeRequest>;
+
+export const NativeCodeResponse = z.object({ code: NativeCode });
+export type NativeCodeResponse = z.infer<typeof NativeCodeResponse>;
+
+export const NativeTokenRequest = z.strictObject({
+  code: NativeCode,
+  verifier: PkceVerifier,
+  device: DeviceInput,
+});
+export type NativeTokenRequest = z.infer<typeof NativeTokenRequest>;
+
+export const NativeTokenResponse = z.object({ user: User, session: SessionInfo });
+export type NativeTokenResponse = z.infer<typeof NativeTokenResponse>;

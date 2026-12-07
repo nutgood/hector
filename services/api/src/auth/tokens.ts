@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export type TokenKind = 'access' | 'refresh' | 'invite';
+export type TokenKind = 'access' | 'refresh' | 'invite' | 'native_code';
 
 const tokenBytes = 32;
 
@@ -8,6 +8,7 @@ const tokenKinds: { kind: TokenKind; prefix: string; pattern: RegExp }[] = [
   { kind: 'access', prefix: 'hct_a_', pattern: /^hct_a_[A-Za-z0-9_-]{43}$/ },
   { kind: 'refresh', prefix: 'hct_r_', pattern: /^hct_r_[A-Za-z0-9_-]{43}$/ },
   { kind: 'invite', prefix: 'hci_', pattern: /^hci_[A-Za-z0-9_-]{43}$/ },
+  { kind: 'native_code', prefix: 'hcn_', pattern: /^hcn_[A-Za-z0-9_-]{43}$/ },
 ];
 
 export function generateToken(kind: TokenKind): string {

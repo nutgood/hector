@@ -14,6 +14,7 @@ export type ErrorCode =
   | 'challenge_invalid'
   | 'passkey_invalid'
   | 'recovery_invalid'
+  | 'invalid_grant'
   | 'last_passkey'
   | 'internal';
 

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { HttpError } from '@hector/core';
 import {
   and,
@@ -9,6 +10,7 @@ import {
   invites,
   isNull,
   lt,
+  nativeCodes,
   passkeys,
   recoveryCodes,
   sessionTokens,
@@ -22,6 +24,7 @@ import {
   CHALLENGE_TTL_MS,
   DEVICE_TTL_MS,
   LAST_SEEN_WRITE_INTERVAL_MS,
+  NATIVE_CODE_TTL_MS,
   REFRESH_TTL_MS,
 } from './constants';
 import { generateToken, hashToken, tokenKind } from './tokens';
@@ -738,4 +741,86 @@ export async function regenerateRecoveryCodes(
       .insert(recoveryCodes)
       .values(input.codeHashes.map((codeHash) => ({ userId: input.userId, codeHash, createdAt: input.now })));
   });
+}
+
+export async function createNativeCode(
+  db: Db | Tx,
+  input: { userId: string; challenge: string; now: Date },
+): Promise<string> {
+  const code = generateToken('native_code');
+  await db
+    .insert(nativeCodes)
+    .values({
+      codeHash: hashToken(code),
+      challenge: input.challenge,
+      userId: input.userId,
+      createdAt: input.now,
+      expiresAt: new Date(input.now.getTime() + NATIVE_CODE_TTL_MS),
+    })
+    .returning({ id: nativeCodes.id });
+  return code;
+}
+
+class NativeCodeRejectedError extends Error {}
+
+function pkceChallengeMatches(stored: string, verifier: string): boolean {
+  const recomputed = createHash('sha256').update(verifier, 'utf8').digest('base64url');
+  const storedBytes = Buffer.from(stored, 'utf8');
+  const recomputedBytes = Buffer.from(recomputed, 'utf8');
+  if (storedBytes.length !== recomputedBytes.length) {
+    return false;
+  }
+  return timingSafeEqual(storedBytes, recomputedBytes);
+}
+
+export async function consumeNativeCode(
+  db: Db,
+  input: { code: string; verifier: string; device: Omit<DeviceSessionInput, 'userId'> },
+): Promise<{ user: User; session: IssuedSession } | null> {
+  const now = input.device.now;
+  const codeHash = hashToken(input.code);
+  let burnOnChallengeMismatch = false;
+  try {
+    return await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(nativeCodes)
+        .set({ consumedAt: now })
+        .where(and(eq(nativeCodes.codeHash, codeHash), isNull(nativeCodes.consumedAt), gt(nativeCodes.expiresAt, now)))
+        .returning({ id: nativeCodes.id, challenge: nativeCodes.challenge, userId: nativeCodes.userId });
+      const row = rows[0];
+      if (row === undefined) {
+        return null;
+      }
+      if (!pkceChallengeMatches(row.challenge, input.verifier)) {
+        burnOnChallengeMismatch = true;
+        throw new NativeCodeRejectedError('pkce challenge does not match');
+      }
+      const locked = await tx
+        .select({ status: users.status })
+        .from(users)
+        .where(eq(users.id, row.userId))
+        .limit(1)
+        .for('update');
+      if (locked[0]?.status !== 'active') {
+        throw new NativeCodeRejectedError('user is missing or not active');
+      }
+      const session = await createDeviceSession(tx, { ...input.device, userId: row.userId });
+      const user = await findUser(tx, row.userId);
+      if (user === null) {
+        throw new Error('user row missing during native code exchange');
+      }
+      return { user, session };
+    });
+  } catch (err) {
+    if (!(err instanceof NativeCodeRejectedError)) {
+      throw err;
+    }
+    if (burnOnChallengeMismatch) {
+      await db
+        .update(nativeCodes)
+        .set({ consumedAt: now })
+        .where(and(eq(nativeCodes.codeHash, codeHash), isNull(nativeCodes.consumedAt)));
+    }
+    return null;
+  }
 }

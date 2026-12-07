@@ -3,6 +3,8 @@ import type {
   InviteVerifyRequest,
   LoginOptionsRequest,
   LoginVerifyRequest,
+  NativeCodeRequest,
+  NativeTokenRequest,
   RecoveryOptionsRequest,
   RecoveryVerifyRequest,
   RefreshRequest,
@@ -15,12 +17,12 @@ import {
   LoginOptionsResponse,
   LoginVerifyResponse,
   MeResponse,
+  NativeCodeResponse,
+  NativeTokenResponse,
   RecoveryOptionsResponse,
   RecoveryVerifyResponse,
   RefreshResponse,
 } from '@hector/protocol';
-import type { NativeCodeRequest, NativeCodeResponse } from './native-code-m1-04';
-import { NativeCodeResponseSchema } from './native-code-m1-04';
 
 export type TokenPair = { accessToken: string; refreshToken: string };
 
@@ -226,7 +228,13 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
   }
 
   async function nativeCode(body: NativeCodeRequest): Promise<NativeCodeResponse> {
-    return request('/auth/native/code', 'POST', NativeCodeResponseSchema, body);
+    return request('/auth/native/code', 'POST', NativeCodeResponse, body);
+  }
+
+  async function nativeToken(body: NativeTokenRequest): Promise<NativeTokenResponse> {
+    const data = await request('/auth/native/token', 'POST', NativeTokenResponse, body);
+    await rememberSession(data.session);
+    return data;
   }
 
   return {
@@ -241,6 +249,7 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
     recoveryOptions,
     recoveryVerify,
     nativeCode,
+    nativeToken,
   };
 }
 

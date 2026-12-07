@@ -9,7 +9,7 @@ import {
   tokenKind,
 } from './tokens';
 
-const allKinds: readonly TokenKind[] = ['access', 'refresh', 'invite'];
+const allKinds: readonly TokenKind[] = ['access', 'refresh', 'invite', 'native_code'];
 
 function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('hex');
@@ -20,6 +20,7 @@ describe('generateToken and tokenKind', () => {
     access: 'hct_a_',
     refresh: 'hct_r_',
     invite: 'hci_',
+    native_code: 'hcn_',
   };
 
   for (const kind of allKinds) {
