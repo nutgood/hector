@@ -192,6 +192,7 @@ test('the committed document parses and covers the registered routes', () => {
   expect(Object.keys(generated.paths).sort()).toEqual([
     '/api/v1/auth/logout',
     '/api/v1/auth/refresh',
+    '/api/v1/ws',
     '/healthz',
     '/readyz',
   ]);

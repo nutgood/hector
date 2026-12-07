@@ -6,7 +6,7 @@ import { createAuditWriter } from './audit';
 import { createPgRateLimiter } from './auth/rate-limit';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
-import { startServer } from './server';
+import { createWsRuntime, startServer } from './server';
 
 const usage = 'usage: hector-server [serve|migrate|admin]';
 
@@ -34,8 +34,12 @@ async function serve(config: Config): Promise<void> {
     audit: createAuditWriter(pools.auth, systemClock, logger),
     rateLimiter: createPgRateLimiter(pools.auth, systemClock),
   };
-  const app = createApp(deps, { peerAddress: (c) => getConnInfo(c).remote.address ?? '' });
-  const running = startServer(deps, app);
+  const ws = createWsRuntime();
+  const app = createApp(deps, {
+    peerAddress: (c) => getConnInfo(c).remote.address ?? '',
+    ws: ws.options,
+  });
+  const running = startServer(deps, app, { ws });
   logger.info({ port: running.port }, 'listening');
   let closing = false;
   const shutdown = (): void => {

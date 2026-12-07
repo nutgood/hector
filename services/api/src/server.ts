@@ -1,10 +1,37 @@
 import type { Hono } from 'hono';
+import type { BunWebSocketData, BunWebSocketHandler } from 'hono/bun';
+import { createBunWebSocket } from 'hono/bun';
 import type { Deps } from './deps';
 import type { AppEnv } from './http/env';
+import type { WsRouteOptions } from './routes/ws';
+import { MAX_WS_MESSAGE_BYTES } from './routes/ws';
+import { createWsHub } from './ws/hub';
 
 export interface RunningServer {
   port: number;
   shutdown(): Promise<void>;
+}
+
+const WS_IDLE_TIMEOUT_SEC = 120;
+const CLOSE_SERVER_SHUTDOWN = 1001;
+
+export interface WsRuntime {
+  options: WsRouteOptions;
+  websocket: BunWebSocketHandler<BunWebSocketData>;
+}
+
+export function createWsRuntime(opts?: { revalidateMs?: number }): WsRuntime {
+  const { upgradeWebSocket, websocket } = createBunWebSocket();
+  const options: WsRouteOptions = { upgradeWebSocket, hub: createWsHub() };
+  if (opts?.revalidateMs !== undefined) {
+    options.revalidateMs = opts.revalidateMs;
+  }
+  return { options, websocket };
+}
+
+export interface StartServerOptions {
+  port?: number;
+  ws?: WsRuntime;
 }
 
 function delay(ms: number): Promise<void> {
@@ -13,11 +40,27 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-export function startServer(deps: Deps, app: Hono<AppEnv>, opts?: { port?: number }): RunningServer {
-  const server = Bun.serve({
-    port: opts?.port ?? deps.config.httpPort,
-    fetch: (req, srv) => app.fetch(req, { server: srv }),
-  });
+interface StoppableServer {
+  port?: number;
+  stop(closeActiveConnections?: boolean): void;
+}
+
+export function startServer(deps: Deps, app: Hono<AppEnv>, opts?: StartServerOptions): RunningServer {
+  const ws = opts?.ws;
+  const listenPort = opts?.port ?? deps.config.httpPort;
+  const fetch = (req: Request, srv: unknown): Response | Promise<Response> => app.fetch(req, { server: srv });
+  const server: StoppableServer =
+    ws === undefined
+      ? Bun.serve({ port: listenPort, fetch })
+      : Bun.serve({
+          port: listenPort,
+          fetch,
+          websocket: {
+            ...ws.websocket,
+            maxPayloadLength: MAX_WS_MESSAGE_BYTES,
+            idleTimeout: WS_IDLE_TIMEOUT_SEC,
+          },
+        });
   const port = server.port;
   if (port === undefined) {
     throw new Error('bun server has no port');
@@ -27,6 +70,9 @@ export function startServer(deps: Deps, app: Hono<AppEnv>, opts?: { port?: numbe
     shutdown: async () => {
       deps.readiness.beginDrain();
       await delay(deps.config.shutdownDrainMs);
+      if (ws !== undefined) {
+        ws.options.hub.closeAll(CLOSE_SERVER_SHUTDOWN, 'server_shutdown');
+      }
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise<'timeout'>((resolve) => {
         timer = setTimeout(() => {

@@ -7,13 +7,19 @@ import { readAccessToken } from './sessions';
 import { findAccessSession, touchDevice } from './store';
 import { hashToken } from './tokens';
 
-async function authenticate(deps: Deps, c: Context<AppEnv>): Promise<AuthContext> {
+export interface AuthenticatedRequest {
+  auth: AuthContext;
+  tokenHash: Uint8Array;
+}
+
+export async function authenticateRequest(deps: Deps, c: Context<AppEnv>): Promise<AuthenticatedRequest> {
   const found = readAccessToken(c, deps.config);
   if (found === null) {
     throw new HttpError(401, 'unauthorized', 'Authentication required');
   }
+  const tokenHash = hashToken(found.token);
   const now = deps.clock.now();
-  const lookup = await findAccessSession(deps.db.auth, hashToken(found.token), now);
+  const lookup = await findAccessSession(deps.db.auth, tokenHash, now);
   if (lookup.status === 'expired') {
     throw new HttpError(401, 'session_expired', 'Session expired');
   }
@@ -30,19 +36,19 @@ async function authenticate(deps: Deps, c: Context<AppEnv>): Promise<AuthContext
   if (now.getTime() - lookup.deviceLastSeenAt.getTime() >= LAST_SEEN_WRITE_INTERVAL_MS) {
     await touchDevice(deps.db.auth, lookup.deviceId, c.var.clientIp, now);
   }
-  return auth;
+  return { auth, tokenHash };
 }
 
 export function requireSession(deps: Deps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    await authenticate(deps, c);
+    await authenticateRequest(deps, c);
     await next();
   };
 }
 
 export function requireAdmin(deps: Deps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const auth = await authenticate(deps, c);
+    const { auth } = await authenticateRequest(deps, c);
     if (auth.role !== 'admin') {
       throw new HttpError(403, 'forbidden', 'Admin role required');
     }

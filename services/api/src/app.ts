@@ -11,10 +11,12 @@ import { IpRateLimiter, ipRateLimit } from './http/ip-rate-limit';
 import { requestId } from './http/request-id';
 import { securityHeaders } from './http/security-headers';
 import { mountRoutes } from './routes';
+import type { WsRouteOptions } from './routes/ws';
 
 export interface AppOptions {
   peerAddress: (c: Context<AppEnv>) => string;
   ipRateLimiter?: IpRateLimiter;
+  ws?: WsRouteOptions;
 }
 
 export function createApp(deps: Deps, opts: AppOptions): Hono<AppEnv> {
@@ -33,7 +35,7 @@ export function createApp(deps: Deps, opts: AppOptions): Hono<AppEnv> {
     }),
   );
   app.use(csrf(deps.config));
-  mountRoutes(app, deps);
+  mountRoutes(app, deps, { ws: opts.ws });
   app.onError(errorHandler);
   app.notFound(notFoundHandler);
   return app;

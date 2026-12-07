@@ -4,10 +4,21 @@ import type { AppEnv } from '../http/env';
 import type { RouteSpec } from '../openapi/route-spec';
 import { authSessionRouteSpecs, authSessionRoutes } from './auth-session';
 import { healthRouteSpecs, healthRoutes } from './health';
+import type { WsRouteOptions } from './ws';
+import { wsRouteSpecs, wsRoutes, wsUpgradeRequiredRoutes } from './ws';
 
-export const routeSpecs: RouteSpec[] = [...healthRouteSpecs, ...authSessionRouteSpecs];
+export interface MountOptions {
+  ws?: WsRouteOptions;
+}
 
-export function mountRoutes(app: Hono<AppEnv>, deps: Deps): void {
+export const routeSpecs: RouteSpec[] = [...healthRouteSpecs, ...authSessionRouteSpecs, ...wsRouteSpecs];
+
+export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
   app.route('/', healthRoutes(deps));
   app.route('/', authSessionRoutes(deps));
+  if (opts?.ws === undefined) {
+    app.route('/', wsUpgradeRequiredRoutes());
+  } else {
+    app.route('/', wsRoutes(deps, opts.ws));
+  }
 }
