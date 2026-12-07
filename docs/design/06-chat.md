@@ -62,7 +62,10 @@ Message turn:
 4. Persist the assistant `content`, `model`, `usage` and `status` when it finishes, throttled to a write every 1 s while streaming.
 5. If the client disconnects, the turn keeps running to the end (D24).
 
-A per-user limit of 2 concurrent turns returns 429. Titles: the first user message, truncated to 60 characters.
+A per-user limit of 2 concurrent turns **per pod** returns 429. It's a safety valve, not a quota, so with 2 replicas a user can have up to 4 turns at once.
+The chain is filtered against the providers and models that are enabled when the turn starts.
+Clients see a fixed provider error message (`The model provider returned an error`); details go only to the server log, as status and provider id, never the raw message.
+Assistant rows still `streaming` more than 15 minutes after creation are marked `error` (`Interrupted`) by a sweep at startup and every 5 minutes. Titles: the first user message, truncated to 60 characters.
 The SSE body is not JSON, so its OpenAPI response is declared as `text/event-stream` with the `StreamEvent` schema as documentation.
 
 ## Native sign-in hand-off (D20)
