@@ -1,0 +1,63 @@
+# Implementation plan
+
+Implementation agents (local qwen, 262k context) do the work, and Claude reviews every task. Tasks are
+small by design: about 10 files or fewer and about 800 changed lines or fewer, and the card plus the design
+sections and files it lists must fit comfortably in context.
+
+## Process
+
+1. **Dispatch.** The reviewer picks a ready task (all its deps merged) and sends a brief based on the card.
+2. **Work.** The agent works on branch `t/<task-id>` in its own worktree and finishes with the `AGENTS.md` hand-off.
+3. **Review.** The reviewer checks the diff against the card, the design docs, the zero-comment rule and the
+   test quality. The outcome is one of: merge (rebase + fast-forward), a fix task, or a rejection with a stricter brief.
+4. **Design drift.** When a task shows a design doc is wrong, the reviewer fixes `docs/design/*`. Agents never do.
+
+Integration branch per milestone: `feat/m<N>-*`. When the milestone is done, it's opened as a PR into `main`.
+
+## Task card format
+
+```
+### P0-07 · Title
+- **Deps:** task ids that must be merged first
+- **Read:** design sections + existing files
+- **Do:** the work
+- **Files:** files to create/modify
+- **Accept:** commands + specific tests
+```
+
+Global definition of done (not repeated on each card): `mise run check` passes; new logic has tests;
+integration tests pass when the card touches Postgres; no narrating comments; no unapproved deps; exact
+versions pinned.
+
+## Milestones (SPEC §11)
+
+| M | Phase file | Exit criteria |
+|---|---|---|
+| M0 Foundations | [phase-00-foundations.md](phase-00-foundations.md) | `mise run check` + `test:integration` green. Invite → passkey sign-up → login → refresh → reuse detection → devices/revoke → admin invites/users/audit, all tested in-process with `SoftAuthenticator`. RLS isolation tests pass. Image builds. Helm chart lints and renders for both postgres modes. `kind:up` + `kind:smoke` green over TLS. CI workflow covers all of it. |
+| M1 Chat | written at M0 exit | SPEC §11 |
+| M2 Memory | — | |
+| M3 Runners & tools | — | |
+| M3.5 Browser | — | |
+| M4 Inbox & scheduling | — | |
+| M4.5 Vault & self-extension | — | |
+| M5 Pursuits | — | |
+
+## M0 lanes
+
+```
+P0-01 core ─────┬──► P0-05 api skeleton ──► P0-06 auth core ──┬──► P0-07 auth flows ──► P0-08 me/admin/cli ──┐
+P0-02 db ───────┘            │                                ├──► P0-09 websocket ────────────────────────┤
+P0-03 protocol ──────────────┼────────────────────────────────┘                                            ├──► P0-11 kind + smoke ──► P0-12 CI
+P0-04 testkit ───────────────┘(used by P0-07)                                                              │
+                             └──► P0-10 image + helm ────────────────────────────────────────────────────┘
+```
+
+## Approved dependencies
+
+Pinned exactly, already declared in the scaffold's `package.json` files:
+- `zod` 4.6.7, `pino` 10.4.0, `hono` 4.13.23, `@simplewebauthn/server` 14.1.0
+- `drizzle-orm` 0.45.4, `postgres` 4.2.0, `drizzle-kit` 0.31.11 (dev)
+- dev: `@biomejs/biome` 2.6.10, `typescript` 7.0.2, `@types/bun` 1.4.5
+
+mise tools: bun 1.4.5, helm 4.3.2, kubectl 1.37.3, kind 0.33.0, kubeconform 0.8.0, actionlint 1.7.12.
+Cluster add-ons for kind (pinned in the task): cert-manager, cloudnative-pg, traefik.

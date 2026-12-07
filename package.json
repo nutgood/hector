@@ -1,0 +1,15 @@
+{
+  "name": "hector",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

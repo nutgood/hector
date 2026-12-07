@@ -1,0 +1,57 @@
+[tools]
+bun = "1.4.5"
+helm = "4.3.2"
+kubectl = "1.37.3"
+kind = "0.33.0"
+kubeconform = "0.8.0"
+actionlint = "1.7.12"
+
+[env]
+HECTOR_ENV = "development"
+HECTOR_PUBLIC_URL = "http://localhost:8080"
+HECTOR_LOG_FORMAT = "pretty"
+HECTOR_DATABASE_URL_APP = "postgres://hector_app:hector@127.0.0.1:15434/hector"
+HECTOR_DATABASE_URL_AUTH = "postgres://hector_auth:hector@127.0.0.1:15434/hector"
+HECTOR_DATABASE_URL_MIGRATE = "postgres://hector_owner:hector@127.0.0.1:15434/hector"
+HECTOR_TEST_ADMIN_URL = "postgres://postgres:postgres@127.0.0.1:15434/postgres"
+
+[tasks.install]
+run = "bun install --frozen-lockfile"
+
+[tasks.lint]
+run = "bunx biome ci ."
+
+[tasks.fix]
+run = "bunx biome check --write ."
+
+[tasks.typecheck]
+run = "bunx tsc --noEmit -p tsconfig.json"
+
+[tasks.test]
+run = "bun test --pass-with-no-tests"
+
+[tasks.check]
+depends = ["lint", "typecheck", "test"]
+
+[tasks."test:integration"]
+depends = ["dev:infra:up"]
+run = "bun test $(find packages services -name '*.itest.ts' -not -path '*/node_modules/*' | sed 's|^|./|')"
+
+[tasks."dev:infra:up"]
+run = "docker compose up -d --wait"
+
+[tasks."dev:infra:down"]
+run = '''
+if [ "${HECTOR_ALLOW_INFRA_DOWN:-}" != "1" ]; then
+  echo "refusing: other agents share this database; set HECTOR_ALLOW_INFRA_DOWN=1" >&2
+  exit 1
+fi
+docker compose down
+'''
+
+[tasks."db:generate"]
+dir = "packages/db"
+run = "bunx drizzle-kit generate"
+
+[tasks.build]
+run = "bun build --compile --minify --sourcemap services/api/src/main.ts --outfile dist/hector-server"

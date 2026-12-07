@@ -289,9 +289,14 @@ The MVP is **M0–M5** (the point where Hermes and Open WebUI get switched off).
 
 - **Memory storage:** keep markdown in Postgres (proposed), or in per-user git repos on a volume?
 - **Agent loop:** write our own loop on top of the provider SDKs, or reuse an existing agent runtime?
+  - *Proposed (D21, settled at M1 start):* Vercel AI SDK v7 as the provider and MCP layer, plus a thin durable loop of our own in `packages/agent-core`, so every tool call passes our policy gate.
 - **Egress proxy for secrets:** build our own (Bun) or adapt an existing one? How do we handle protocols other than HTTP (IMAP, CalDAV over HTTP is fine)?
 - **Native plugin sandboxing:** native plugins hook into the control plane (inbox sources, UI cards). Should they run out of process (in a sandbox pod that talks over RPC) so a plugin can't touch control-plane memory?
 - **Attaching to the everyday browser:** build our own extension bridge, or reuse an existing one (BrowserMCP, mcp-chrome)?
 - **Integrations for the first connected sources:** email (IMAP vs. Gmail), calendar (CalDAV vs. Google)?
 - **Push for the Tauri app:** native macOS notifications through a WebSocket that stays connected, or a proper APNs setup?
 - **Cleaning up Pursuit artifacts:** how long sandboxes and workspaces are kept after a Pursuit finishes.
+
+## 13. Decisions
+
+Implementation decisions are numbered (D1, D2, …) and recorded in [`docs/design/00-decisions.md`](docs/design/00-decisions.md), together with the design docs they bind (`docs/design/`). When a decision answers a §12 open question, the answer is also written under that question above.
