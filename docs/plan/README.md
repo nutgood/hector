@@ -34,7 +34,7 @@ versions pinned.
 | M | Phase file | Exit criteria |
 |---|---|---|
 | M0 Foundations ✅ (2026-12-07; one codex review, 3 findings fixed) | [phase-00-foundations.md](phase-00-foundations.md) | `mise run check` + `test:integration` green. Invite → passkey sign-up → login → refresh → reuse detection → devices/revoke → admin invites/users/audit, all tested in-process with `SoftAuthenticator`. RLS isolation tests pass. Image builds. Helm chart lints and renders for both postgres modes. `kind:up` + `kind:smoke` green over TLS. CI workflow covers all of it. |
-| M1 Chat | [phase-01-chat.md](phase-01-chat.md) | Expo app (web + iOS) signs in (web passkeys, native hand-off), chats with streaming, fallback across providers set by the admin, attachments; web build served by the api; kind smoke includes a chat turn. |
+| M1 Chat ✅ (2026-12-07; one codex review, findings fixed) | [phase-01-chat.md](phase-01-chat.md) | Expo app (web + iOS) signs in (web passkeys, native hand-off), chats with streaming, fallback across providers set by the admin, attachments; web build served by the api; kind smoke includes a chat turn. |
 | M2 Memory | — | |
 | M3 Runners & tools | — | |
 | M3.5 Browser | — | |
