@@ -1,7 +1,30 @@
-import { and, type Db, devices, eq, isNull, lt, sessionTokens, type Tx, users } from '@hector/db';
+import {
+  and,
+  count,
+  type Db,
+  devices,
+  eq,
+  gt,
+  invites,
+  isNull,
+  lt,
+  passkeys,
+  recoveryCodes,
+  sessionTokens,
+  type Tx,
+  users,
+  webauthnChallenges,
+} from '@hector/db';
 import type { ClientKind, Role, User } from '@hector/protocol';
-import { ACCESS_TTL_MS, DEVICE_TTL_MS, LAST_SEEN_WRITE_INTERVAL_MS, REFRESH_TTL_MS } from './constants';
+import {
+  ACCESS_TTL_MS,
+  CHALLENGE_TTL_MS,
+  DEVICE_TTL_MS,
+  LAST_SEEN_WRITE_INTERVAL_MS,
+  REFRESH_TTL_MS,
+} from './constants';
 import { generateToken, hashToken, tokenKind } from './tokens';
+import type { VerifiedPasskey } from './webauthn';
 
 const userAgentLimit = 512;
 
@@ -276,4 +299,366 @@ export async function findUser(db: Db | Tx, userId: string): Promise<User | null
     status,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+export type ChallengePurpose = 'invite' | 'login' | 'add_passkey' | 'recovery';
+
+export interface StoredChallenge {
+  id: string;
+  challenge: string;
+  purpose: ChallengePurpose;
+  userId: string | null;
+  inviteId: string | null;
+}
+
+function asPurpose(value: string): ChallengePurpose | null {
+  return value === 'invite' || value === 'login' || value === 'add_passkey' || value === 'recovery' ? value : null;
+}
+
+export async function storeChallenge(
+  db: Db | Tx,
+  input: {
+    id: string;
+    challenge: string;
+    purpose: ChallengePurpose;
+    userId?: string;
+    inviteId?: string;
+    now: Date;
+  },
+): Promise<void> {
+  await db.insert(webauthnChallenges).values({
+    id: input.id,
+    challenge: input.challenge,
+    purpose: input.purpose,
+    userId: input.userId ?? null,
+    inviteId: input.inviteId ?? null,
+    createdAt: input.now,
+    expiresAt: new Date(input.now.getTime() + CHALLENGE_TTL_MS),
+  });
+}
+
+export async function consumeChallenge(
+  db: Db | Tx,
+  id: string,
+  purpose: ChallengePurpose,
+  now: Date,
+): Promise<StoredChallenge | null> {
+  const rows = await db
+    .update(webauthnChallenges)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        eq(webauthnChallenges.id, id),
+        eq(webauthnChallenges.purpose, purpose),
+        isNull(webauthnChallenges.consumedAt),
+        gt(webauthnChallenges.expiresAt, now),
+      ),
+    )
+    .returning();
+  const row = rows[0];
+  if (row === undefined) {
+    return null;
+  }
+  const rowPurpose = asPurpose(row.purpose);
+  if (rowPurpose === null) {
+    return null;
+  }
+  return {
+    id: row.id,
+    challenge: row.challenge,
+    purpose: rowPurpose,
+    userId: row.userId,
+    inviteId: row.inviteId,
+  };
+}
+
+export interface RedeemableInvite {
+  id: string;
+  name: string;
+  email: string | null;
+  role: Role;
+}
+
+export async function findRedeemableInvite(
+  db: Db | Tx,
+  tokenHash: Uint8Array,
+  now: Date,
+): Promise<RedeemableInvite | null> {
+  const rows = await db
+    .select({ id: invites.id, name: invites.name, email: invites.email, role: invites.role })
+    .from(invites)
+    .where(
+      and(
+        eq(invites.tokenHash, tokenHash),
+        isNull(invites.usedAt),
+        isNull(invites.revokedAt),
+        gt(invites.expiresAt, now),
+      ),
+    )
+    .limit(1);
+  const row = rows[0];
+  if (row === undefined) {
+    return null;
+  }
+  const role = asRole(row.role);
+  if (role === null) {
+    return null;
+  }
+  return { id: row.id, name: row.name, email: row.email, role };
+}
+
+export interface NewPasskey extends VerifiedPasskey {
+  name: string;
+}
+
+function passkeyRow(
+  userId: string,
+  passkey: NewPasskey,
+  createdAt: Date,
+): {
+  userId: string;
+  credentialId: string;
+  publicKey: Uint8Array;
+  signCount: number;
+  transports: string[];
+  aaguid: string;
+  deviceType: string;
+  backedUp: boolean;
+  name: string;
+  createdAt: Date;
+} {
+  return {
+    userId,
+    credentialId: passkey.credentialId,
+    publicKey: passkey.publicKey,
+    signCount: passkey.signCount,
+    transports: passkey.transports,
+    aaguid: passkey.aaguid,
+    deviceType: passkey.deviceType,
+    backedUp: passkey.backedUp,
+    name: passkey.name,
+    createdAt,
+  };
+}
+
+class InviteNotRedeemableError extends Error {}
+
+function isUniqueViolation(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null; depth += 1) {
+    const record = current as { code?: unknown; cause?: unknown };
+    if (record.code === '23505') {
+      return true;
+    }
+    current = record.cause;
+  }
+  return false;
+}
+
+export async function redeemInvite(
+  db: Db,
+  input: {
+    inviteId: string;
+    tokenHash: Uint8Array;
+    userId: string;
+    passkey: NewPasskey;
+    recoveryCodeHashes: Uint8Array[];
+    device: DeviceSessionInput;
+  },
+): Promise<{ user: User; session: IssuedSession } | null> {
+  const now = input.device.now;
+  try {
+    return await db.transaction(async (tx) => {
+      const inviteRows = await tx
+        .select({ name: invites.name, email: invites.email, role: invites.role })
+        .from(invites)
+        .where(eq(invites.id, input.inviteId))
+        .limit(1);
+      const invite = inviteRows[0];
+      const role = invite === undefined ? null : asRole(invite.role);
+      if (invite === undefined || role === null) {
+        throw new InviteNotRedeemableError('invite row is missing or invalid');
+      }
+      await tx.insert(users).values({
+        id: input.userId,
+        displayName: invite.name,
+        email: invite.email === null ? null : invite.email.toLowerCase(),
+        role,
+        status: 'active',
+        createdAt: now,
+      });
+      const redeemed = await tx
+        .update(invites)
+        .set({ usedAt: now, usedBy: input.userId })
+        .where(
+          and(
+            eq(invites.id, input.inviteId),
+            eq(invites.tokenHash, input.tokenHash),
+            isNull(invites.usedAt),
+            isNull(invites.revokedAt),
+            gt(invites.expiresAt, now),
+          ),
+        )
+        .returning({ id: invites.id });
+      if (redeemed.length === 0) {
+        throw new InviteNotRedeemableError('invite was not redeemable');
+      }
+      await tx.insert(passkeys).values(passkeyRow(input.userId, input.passkey, now));
+      await tx
+        .insert(recoveryCodes)
+        .values(input.recoveryCodeHashes.map((codeHash) => ({ userId: input.userId, codeHash, createdAt: now })));
+      const session = await createDeviceSession(tx, input.device);
+      const user = await findUser(tx, input.userId);
+      if (user === null) {
+        throw new Error('user row missing after invite redeem');
+      }
+      return { user, session };
+    });
+  } catch (err) {
+    if (err instanceof InviteNotRedeemableError || isUniqueViolation(err)) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export interface LoginPasskey {
+  id: string;
+  userId: string;
+  credentialId: string;
+  publicKey: Uint8Array;
+  signCount: number;
+  transports: string[];
+  userStatus: 'active' | 'disabled';
+}
+
+export async function findPasskeyByCredentialId(db: Db | Tx, credentialId: string): Promise<LoginPasskey | null> {
+  const rows = await db
+    .select({
+      id: passkeys.id,
+      userId: passkeys.userId,
+      credentialId: passkeys.credentialId,
+      publicKey: passkeys.publicKey,
+      signCount: passkeys.signCount,
+      transports: passkeys.transports,
+      userStatus: users.status,
+    })
+    .from(passkeys)
+    .innerJoin(users, eq(passkeys.userId, users.id))
+    .where(eq(passkeys.credentialId, credentialId))
+    .limit(1);
+  const row = rows[0];
+  if (row === undefined) {
+    return null;
+  }
+  const userStatus = row.userStatus === 'active' || row.userStatus === 'disabled' ? row.userStatus : null;
+  if (userStatus === null) {
+    return null;
+  }
+  return {
+    id: row.id,
+    userId: row.userId,
+    credentialId: row.credentialId,
+    publicKey: row.publicKey,
+    signCount: row.signCount,
+    transports: row.transports,
+    userStatus,
+  };
+}
+
+export async function completeLogin(
+  db: Db,
+  input: { passkeyId: string; newCounter: number; device: DeviceSessionInput },
+): Promise<{ user: User; session: IssuedSession }> {
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(passkeys)
+      .set({ signCount: input.newCounter, lastUsedAt: input.device.now })
+      .where(eq(passkeys.id, input.passkeyId))
+      .returning({ id: passkeys.id });
+    if (updated.length === 0) {
+      throw new Error('passkey row missing during login');
+    }
+    const session = await createDeviceSession(tx, input.device);
+    const user = await findUser(tx, input.device.userId);
+    if (user === null) {
+      throw new Error('user row missing during login');
+    }
+    return { user, session };
+  });
+}
+
+export async function findRecoveryUser(
+  db: Db | Tx,
+  codeHash: Uint8Array,
+): Promise<{ userId: string; displayName: string; email: string | null } | null> {
+  const rows = await db
+    .select({ userId: recoveryCodes.userId, displayName: users.displayName, email: users.email })
+    .from(recoveryCodes)
+    .innerJoin(users, eq(recoveryCodes.userId, users.id))
+    .where(and(eq(recoveryCodes.codeHash, codeHash), isNull(recoveryCodes.usedAt), eq(users.status, 'active')))
+    .limit(1);
+  const row = rows[0];
+  if (row === undefined) {
+    return null;
+  }
+  return { userId: row.userId, displayName: row.displayName, email: row.email };
+}
+
+export async function listPasskeyDescriptors(
+  db: Db | Tx,
+  userId: string,
+): Promise<{ id: string; transports: string[] }[]> {
+  return db
+    .select({ id: passkeys.credentialId, transports: passkeys.transports })
+    .from(passkeys)
+    .where(eq(passkeys.userId, userId));
+}
+
+class RecoveryCodeSpentError extends Error {}
+
+export async function recoverWithCode(
+  db: Db,
+  input: {
+    userId: string;
+    codeHash: Uint8Array;
+    passkey: NewPasskey;
+    device: DeviceSessionInput;
+  },
+): Promise<{ user: User; session: IssuedSession; remainingRecoveryCodes: number } | null> {
+  const now = input.device.now;
+  try {
+    return await db.transaction(async (tx) => {
+      const spent = await tx
+        .update(recoveryCodes)
+        .set({ usedAt: now })
+        .where(
+          and(
+            eq(recoveryCodes.codeHash, input.codeHash),
+            eq(recoveryCodes.userId, input.userId),
+            isNull(recoveryCodes.usedAt),
+          ),
+        )
+        .returning({ id: recoveryCodes.id });
+      if (spent.length === 0) {
+        throw new RecoveryCodeSpentError('recovery code is missing or already used');
+      }
+      await tx.insert(passkeys).values(passkeyRow(input.userId, input.passkey, now));
+      const session = await createDeviceSession(tx, input.device);
+      const remaining = await tx
+        .select({ total: count() })
+        .from(recoveryCodes)
+        .where(and(eq(recoveryCodes.userId, input.userId), isNull(recoveryCodes.usedAt)));
+      const user = await findUser(tx, input.userId);
+      if (user === null) {
+        throw new Error('user row missing during recovery');
+      }
+      return { user, session, remainingRecoveryCodes: remaining[0]?.total ?? 0 };
+    });
+  } catch (err) {
+    if (err instanceof RecoveryCodeSpentError) {
+      return null;
+    }
+    throw err;
+  }
 }

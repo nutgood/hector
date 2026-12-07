@@ -9,21 +9,23 @@ import type { IssuedSession } from './store';
 const httpsConfig = loadConfig({ HECTOR_ENV: 'test', HECTOR_PUBLIC_URL: 'https://hector.test' });
 const httpConfig = loadConfig({ HECTOR_ENV: 'test', HECTOR_PUBLIC_URL: 'http://localhost:8080' });
 
+const now = new Date('2026-12-07T12:00:00.000Z');
+
 function issuedSession(client: IssuedSession['client']): IssuedSession {
   return {
     deviceId: '3f2b7c11-6d4e-4a2b-9c8a-1e5f2d7b3a90',
     client,
     accessToken: 'hct_a_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
     refreshToken: 'hct_r_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
-    accessExpiresAt: new Date(Date.now() + ACCESS_TTL_MS),
-    refreshExpiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+    accessExpiresAt: new Date(now.getTime() + ACCESS_TTL_MS),
+    refreshExpiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
   };
 }
 
 function cookieApp(config: Config, session: IssuedSession): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.get('/set', (c) => {
-    setSessionCookies(c, config, session);
+    setSessionCookies(c, config, session, now);
     return c.text('ok');
   });
   app.get('/clear', (c) => {
@@ -94,10 +96,8 @@ test('https cookies use __Host- names with full attributes', async () => {
   }
   const accessAge = maxAgeOf(access);
   const refreshAge = maxAgeOf(refresh);
-  expect(accessAge).toBeGreaterThanOrEqual(Math.floor(ACCESS_TTL_MS / 1000) - 1);
-  expect(accessAge).toBeLessThanOrEqual(ACCESS_TTL_MS / 1000);
-  expect(refreshAge).toBeGreaterThanOrEqual(Math.floor(REFRESH_TTL_MS / 1000) - 1);
-  expect(refreshAge).toBeLessThanOrEqual(REFRESH_TTL_MS / 1000);
+  expect(accessAge).toBe(ACCESS_TTL_MS / 1000);
+  expect(refreshAge).toBe(REFRESH_TTL_MS / 1000);
 });
 
 test('http dev cookies use plain names without Secure', async () => {

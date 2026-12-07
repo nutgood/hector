@@ -190,7 +190,13 @@ test('the committed document parses and covers the registered routes', () => {
   };
   expect(generated.openapi).toBe('3.1.0');
   expect(Object.keys(generated.paths).sort()).toEqual([
+    '/api/v1/auth/invite/options',
+    '/api/v1/auth/invite/verify',
+    '/api/v1/auth/login/options',
+    '/api/v1/auth/login/verify',
     '/api/v1/auth/logout',
+    '/api/v1/auth/recovery/options',
+    '/api/v1/auth/recovery/verify',
     '/api/v1/auth/refresh',
     '/api/v1/ws',
     '/healthz',

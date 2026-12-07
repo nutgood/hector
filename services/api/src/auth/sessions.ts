@@ -22,8 +22,8 @@ function cookieSecure(config: Config): boolean {
   return config.publicUrl.startsWith('https:');
 }
 
-function maxAgeSeconds(expiresAt: Date): number {
-  return Math.max(1, Math.ceil((expiresAt.getTime() - Date.now()) / 1000));
+function maxAgeSeconds(expiresAt: Date, now: Date): number {
+  return Math.max(1, Math.ceil((expiresAt.getTime() - now.getTime()) / 1000));
 }
 
 function cookieAttributes(config: Config, maxAge: number) {
@@ -36,18 +36,18 @@ function cookieAttributes(config: Config, maxAge: number) {
   };
 }
 
-export function setSessionCookies(c: Context<AppEnv>, config: Config, session: IssuedSession): void {
+export function setSessionCookies(c: Context<AppEnv>, config: Config, session: IssuedSession, now: Date): void {
   setCookie(
     c,
     accessCookieName(config),
     session.accessToken,
-    cookieAttributes(config, maxAgeSeconds(session.accessExpiresAt)),
+    cookieAttributes(config, maxAgeSeconds(session.accessExpiresAt, now)),
   );
   setCookie(
     c,
     refreshCookieName(config),
     session.refreshToken,
-    cookieAttributes(config, maxAgeSeconds(session.refreshExpiresAt)),
+    cookieAttributes(config, maxAgeSeconds(session.refreshExpiresAt, now)),
   );
 }
 

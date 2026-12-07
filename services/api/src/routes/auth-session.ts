@@ -6,6 +6,7 @@ import { requireSession } from '../auth/require-session';
 import { clearSessionCookies, readRefreshCookie, sessionInfo, setSessionCookies } from '../auth/sessions';
 import { revokeDevice, rotateRefresh } from '../auth/store';
 import type { Deps } from '../deps';
+import { rateLimitKey } from '../http/client-ip';
 import type { AppEnv } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
@@ -38,13 +39,14 @@ export function authSessionRoutes(deps: Deps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
 
   routes.post('/api/v1/auth/refresh', async (c) => {
-    enforce(await deps.rateLimiter.take(`auth:ip:${c.var.clientIp}`, RATE_RULES.authIp));
+    const now = deps.clock.now();
+    enforce(await deps.rateLimiter.take(`auth:ip:${rateLimitKey(c.var.clientIp)}`, RATE_RULES.authIp));
     const body = await readJson(c, RefreshRequest);
     const token = body.refreshToken ?? readRefreshCookie(c, deps.config);
     if (token === null) {
       throw new HttpError(401, 'unauthorized', 'Authentication required');
     }
-    const outcome = await rotateRefresh(deps.db.auth, token, { ip: c.var.clientIp, now: deps.clock.now() });
+    const outcome = await rotateRefresh(deps.db.auth, token, { ip: c.var.clientIp, now });
     if (outcome.kind === 'unknown') {
       throw new HttpError(401, 'unauthorized', 'Invalid refresh token');
     }
@@ -66,7 +68,7 @@ export function authSessionRoutes(deps: Deps): Hono<AppEnv> {
       throw new HttpError(401, 'refresh_reused', 'Refresh token reuse detected; device signed out');
     }
     if (outcome.session.client === 'web') {
-      setSessionCookies(c, deps.config, outcome.session);
+      setSessionCookies(c, deps.config, outcome.session, now);
     }
     return c.json({ session: sessionInfo(outcome.session) });
   });
