@@ -70,6 +70,11 @@ app.kubernetes.io/component: api
 
 {{- define "hector.apiEnv" -}}
 {{- include "hector.commonEnv" . }}
+- name: HECTOR_SECRET_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.secretKey.existingSecret | default (printf "%s-secret-key" (include "hector.fullname" .)) | quote }}
+      key: key
 - name: HECTOR_TRUSTED_PROXIES
   value: {{ join "," .Values.trustedProxies | quote }}
 {{- if eq .Values.postgres.mode "cnpg" }}

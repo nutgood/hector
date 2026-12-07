@@ -12,4 +12,5 @@ export interface Deps {
   readiness: Readiness;
   audit: AuditWriter;
   rateLimiter: PgRateLimiter;
+  secretKey: CryptoKey;
 }

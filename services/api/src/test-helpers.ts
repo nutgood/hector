@@ -1,4 +1,4 @@
-import { type Config, createLogger, FakeClock, loadConfig } from '@hector/core';
+import { type Config, createLogger, FakeClock, importSecretKey, loadConfig } from '@hector/core';
 import type { Db } from '@hector/db';
 import type { Hono } from 'hono';
 import { createApp } from './app';
@@ -9,12 +9,15 @@ import type { AppEnv } from './http/env';
 import type { IpRateLimiter } from './http/ip-rate-limit';
 import { createReadiness } from './http/readiness';
 
+export const testSecretKeyBase64 = 'QEb0qMe4/eyM+9uAoJICUwa23GwTft4N8y1dAmK/OjA=';
+
 export interface TestOverrides {
   env?: Record<string, string>;
   clock?: FakeClock;
   db?: { app: Db; auth: Db };
   audit?: AuditWriter;
   rateLimiter?: PgRateLimiter;
+  secretKey?: CryptoKey;
 }
 
 export interface PingState {
@@ -32,6 +35,8 @@ export interface TestContext {
 }
 
 const allowAll: BucketDecision = { allowed: true, retryAfterSec: 0 };
+
+const defaultSecretKey = await importSecretKey(testSecretKeyBase64);
 
 export function testDeps(overrides: TestOverrides = {}): TestContext {
   const config = loadConfig({
@@ -72,6 +77,7 @@ export function testDeps(overrides: TestOverrides = {}): TestContext {
     }),
     audit: overrides.audit ?? stubAudit,
     rateLimiter: overrides.rateLimiter ?? stubRateLimiter,
+    secretKey: overrides.secretKey ?? defaultSecretKey,
   };
   return { deps, config, clock, logs, pingState, auditEvents };
 }

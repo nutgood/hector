@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export type HttpMethod = 'get' | 'post' | 'patch' | 'delete';
+export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 export type RouteAuth = 'none' | 'session' | 'admin' | 'refresh';
 

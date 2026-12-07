@@ -18,7 +18,10 @@ export type AuditAction =
   | 'invite.revoked'
   | 'user.disabled'
   | 'user.enabled'
-  | 'admin.signout_all';
+  | 'admin.signout_all'
+  | 'provider.created'
+  | 'provider.updated'
+  | 'provider.deleted';
 
 export interface AuditEventInput {
   action: AuditAction;

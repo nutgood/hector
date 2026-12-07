@@ -1,4 +1,12 @@
-import { type Config, ConfigError, createLogger, loadConfig, requireFor, systemClock } from '@hector/core';
+import {
+  type Config,
+  ConfigError,
+  createLogger,
+  importSecretKey,
+  loadConfig,
+  requireFor,
+  systemClock,
+} from '@hector/core';
 import { createDb, createPools, migrate, ping } from '@hector/db';
 import { getConnInfo } from 'hono/bun';
 import { createApp } from './app';
@@ -24,6 +32,10 @@ async function serve(config: Config): Promise<void> {
   if (appUrl === undefined || authUrl === undefined) {
     throw new ConfigError(['HECTOR_DATABASE_URL_APP and HECTOR_DATABASE_URL_AUTH: required for serve']);
   }
+  if (config.secretKey === undefined) {
+    throw new ConfigError(['HECTOR_SECRET_KEY: required for serve']);
+  }
+  const secretKey = await importSecretKey(config.secretKey);
   const logger = createLogger(config);
   const pools = createPools({ appUrl, authUrl, max: config.dbPoolMax });
   const deps: Deps = {
@@ -34,6 +46,7 @@ async function serve(config: Config): Promise<void> {
     readiness: createReadiness(() => ping(pools.app, 1000)),
     audit: createAuditWriter(pools.auth, systemClock, logger),
     rateLimiter: createPgRateLimiter(pools.auth, systemClock),
+    secretKey,
   };
   const ws = createWsRuntime();
   const app = createApp(deps, {

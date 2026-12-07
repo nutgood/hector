@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type Cidr, parseCidr } from './net';
+import { secretKeyBytes } from './secret-box';
 
 export type HectorEnv = 'production' | 'development' | 'test';
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
@@ -23,6 +24,7 @@ export interface Config {
   shutdownDrainMs: number;
   shutdownTimeoutMs: number;
   migrationsDir: string | undefined;
+  secretKey: string | undefined;
 }
 
 export type Command = 'serve' | 'migrate' | 'admin';
@@ -122,6 +124,16 @@ const envSchema = z
     HECTOR_SHUTDOWN_DRAIN_MS: integerVar(0, 60_000, '5000'),
     HECTOR_SHUTDOWN_TIMEOUT_MS: integerVar(1000, 300_000, '20000'),
     HECTOR_MIGRATIONS_DIR: z.string().optional(),
+    HECTOR_SECRET_KEY: z
+      .string()
+      .refine(
+        (value) => {
+          const bytes = secretKeyBytes(value);
+          return bytes !== null && bytes.length === 32;
+        },
+        { error: 'must be base64 of exactly 32 bytes' },
+      )
+      .optional(),
   })
   .superRefine((data, ctx) => {
     const url = httpUrl(data.HECTOR_PUBLIC_URL);
@@ -176,20 +188,22 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     shutdownDrainMs: Number(raw.HECTOR_SHUTDOWN_DRAIN_MS),
     shutdownTimeoutMs: Number(raw.HECTOR_SHUTDOWN_TIMEOUT_MS),
     migrationsDir: raw.HECTOR_MIGRATIONS_DIR,
+    secretKey: raw.HECTOR_SECRET_KEY,
   };
 }
 
-const dbRequirements: Record<Command, { variable: string; value: (config: Config) => string | undefined }[]> = {
+const commandRequirements: Record<Command, { variable: string; value: (config: Config) => string | undefined }[]> = {
   serve: [
     { variable: 'HECTOR_DATABASE_URL_APP', value: (config) => config.databaseUrlApp },
     { variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth },
+    { variable: 'HECTOR_SECRET_KEY', value: (config) => config.secretKey },
   ],
   migrate: [{ variable: 'HECTOR_DATABASE_URL_MIGRATE', value: (config) => config.databaseUrlMigrate }],
   admin: [{ variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth }],
 };
 
 export function requireFor(config: Config, command: Command): void {
-  const issues = dbRequirements[command]
+  const issues = commandRequirements[command]
     .filter((requirement) => requirement.value(config) === undefined)
     .map((requirement) => `${requirement.variable}: required for ${command}`);
   if (issues.length > 0) throw new ConfigError(issues);

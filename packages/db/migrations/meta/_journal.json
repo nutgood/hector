@@ -22,6 +22,20 @@
       "when": 1796671900436,
       "tag": "0002_fair_cobalt_man",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796679876994,
+      "tag": "0003_legal_infant_terrible",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796679881559,
+      "tag": "0004_chat_rls",
+      "breakpoints": true
     }
   ]
 }

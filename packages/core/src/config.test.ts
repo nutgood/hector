@@ -17,6 +17,7 @@ function captureConfigError(fn: () => unknown): ConfigError {
 }
 
 const minimal = { HECTOR_PUBLIC_URL: 'https://example.com' };
+const secretKey = 'QEb0qMe4/eyM+9uAoJICUwa23GwTft4N8y1dAmK/OjA=';
 
 test('minimal production config applies every default', () => {
   expect(loadConfig(minimal)).toEqual({
@@ -38,6 +39,7 @@ test('minimal production config applies every default', () => {
     shutdownDrainMs: 5000,
     shutdownTimeoutMs: 20000,
     migrationsDir: undefined,
+    secretKey: undefined,
   });
 });
 
@@ -59,6 +61,7 @@ test('every value can be overridden', () => {
     HECTOR_SHUTDOWN_DRAIN_MS: '1000',
     HECTOR_SHUTDOWN_TIMEOUT_MS: '30000',
     HECTOR_MIGRATIONS_DIR: './migrations',
+    HECTOR_SECRET_KEY: secretKey,
   });
   expect(config).toEqual({
     env: 'development',
@@ -82,6 +85,7 @@ test('every value can be overridden', () => {
     shutdownDrainMs: 1000,
     shutdownTimeoutMs: 30000,
     migrationsDir: './migrations',
+    secretKey,
   });
 });
 
@@ -140,6 +144,18 @@ const invalidCases: [string, Record<string, string>, string][] = [
     'HECTOR_SHUTDOWN_TIMEOUT_MS too big',
     { ...minimal, HECTOR_SHUTDOWN_TIMEOUT_MS: '300001' },
     'HECTOR_SHUTDOWN_TIMEOUT_MS',
+  ],
+  ['HECTOR_SECRET_KEY not base64', { ...minimal, HECTOR_SECRET_KEY: 'not base64!' }, 'HECTOR_SECRET_KEY'],
+  ['HECTOR_SECRET_KEY not canonical', { ...minimal, HECTOR_SECRET_KEY: 'AB==' }, 'HECTOR_SECRET_KEY'],
+  [
+    'HECTOR_SECRET_KEY too short',
+    { ...minimal, HECTOR_SECRET_KEY: Buffer.alloc(31, 7).toString('base64') },
+    'HECTOR_SECRET_KEY',
+  ],
+  [
+    'HECTOR_SECRET_KEY too long',
+    { ...minimal, HECTOR_SECRET_KEY: Buffer.alloc(33, 7).toString('base64') },
+    'HECTOR_SECRET_KEY',
   ],
 ];
 
@@ -207,22 +223,36 @@ test('an empty string for an optional var counts as unset', () => {
     HECTOR_TRUSTED_PROXIES: '',
     HECTOR_LOG_LEVEL: '',
     HECTOR_MIGRATIONS_DIR: '',
+    HECTOR_SECRET_KEY: '',
   });
   expect(config.databaseUrlApp).toBeUndefined();
   expect(config.trustedProxies).toEqual([]);
   expect(config.logLevel).toBe('info');
   expect(config.migrationsDir).toBeUndefined();
+  expect(config.secretKey).toBeUndefined();
 });
 
+const serveUrls = {
+  HECTOR_DATABASE_URL_APP: 'postgres://a',
+  HECTOR_DATABASE_URL_AUTH: 'postgres://b',
+  HECTOR_SECRET_KEY: secretKey,
+};
+
 const requireCases: [string, Command, Record<string, string>, string[]][] = [
-  ['serve without any url', 'serve', {}, ['HECTOR_DATABASE_URL_APP', 'HECTOR_DATABASE_URL_AUTH']],
-  ['serve with app only', 'serve', { HECTOR_DATABASE_URL_APP: 'postgres://a' }, ['HECTOR_DATABASE_URL_AUTH']],
+  ['serve without any url', 'serve', {}, ['HECTOR_DATABASE_URL_APP', 'HECTOR_DATABASE_URL_AUTH', 'HECTOR_SECRET_KEY']],
   [
-    'serve with both urls',
+    'serve with app only',
+    'serve',
+    { HECTOR_DATABASE_URL_APP: 'postgres://a' },
+    ['HECTOR_DATABASE_URL_AUTH', 'HECTOR_SECRET_KEY'],
+  ],
+  [
+    'serve without secret key',
     'serve',
     { HECTOR_DATABASE_URL_APP: 'postgres://a', HECTOR_DATABASE_URL_AUTH: 'postgres://b' },
-    [],
+    ['HECTOR_SECRET_KEY'],
   ],
+  ['serve with everything', 'serve', serveUrls, []],
   ['migrate without url', 'migrate', {}, ['HECTOR_DATABASE_URL_MIGRATE']],
   ['migrate with url', 'migrate', { HECTOR_DATABASE_URL_MIGRATE: 'postgres://m' }, []],
   ['admin without url', 'admin', {}, ['HECTOR_DATABASE_URL_AUTH']],

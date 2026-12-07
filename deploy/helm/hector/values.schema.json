@@ -87,6 +87,13 @@
         }
       }
     },
+    "secretKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "type": "string" }
+      }
+    },
     "postgres": {
       "type": "object",
       "additionalProperties": false,

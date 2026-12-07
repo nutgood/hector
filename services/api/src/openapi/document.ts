@@ -9,7 +9,7 @@ export interface OpenApiInfo {
 
 type JsonObject = Record<string, unknown>;
 
-const METHOD_ORDER: HttpMethod[] = ['get', 'post', 'patch', 'delete'];
+const METHOD_ORDER: HttpMethod[] = ['get', 'post', 'put', 'patch', 'delete'];
 
 const SECURITY: Record<RouteAuth, JsonObject[]> = {
   none: [],

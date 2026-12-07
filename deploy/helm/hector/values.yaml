@@ -37,6 +37,8 @@ ingress:
 gateway:
   enabled: false
   parentRefs: []
+secretKey:
+  existingSecret: ""
 postgres:
   mode: cnpg
   cnpg:

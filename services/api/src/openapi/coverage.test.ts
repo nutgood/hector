@@ -3,7 +3,7 @@ import { routeSpecs } from '../routes';
 import { testApp, testDeps } from '../test-helpers';
 import { defineRoutes } from './route-spec';
 
-const CONCRETE_METHODS = new Set<string>(['GET', 'POST', 'PATCH', 'DELETE']);
+const CONCRETE_METHODS = new Set<string>(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
 test('every mounted app route has a spec and every spec has a mounted route', () => {
   const app = testApp(testDeps());
