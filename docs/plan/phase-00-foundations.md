@@ -39,7 +39,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
 - **Do:** `packages/protocol/src/{common.ts,auth.ts,me.ts,admin.ts,index.ts}`: every named schema plus `z.infer` types.
 - **Accept:** table tests for each request schema (valid, and each invalid case: bounds, trimming, enums; request schemas are strict, so unknown keys are rejected).
 
-### P0-04 · Testkit: SoftAuthenticator
+### P0-04 · Testkit: SoftAuthenticator — DONE
 - **Deps:** —
 - **Read:** `docs/design/02-auth.md` § WebAuthn
 - **Do:** `packages/testkit/src/{soft-authenticator.ts,index.ts}`: an ES256 software authenticator that answers
