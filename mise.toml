@@ -31,7 +31,18 @@ run = "bunx tsc --noEmit -p tsconfig.json"
 run = "bun test --pass-with-no-tests"
 
 [tasks.check]
-depends = ["lint", "typecheck", "test"]
+depends = ["lint", "typecheck", "test", "gen:check"]
+
+[tasks.gen]
+run = "bun scripts/gen-openapi.ts"
+
+[tasks."gen:check"]
+run = '''
+set -euo pipefail
+git ls-files --error-unmatch docs/api/openapi.json >/dev/null
+bun scripts/gen-openapi.ts
+git diff --exit-code -- docs/api/openapi.json
+'''
 
 [tasks."test:integration"]
 depends = ["dev:infra:up"]
