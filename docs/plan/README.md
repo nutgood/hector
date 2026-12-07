@@ -33,7 +33,7 @@ versions pinned.
 
 | M | Phase file | Exit criteria |
 |---|---|---|
-| M0 Foundations | [phase-00-foundations.md](phase-00-foundations.md) | `mise run check` + `test:integration` green. Invite → passkey sign-up → login → refresh → reuse detection → devices/revoke → admin invites/users/audit, all tested in-process with `SoftAuthenticator`. RLS isolation tests pass. Image builds. Helm chart lints and renders for both postgres modes. `kind:up` + `kind:smoke` green over TLS. CI workflow covers all of it. |
+| M0 Foundations ✅ (2026-12-07; one codex review, 3 findings fixed) | [phase-00-foundations.md](phase-00-foundations.md) | `mise run check` + `test:integration` green. Invite → passkey sign-up → login → refresh → reuse detection → devices/revoke → admin invites/users/audit, all tested in-process with `SoftAuthenticator`. RLS isolation tests pass. Image builds. Helm chart lints and renders for both postgres modes. `kind:up` + `kind:smoke` green over TLS. CI workflow covers all of it. |
 | M1 Chat | written at M0 exit | SPEC §11 |
 | M2 Memory | — | |
 | M3 Runners & tools | — | |
