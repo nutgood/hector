@@ -68,6 +68,21 @@ docker compose down
 dir = "packages/db"
 run = "bunx drizzle-kit generate"
 
+[tasks."kind:up"]
+run = "deploy/kind/up.sh"
+
+[tasks."kind:infra-check"]
+run = "deploy/kind/infra-check.sh"
+
+[tasks."kind:down"]
+run = '''
+if [ "${HECTOR_ALLOW_KIND_DOWN:-}" != "1" ]; then
+  echo "refusing: other agents may share this cluster; set HECTOR_ALLOW_KIND_DOWN=1" >&2
+  exit 1
+fi
+kind delete cluster --name hector
+'''
+
 [tasks."helm:check"]
 shell = "bash -c"
 run = '''
