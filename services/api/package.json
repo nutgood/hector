@@ -10,7 +10,8 @@
     "pino": "10.4.0",
     "@hector/core": "workspace:*",
     "@hector/db": "workspace:*",
-    "@hector/protocol": "workspace:*"
+    "@hector/protocol": "workspace:*",
+    "@hector/agent-core": "workspace:*"
   },
   "devDependencies": {
     "@hector/testkit": "workspace:*"

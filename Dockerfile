@@ -8,6 +8,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/testkit/package.json packages/testkit/
+COPY packages/agent-core/package.json packages/agent-core/
 COPY services/api/package.json services/api/
 RUN bun install --frozen-lockfile --production --ignore-scripts
 COPY packages/ packages/

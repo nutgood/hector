@@ -1,0 +1,15 @@
+{
+  "name": "@hector/agent-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "ai": "7.1.1",
+    "@ai-sdk/openai-compatible": "3.0.100",
+    "@ai-sdk/openai": "4.0.130",
+    "@ai-sdk/anthropic": "4.0.115"
+  }
+}

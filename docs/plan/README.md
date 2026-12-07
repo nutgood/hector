@@ -34,7 +34,7 @@ versions pinned.
 | M | Phase file | Exit criteria |
 |---|---|---|
 | M0 Foundations ✅ (2026-12-07; one codex review, 3 findings fixed) | [phase-00-foundations.md](phase-00-foundations.md) | `mise run check` + `test:integration` green. Invite → passkey sign-up → login → refresh → reuse detection → devices/revoke → admin invites/users/audit, all tested in-process with `SoftAuthenticator`. RLS isolation tests pass. Image builds. Helm chart lints and renders for both postgres modes. `kind:up` + `kind:smoke` green over TLS. CI workflow covers all of it. |
-| M1 Chat | written at M0 exit | SPEC §11 |
+| M1 Chat | [phase-01-chat.md](phase-01-chat.md) | Expo app (web + iOS) signs in (web passkeys, native hand-off), chats with streaming, fallback across providers set by the admin, attachments; web build served by the api; kind smoke includes a chat turn. |
 | M2 Memory | — | |
 | M3 Runners & tools | — | |
 | M3.5 Browser | — | |
@@ -54,7 +54,7 @@ P0-04 testkit ───────────────┘(used by P0-07)   
 
 ## Approved dependencies
 
-Pinned exactly, already declared in the scaffold's `package.json` files:
+Pinned exactly. M1 adds `ai` 7.1.1, `@ai-sdk/openai-compatible` 3.0.100, `@ai-sdk/openai` 4.0.130, `@ai-sdk/anthropic` 4.0.115 (agent-core only) and Expo SDK 58 packages (apps/mobile). Already declared in the scaffold's `package.json` files:
 - `zod` 4.6.7, `pino` 10.4.0, `hono` 4.13.23, `@simplewebauthn/server` 14.1.0
 - `drizzle-orm` 0.45.4, `postgres` 4.2.0, `drizzle-kit` 0.31.11 (dev)
 - dev: `@biomejs/biome` 2.6.10, `typescript` 7.0.2, `@types/bun` 1.4.5
