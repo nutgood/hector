@@ -13,6 +13,7 @@ import type { AppEnv } from '../http/env';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { CHALLENGE_TTL_MS } from './constants';
 import { createPgRateLimiter } from './rate-limit';
+import { CounterRegressionError, completeLogin } from './store';
 import { generateRecoveryCode, generateToken, hashRecoveryCode, hashToken, normalizeRecoveryCode } from './tokens';
 import { uuidToBytes } from './webauthn';
 
@@ -574,6 +575,104 @@ test(
     const failure = f.ctx.auditEvents.filter((event) => event.action === 'auth.login_failed').at(-1);
     expect(failure?.data).toEqual({ reason: 'counter_regression' });
     expect(failure?.subjectUserId).toBe(redeemedBody.user.id);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'two logins started in parallel: the slower assertion with a lower counter is rejected',
+  async () => {
+    const f = flow('198.51.100.18');
+    const invite = await seedInvite(f.clock, {
+      name: 'Counter Race',
+      email: 'counter-race@example.test',
+      role: 'member',
+    });
+    const auth = new SoftAuthenticator({ origin: ORIGIN });
+    const redeemed = await redeem(f, invite.token, auth);
+    const redeemedBody = (await redeemed.json()) as VerifyBody;
+    const credentialId = auth.credentials()[0]?.id;
+    if (credentialId === undefined) {
+      throw new Error('missing soft credential');
+    }
+    auth.setSignCount(credentialId, 0);
+    const ahead = await loginOptions(f);
+    const behind = await loginOptions(f);
+    const slowAssertion = await auth.authenticate(behind.options);
+    const fastAssertion = await auth.authenticate(ahead.options);
+    const winner = await loginVerify(f, ahead.challengeId, fastAssertion);
+    expect(winner.status).toBe(200);
+    const loser = await loginVerify(f, behind.challengeId, slowAssertion);
+    expect(loser.status).toBe(401);
+    expect(await errorCode(loser)).toBe('passkey_invalid');
+    const failure = f.ctx.auditEvents.filter((event) => event.action === 'auth.login_failed').at(-1);
+    expect(failure?.data).toEqual({ reason: 'counter_regression' });
+    expect(failure?.subjectUserId).toBe(redeemedBody.user.id);
+    const stored = await passkeyRows(redeemedBody.user.id);
+    expect(stored[0]?.signCount).toBe(2);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'an authenticator that never advances its counter keeps signing in at 0/0',
+  async () => {
+    const f = flow('198.51.100.19');
+    const invite = await seedInvite(f.clock, {
+      name: 'Static Counter',
+      email: 'static-counter@example.test',
+      role: 'member',
+    });
+    const auth = new SoftAuthenticator({ origin: ORIGIN });
+    const redeemed = await redeem(f, invite.token, auth);
+    const redeemedBody = (await redeemed.json()) as VerifyBody;
+    const first = await loginWith(f, auth, { signCount: 0 });
+    expect(first.status).toBe(200);
+    const second = await loginWith(f, auth, { signCount: 0 });
+    expect(second.status).toBe(200);
+    const stored = await passkeyRows(redeemedBody.user.id);
+    expect(stored[0]?.signCount).toBe(0);
+    expect(stored[0]?.lastUsedAt).not.toBeNull();
+    const advanced = await loginWith(f, auth);
+    expect(advanced.status).toBe(200);
+    const after = await passkeyRows(redeemedBody.user.id);
+    expect(after[0]?.signCount).toBe(1);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'completeLogin refuses a regressed counter and creates no session',
+  async () => {
+    const f = flow('198.51.100.20');
+    const invite = await seedInvite(f.clock, { name: 'Guard', email: 'guard@example.test', role: 'member' });
+    const auth = new SoftAuthenticator({ origin: ORIGIN });
+    const redeemed = await redeem(f, invite.token, auth);
+    const redeemedBody = (await redeemed.json()) as VerifyBody;
+    const rows = await passkeyRows(redeemedBody.user.id);
+    const passkeyId = rows[0]?.id;
+    if (passkeyId === undefined) {
+      throw new Error('missing stored passkey');
+    }
+    const device = {
+      userId: redeemedBody.user.id,
+      name: 'Phone',
+      client: 'native' as const,
+      userAgent: 'itest',
+      ip: '198.51.100.20',
+      now: f.clock.now(),
+    };
+    await expect(completeLogin(tdb.auth, { passkeyId, newCounter: 5, device })).resolves.toBeDefined();
+    await expect(completeLogin(tdb.auth, { passkeyId, newCounter: 3, device })).rejects.toBeInstanceOf(
+      CounterRegressionError,
+    );
+    const stored = await passkeyRows(redeemedBody.user.id);
+    expect(stored[0]?.signCount).toBe(5);
+    const userDevices = await tdb.auth
+      .select({ id: devices.id })
+      .from(devices)
+      .where(eq(devices.userId, redeemedBody.user.id));
+    expect(userDevices.length).toBe(2);
   },
   TEST_TIMEOUT_MS,
 );

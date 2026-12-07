@@ -1,3 +1,4 @@
+import { HttpError } from '@hector/core';
 import {
   and,
   count,
@@ -15,7 +16,7 @@ import {
   users,
   webauthnChallenges,
 } from '@hector/db';
-import type { ClientKind, Role, User } from '@hector/protocol';
+import type { ClientKind, Passkey, Role, User } from '@hector/protocol';
 import {
   ACCESS_TTL_MS,
   CHALLENGE_TTL_MS,
@@ -73,6 +74,10 @@ function asRole(value: string): Role | null {
 
 function asClientKind(value: string): ClientKind | null {
   return value === 'web' || value === 'native' || value === 'cli' ? value : null;
+}
+
+function asDeviceType(value: string): 'singleDevice' | 'multiDevice' | null {
+  return value === 'singleDevice' || value === 'multiDevice' ? value : null;
 }
 
 function earliest(a: Date, b: Date): Date {
@@ -566,6 +571,8 @@ export async function findPasskeyByCredentialId(db: Db | Tx, credentialId: strin
   };
 }
 
+export class CounterRegressionError extends Error {}
+
 export async function completeLogin(
   db: Db,
   input: { passkeyId: string; newCounter: number; device: DeviceSessionInput },
@@ -574,10 +581,18 @@ export async function completeLogin(
     const updated = await tx
       .update(passkeys)
       .set({ signCount: input.newCounter, lastUsedAt: input.device.now })
-      .where(eq(passkeys.id, input.passkeyId))
+      .where(and(eq(passkeys.id, input.passkeyId), lt(passkeys.signCount, input.newCounter)))
       .returning({ id: passkeys.id });
     if (updated.length === 0) {
-      throw new Error('passkey row missing during login');
+      const stored = await tx
+        .select({ signCount: passkeys.signCount })
+        .from(passkeys)
+        .where(eq(passkeys.id, input.passkeyId))
+        .limit(1);
+      if (input.newCounter !== 0 || stored[0]?.signCount !== 0) {
+        throw new CounterRegressionError('passkey sign counter did not advance');
+      }
+      await tx.update(passkeys).set({ lastUsedAt: input.device.now }).where(eq(passkeys.id, input.passkeyId));
     }
     const session = await createDeviceSession(tx, input.device);
     const user = await findUser(tx, input.device.userId);
@@ -661,4 +676,45 @@ export async function recoverWithCode(
     }
     throw err;
   }
+}
+
+export async function addPasskey(db: Db, input: { userId: string; passkey: NewPasskey; now: Date }): Promise<Passkey> {
+  let row: typeof passkeys.$inferSelect | undefined;
+  try {
+    const rows = await db
+      .insert(passkeys)
+      .values(passkeyRow(input.userId, input.passkey, input.now))
+      .returning();
+    row = rows[0];
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new HttpError(409, 'conflict', 'Passkey already registered');
+    }
+    throw err;
+  }
+  const deviceType = row === undefined ? null : asDeviceType(row.deviceType);
+  if (row === undefined || deviceType === null) {
+    throw new Error('passkey insert returned no row');
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    deviceType,
+    backedUp: row.backedUp,
+    transports: row.transports,
+    createdAt: row.createdAt.toISOString(),
+    lastUsedAt: row.lastUsedAt === null ? null : row.lastUsedAt.toISOString(),
+  };
+}
+
+export async function regenerateRecoveryCodes(
+  db: Db,
+  input: { userId: string; codeHashes: Uint8Array[]; now: Date },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, input.userId));
+    await tx
+      .insert(recoveryCodes)
+      .values(input.codeHashes.map((codeHash) => ({ userId: input.userId, codeHash, createdAt: input.now })));
+  });
 }

@@ -19,6 +19,7 @@ import { RECOVERY_CODE_COUNT } from '../auth/constants';
 import { enforce, RATE_RULES } from '../auth/rate-limit';
 import { sessionInfo, setSessionCookies } from '../auth/sessions';
 import {
+  CounterRegressionError,
   completeLogin,
   consumeChallenge,
   findPasskeyByCredentialId,
@@ -318,7 +319,15 @@ export function authFlowRoutes(deps: Deps): Hono<AppEnv> {
       passkeyId: passkey.id,
       newCounter: check.newCounter,
       device: { userId: passkey.userId, name: body.device.name, client: body.device.client, userAgent: ua, ip, now },
+    }).catch((err: unknown) => {
+      if (err instanceof CounterRegressionError) {
+        return null;
+      }
+      throw err;
     });
+    if (result === null) {
+      return await loginFailure({ failKey, userId: passkey.userId, reason: 'counter_regression', ip, ua });
+    }
     await deps.audit.write({
       action: 'auth.session_created',
       actorUserId: result.user.id,

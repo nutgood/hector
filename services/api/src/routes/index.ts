@@ -8,6 +8,7 @@ import { authFlowRouteSpecs, authFlowRoutes } from './auth-flows';
 import { authSessionRouteSpecs, authSessionRoutes } from './auth-session';
 import { healthRouteSpecs, healthRoutes } from './health';
 import { meRouteSpecs, meRoutes } from './me';
+import { meCredentialRouteSpecs, meCredentialRoutes } from './me-credentials';
 import type { WsRouteOptions } from './ws';
 import { wsRouteSpecs, wsRoutes, wsUpgradeRequiredRoutes } from './ws';
 
@@ -23,6 +24,7 @@ export const routeSpecs: RouteSpec[] = [
   ...meRouteSpecs,
   ...auditRouteSpecs,
   ...adminRouteSpecs,
+  ...meCredentialRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -37,4 +39,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', meRoutes(deps));
   app.route('/', auditRoutes(deps));
   app.route('/', adminRoutes(deps));
+  app.route('/', meCredentialRoutes(deps));
 }

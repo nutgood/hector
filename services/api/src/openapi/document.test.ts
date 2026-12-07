@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { routeSpecs } from '../routes';
 import { buildOpenApi, toOpenApiPath } from './document';
 import type { RouteSpec } from './route-spec';
 
@@ -189,30 +190,7 @@ test('the committed document parses and covers the registered routes', () => {
     paths: Record<string, unknown>;
   };
   expect(generated.openapi).toBe('3.1.0');
-  expect(Object.keys(generated.paths).sort()).toEqual([
-    '/api/v1/admin/audit',
-    '/api/v1/admin/invites',
-    '/api/v1/admin/invites/{id}',
-    '/api/v1/admin/signout-all',
-    '/api/v1/admin/users',
-    '/api/v1/admin/users/{id}/disable',
-    '/api/v1/admin/users/{id}/enable',
-    '/api/v1/audit',
-    '/api/v1/auth/invite/options',
-    '/api/v1/auth/invite/verify',
-    '/api/v1/auth/login/options',
-    '/api/v1/auth/login/verify',
-    '/api/v1/auth/logout',
-    '/api/v1/auth/recovery/options',
-    '/api/v1/auth/recovery/verify',
-    '/api/v1/auth/refresh',
-    '/api/v1/me',
-    '/api/v1/me/devices',
-    '/api/v1/me/devices/{id}',
-    '/api/v1/me/passkeys',
-    '/api/v1/me/passkeys/{id}',
-    '/api/v1/ws',
-    '/healthz',
-    '/readyz',
-  ]);
+  const expected = [...new Set(routeSpecs.map((spec) => toOpenApiPath(spec.path)))].sort();
+  expect(expected.length).toBeGreaterThan(0);
+  expect(Object.keys(generated.paths).sort()).toEqual(expected);
 });

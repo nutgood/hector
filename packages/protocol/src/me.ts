@@ -35,6 +35,9 @@ export type PasskeyResponse = z.infer<typeof PasskeyResponse>;
 export const RenamePasskeyRequest = z.strictObject({ name: NameString });
 export type RenamePasskeyRequest = z.infer<typeof RenamePasskeyRequest>;
 
+export const RegenerateRecoveryCodesRequest = z.strictObject({});
+export type RegenerateRecoveryCodesRequest = z.infer<typeof RegenerateRecoveryCodesRequest>;
+
 export const RecoveryCodesResponse = z.object({ recoveryCodes: z.array(z.string()).length(10) });
 export type RecoveryCodesResponse = z.infer<typeof RecoveryCodesResponse>;
 
