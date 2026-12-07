@@ -1,0 +1,244 @@
+import { expect, test } from 'bun:test';
+import { type Command, ConfigError, loadConfig, requireFor } from './config';
+
+function capture(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+function captureConfigError(fn: () => unknown): ConfigError {
+  const error = capture(fn);
+  expect(error).toBeInstanceOf(ConfigError);
+  return error as ConfigError;
+}
+
+const minimal = { HECTOR_PUBLIC_URL: 'https://example.com' };
+
+test('minimal production config applies every default', () => {
+  expect(loadConfig(minimal)).toEqual({
+    env: 'production',
+    publicUrl: 'https://example.com',
+    publicOrigin: 'https://example.com',
+    rpId: 'example.com',
+    httpPort: 8080,
+    databaseUrlApp: undefined,
+    databaseUrlAuth: undefined,
+    databaseUrlMigrate: undefined,
+    dbPoolMax: 10,
+    logLevel: 'info',
+    logFormat: 'json',
+    trustedProxies: [],
+    rpName: 'Hector',
+    bodyLimitBytes: 1048576,
+    rateIpPerMin: 300,
+    shutdownDrainMs: 5000,
+    shutdownTimeoutMs: 20000,
+    migrationsDir: undefined,
+  });
+});
+
+test('every value can be overridden', () => {
+  const config = loadConfig({
+    HECTOR_ENV: 'development',
+    HECTOR_PUBLIC_URL: 'https://dev.example.com:8443',
+    HECTOR_HTTP_PORT: '9090',
+    HECTOR_DATABASE_URL_APP: 'postgres://app@localhost/hector',
+    HECTOR_DATABASE_URL_AUTH: 'postgresql://auth@localhost/hector',
+    HECTOR_DATABASE_URL_MIGRATE: 'postgres://owner@localhost/hector',
+    HECTOR_DB_POOL_MAX: '25',
+    HECTOR_LOG_LEVEL: 'debug',
+    HECTOR_LOG_FORMAT: 'pretty',
+    HECTOR_TRUSTED_PROXIES: '10.0.0.0/8,::1/128',
+    HECTOR_RP_NAME: 'Family',
+    HECTOR_BODY_LIMIT_BYTES: '2048',
+    HECTOR_RATE_IP_PER_MIN: '50',
+    HECTOR_SHUTDOWN_DRAIN_MS: '1000',
+    HECTOR_SHUTDOWN_TIMEOUT_MS: '30000',
+    HECTOR_MIGRATIONS_DIR: './migrations',
+  });
+  expect(config).toEqual({
+    env: 'development',
+    publicUrl: 'https://dev.example.com:8443',
+    publicOrigin: 'https://dev.example.com:8443',
+    rpId: 'dev.example.com',
+    httpPort: 9090,
+    databaseUrlApp: 'postgres://app@localhost/hector',
+    databaseUrlAuth: 'postgresql://auth@localhost/hector',
+    databaseUrlMigrate: 'postgres://owner@localhost/hector',
+    dbPoolMax: 25,
+    logLevel: 'debug',
+    logFormat: 'pretty',
+    trustedProxies: [
+      { family: 4, bytes: Uint8Array.from([10, 0, 0, 0]), prefix: 8 },
+      { family: 6, bytes: Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), prefix: 128 },
+    ],
+    rpName: 'Family',
+    bodyLimitBytes: 2048,
+    rateIpPerMin: 50,
+    shutdownDrainMs: 1000,
+    shutdownTimeoutMs: 30000,
+    migrationsDir: './migrations',
+  });
+});
+
+const invalidCases: [string, Record<string, string>, string][] = [
+  ['HECTOR_ENV invalid', { HECTOR_ENV: 'staging', HECTOR_PUBLIC_URL: 'https://example.com' }, 'HECTOR_ENV'],
+  ['HECTOR_PUBLIC_URL missing', { HECTOR_ENV: 'development' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_PUBLIC_URL with path', { HECTOR_PUBLIC_URL: 'https://example.com/app' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_PUBLIC_URL with query', { HECTOR_PUBLIC_URL: 'https://example.com/?x=1' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_PUBLIC_URL with hash', { HECTOR_PUBLIC_URL: 'https://example.com#frag' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_PUBLIC_URL with credentials', { HECTOR_PUBLIC_URL: 'https://user:pw@example.com' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_PUBLIC_URL not a url', { HECTOR_PUBLIC_URL: 'example.com' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_PUBLIC_URL wrong scheme', { HECTOR_PUBLIC_URL: 'ftp://example.com' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_PUBLIC_URL http in production', { HECTOR_PUBLIC_URL: 'http://example.com' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_HTTP_PORT zero', { ...minimal, HECTOR_HTTP_PORT: '0' }, 'HECTOR_HTTP_PORT'],
+  ['HECTOR_HTTP_PORT too big', { ...minimal, HECTOR_HTTP_PORT: '65536' }, 'HECTOR_HTTP_PORT'],
+  ['HECTOR_HTTP_PORT text', { ...minimal, HECTOR_HTTP_PORT: '12abc' }, 'HECTOR_HTTP_PORT'],
+  ['HECTOR_HTTP_PORT float', { ...minimal, HECTOR_HTTP_PORT: '1.5' }, 'HECTOR_HTTP_PORT'],
+  [
+    'HECTOR_DATABASE_URL_APP wrong scheme',
+    { ...minimal, HECTOR_DATABASE_URL_APP: 'mysql://x' },
+    'HECTOR_DATABASE_URL_APP',
+  ],
+  [
+    'HECTOR_DATABASE_URL_AUTH wrong scheme',
+    { ...minimal, HECTOR_DATABASE_URL_AUTH: 'postgresql' },
+    'HECTOR_DATABASE_URL_AUTH',
+  ],
+  [
+    'HECTOR_DATABASE_URL_MIGRATE wrong scheme',
+    { ...minimal, HECTOR_DATABASE_URL_MIGRATE: 'sqlite://x' },
+    'HECTOR_DATABASE_URL_MIGRATE',
+  ],
+  ['HECTOR_DB_POOL_MAX zero', { ...minimal, HECTOR_DB_POOL_MAX: '0' }, 'HECTOR_DB_POOL_MAX'],
+  ['HECTOR_DB_POOL_MAX too big', { ...minimal, HECTOR_DB_POOL_MAX: '101' }, 'HECTOR_DB_POOL_MAX'],
+  ['HECTOR_LOG_LEVEL invalid', { ...minimal, HECTOR_LOG_LEVEL: 'verbose' }, 'HECTOR_LOG_LEVEL'],
+  ['HECTOR_LOG_FORMAT invalid', { ...minimal, HECTOR_LOG_FORMAT: 'text' }, 'HECTOR_LOG_FORMAT'],
+  ['HECTOR_TRUSTED_PROXIES invalid cidr', { ...minimal, HECTOR_TRUSTED_PROXIES: 'nonsense' }, 'HECTOR_TRUSTED_PROXIES'],
+  [
+    'HECTOR_TRUSTED_PROXIES bad prefix',
+    { ...minimal, HECTOR_TRUSTED_PROXIES: '10.0.0.0/33' },
+    'HECTOR_TRUSTED_PROXIES',
+  ],
+  ['HECTOR_RP_NAME too long', { ...minimal, HECTOR_RP_NAME: 'x'.repeat(65) }, 'HECTOR_RP_NAME'],
+  ['HECTOR_BODY_LIMIT_BYTES too small', { ...minimal, HECTOR_BODY_LIMIT_BYTES: '1023' }, 'HECTOR_BODY_LIMIT_BYTES'],
+  ['HECTOR_BODY_LIMIT_BYTES too big', { ...minimal, HECTOR_BODY_LIMIT_BYTES: '104857601' }, 'HECTOR_BODY_LIMIT_BYTES'],
+  ['HECTOR_RATE_IP_PER_MIN zero', { ...minimal, HECTOR_RATE_IP_PER_MIN: '0' }, 'HECTOR_RATE_IP_PER_MIN'],
+  ['HECTOR_RATE_IP_PER_MIN too big', { ...minimal, HECTOR_RATE_IP_PER_MIN: '100001' }, 'HECTOR_RATE_IP_PER_MIN'],
+  ['HECTOR_SHUTDOWN_DRAIN_MS negative', { ...minimal, HECTOR_SHUTDOWN_DRAIN_MS: '-1' }, 'HECTOR_SHUTDOWN_DRAIN_MS'],
+  ['HECTOR_SHUTDOWN_DRAIN_MS too big', { ...minimal, HECTOR_SHUTDOWN_DRAIN_MS: '60001' }, 'HECTOR_SHUTDOWN_DRAIN_MS'],
+  [
+    'HECTOR_SHUTDOWN_TIMEOUT_MS too small',
+    { ...minimal, HECTOR_SHUTDOWN_TIMEOUT_MS: '999' },
+    'HECTOR_SHUTDOWN_TIMEOUT_MS',
+  ],
+  [
+    'HECTOR_SHUTDOWN_TIMEOUT_MS too big',
+    { ...minimal, HECTOR_SHUTDOWN_TIMEOUT_MS: '300001' },
+    'HECTOR_SHUTDOWN_TIMEOUT_MS',
+  ],
+];
+
+for (const [name, env, variable] of invalidCases) {
+  test(`config rejects ${name}`, () => {
+    const error = captureConfigError(() => loadConfig(env));
+    expect(error.issues.length).toBe(1);
+    expect(error.issues[0]?.startsWith(`${variable}: `)).toBeTrue();
+    expect(error.message).toBe(`invalid configuration: ${error.issues.join('; ')}`);
+  });
+}
+
+test('several bad vars produce one issue per var in one ConfigError', () => {
+  const error = captureConfigError(() =>
+    loadConfig({
+      ...minimal,
+      HECTOR_ENV: 'staging',
+      HECTOR_HTTP_PORT: '12abc',
+      HECTOR_DB_POOL_MAX: '0',
+      HECTOR_LOG_FORMAT: 'text',
+    }),
+  );
+  expect(error.issues.map((issue) => issue.split(':')[0])).toEqual([
+    'HECTOR_ENV',
+    'HECTOR_HTTP_PORT',
+    'HECTOR_DB_POOL_MAX',
+    'HECTOR_LOG_FORMAT',
+  ]);
+  expect(error.message).toBe(`invalid configuration: ${error.issues.join('; ')}`);
+});
+
+test('http public url is accepted outside production', () => {
+  const config = loadConfig({ HECTOR_ENV: 'development', HECTOR_PUBLIC_URL: 'http://localhost:8080' });
+  expect(config.publicOrigin).toBe('http://localhost:8080');
+  expect(config.rpId).toBe('localhost');
+});
+
+test('trailing slash is accepted and stripped from the origin', () => {
+  const config = loadConfig({ ...minimal, HECTOR_PUBLIC_URL: 'https://example.com/' });
+  expect(config.publicUrl).toBe('https://example.com');
+  expect(config.publicOrigin).toBe('https://example.com');
+});
+
+test('publicOrigin and rpId derive from the url including a non-default port', () => {
+  const config = loadConfig({ ...minimal, HECTOR_PUBLIC_URL: 'https://assist.example.com:8443' });
+  expect(config.publicOrigin).toBe('https://assist.example.com:8443');
+  expect(config.rpId).toBe('assist.example.com');
+});
+
+test('trusted proxies accept whitespace and empty items', () => {
+  const config = loadConfig({
+    ...minimal,
+    HECTOR_TRUSTED_PROXIES: ' 10.0.0.0/8 ,, 192.168.0.0/16, ',
+  });
+  expect(config.trustedProxies).toEqual([
+    { family: 4, bytes: Uint8Array.from([10, 0, 0, 0]), prefix: 8 },
+    { family: 4, bytes: Uint8Array.from([192, 168, 0, 0]), prefix: 16 },
+  ]);
+});
+
+test('an empty string for an optional var counts as unset', () => {
+  const config = loadConfig({
+    HECTOR_PUBLIC_URL: 'https://example.com',
+    HECTOR_DATABASE_URL_APP: '',
+    HECTOR_TRUSTED_PROXIES: '',
+    HECTOR_LOG_LEVEL: '',
+    HECTOR_MIGRATIONS_DIR: '',
+  });
+  expect(config.databaseUrlApp).toBeUndefined();
+  expect(config.trustedProxies).toEqual([]);
+  expect(config.logLevel).toBe('info');
+  expect(config.migrationsDir).toBeUndefined();
+});
+
+const requireCases: [string, Command, Record<string, string>, string[]][] = [
+  ['serve without any url', 'serve', {}, ['HECTOR_DATABASE_URL_APP', 'HECTOR_DATABASE_URL_AUTH']],
+  ['serve with app only', 'serve', { HECTOR_DATABASE_URL_APP: 'postgres://a' }, ['HECTOR_DATABASE_URL_AUTH']],
+  [
+    'serve with both urls',
+    'serve',
+    { HECTOR_DATABASE_URL_APP: 'postgres://a', HECTOR_DATABASE_URL_AUTH: 'postgres://b' },
+    [],
+  ],
+  ['migrate without url', 'migrate', {}, ['HECTOR_DATABASE_URL_MIGRATE']],
+  ['migrate with url', 'migrate', { HECTOR_DATABASE_URL_MIGRATE: 'postgres://m' }, []],
+  ['admin without url', 'admin', {}, ['HECTOR_DATABASE_URL_AUTH']],
+  ['admin with auth url', 'admin', { HECTOR_DATABASE_URL_AUTH: 'postgres://b' }, []],
+];
+
+for (const [name, command, urls, missing] of requireCases) {
+  test(`requireFor ${name}`, () => {
+    const config = loadConfig({ ...minimal, ...urls });
+    const error = capture(() => requireFor(config, command));
+    if (missing.length === 0) {
+      expect(error).toBeUndefined();
+    } else {
+      expect(captureConfigError(() => requireFor(config, command)).issues).toEqual(
+        missing.map((variable) => `${variable}: required for ${command}`),
+      );
+    }
+  });
+}

@@ -1,0 +1,196 @@
+import { z } from 'zod';
+import { type Cidr, parseCidr } from './net';
+
+export type HectorEnv = 'production' | 'development' | 'test';
+export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
+
+export interface Config {
+  env: HectorEnv;
+  publicUrl: string;
+  publicOrigin: string;
+  rpId: string;
+  httpPort: number;
+  databaseUrlApp: string | undefined;
+  databaseUrlAuth: string | undefined;
+  databaseUrlMigrate: string | undefined;
+  dbPoolMax: number;
+  logLevel: LogLevel;
+  logFormat: 'json' | 'pretty';
+  trustedProxies: Cidr[];
+  rpName: string;
+  bodyLimitBytes: number;
+  rateIpPerMin: number;
+  shutdownDrainMs: number;
+  shutdownTimeoutMs: number;
+  migrationsDir: string | undefined;
+}
+
+export type Command = 'serve' | 'migrate' | 'admin';
+
+export class ConfigError extends Error {
+  readonly issues: string[];
+
+  constructor(issues: string[]) {
+    super(`invalid configuration: ${issues.join('; ')}`);
+    this.name = 'ConfigError';
+    this.issues = issues;
+  }
+}
+
+const publicUrlIssue = 'must be an http(s) origin without a path, query, hash or credentials';
+
+function httpUrl(value: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
+}
+
+function isBareOrigin(value: string): boolean {
+  const url = httpUrl(value);
+  return (
+    url !== null &&
+    url.username === '' &&
+    url.password === '' &&
+    url.pathname === '/' &&
+    url.search === '' &&
+    url.hash === ''
+  );
+}
+
+function integerVar(min: number, max: number, def: string) {
+  const error = `must be an integer between ${min} and ${max}`;
+  return z
+    .string({ error })
+    .regex(/^-?\d+$/, { error })
+    .refine(
+      (value) => {
+        const parsed = Number(value);
+        return parsed >= min && parsed <= max;
+      },
+      { error },
+    )
+    .default(def);
+}
+
+function splitProxies(value: string): string[] {
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+}
+
+const postgresUrl = z.string().regex(/^postgres(ql)?:\/\//, {
+  error: 'must start with postgres:// or postgresql://',
+});
+
+const envSchema = z
+  .object({
+    HECTOR_ENV: z
+      .enum(['production', 'development', 'test'], {
+        error: 'must be production, development or test',
+      })
+      .default('production'),
+    HECTOR_PUBLIC_URL: z.string({ error: 'is required' }).refine(isBareOrigin, { error: publicUrlIssue }),
+    HECTOR_HTTP_PORT: integerVar(1, 65535, '8080'),
+    HECTOR_DATABASE_URL_APP: postgresUrl.optional(),
+    HECTOR_DATABASE_URL_AUTH: postgresUrl.optional(),
+    HECTOR_DATABASE_URL_MIGRATE: postgresUrl.optional(),
+    HECTOR_DB_POOL_MAX: integerVar(1, 100, '10'),
+    HECTOR_LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'], {
+        error: 'must be one of fatal, error, warn, info, debug or trace',
+      })
+      .default('info'),
+    HECTOR_LOG_FORMAT: z.enum(['json', 'pretty'], { error: 'must be json or pretty' }).default('json'),
+    HECTOR_TRUSTED_PROXIES: z
+      .string()
+      .default('')
+      .refine((value) => splitProxies(value).every((item) => parseCidr(item) !== null), {
+        error: 'must be a comma-separated list of CIDRs',
+      }),
+    HECTOR_RP_NAME: z
+      .string()
+      .min(1, { error: 'must be 1 to 64 characters' })
+      .max(64, { error: 'must be 1 to 64 characters' })
+      .default('Hector'),
+    HECTOR_BODY_LIMIT_BYTES: integerVar(1024, 104_857_600, '1048576'),
+    HECTOR_RATE_IP_PER_MIN: integerVar(1, 100_000, '300'),
+    HECTOR_SHUTDOWN_DRAIN_MS: integerVar(0, 60_000, '5000'),
+    HECTOR_SHUTDOWN_TIMEOUT_MS: integerVar(1000, 300_000, '20000'),
+    HECTOR_MIGRATIONS_DIR: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const url = httpUrl(data.HECTOR_PUBLIC_URL);
+    if (data.HECTOR_ENV === 'production' && url?.protocol === 'http:') {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'must use https when HECTOR_ENV is production',
+        path: ['HECTOR_PUBLIC_URL'],
+      });
+    }
+  });
+
+export function loadConfig(env: Record<string, string | undefined>): Config {
+  const normalized: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined && value !== '') normalized[key] = value;
+  }
+  const parsed = envSchema.safeParse(normalized);
+  if (!parsed.success) {
+    const issues: string[] = [];
+    const seen = new Set<string>();
+    for (const issue of parsed.error.issues) {
+      const name = String(issue.path[0] ?? 'configuration');
+      if (seen.has(name)) continue;
+      seen.add(name);
+      issues.push(`${name}: ${issue.message}`);
+    }
+    throw new ConfigError(issues);
+  }
+  const raw = parsed.data;
+  const url = httpUrl(raw.HECTOR_PUBLIC_URL);
+  if (url === null) throw new ConfigError([`HECTOR_PUBLIC_URL: ${publicUrlIssue}`]);
+  return {
+    env: raw.HECTOR_ENV,
+    publicUrl: url.origin,
+    publicOrigin: url.origin,
+    rpId: url.hostname,
+    httpPort: Number(raw.HECTOR_HTTP_PORT),
+    databaseUrlApp: raw.HECTOR_DATABASE_URL_APP,
+    databaseUrlAuth: raw.HECTOR_DATABASE_URL_AUTH,
+    databaseUrlMigrate: raw.HECTOR_DATABASE_URL_MIGRATE,
+    dbPoolMax: Number(raw.HECTOR_DB_POOL_MAX),
+    logLevel: raw.HECTOR_LOG_LEVEL,
+    logFormat: raw.HECTOR_LOG_FORMAT,
+    trustedProxies: splitProxies(raw.HECTOR_TRUSTED_PROXIES).flatMap((item) => {
+      const cidr = parseCidr(item);
+      return cidr === null ? [] : [cidr];
+    }),
+    rpName: raw.HECTOR_RP_NAME,
+    bodyLimitBytes: Number(raw.HECTOR_BODY_LIMIT_BYTES),
+    rateIpPerMin: Number(raw.HECTOR_RATE_IP_PER_MIN),
+    shutdownDrainMs: Number(raw.HECTOR_SHUTDOWN_DRAIN_MS),
+    shutdownTimeoutMs: Number(raw.HECTOR_SHUTDOWN_TIMEOUT_MS),
+    migrationsDir: raw.HECTOR_MIGRATIONS_DIR,
+  };
+}
+
+const dbRequirements: Record<Command, { variable: string; value: (config: Config) => string | undefined }[]> = {
+  serve: [
+    { variable: 'HECTOR_DATABASE_URL_APP', value: (config) => config.databaseUrlApp },
+    { variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth },
+  ],
+  migrate: [{ variable: 'HECTOR_DATABASE_URL_MIGRATE', value: (config) => config.databaseUrlMigrate }],
+  admin: [{ variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth }],
+};
+
+export function requireFor(config: Config, command: Command): void {
+  const issues = dbRequirements[command]
+    .filter((requirement) => requirement.value(config) === undefined)
+    .map((requirement) => `${requirement.variable}: required for ${command}`);
+  if (issues.length > 0) throw new ConfigError(issues);
+}
