@@ -31,7 +31,10 @@ run = "bunx tsc --noEmit -p tsconfig.json"
 run = "bun test --pass-with-no-tests"
 
 [tasks.check]
-depends = ["lint", "typecheck", "test", "gen:check"]
+depends = ["lint", "typecheck", "test", "gen:check", "lint:actions"]
+
+[tasks."lint:actions"]
+run = "actionlint"
 
 [tasks.gen]
 run = "bun scripts/gen-openapi.ts"
