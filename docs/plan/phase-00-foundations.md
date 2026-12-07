@@ -33,7 +33,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   - `hector_auth` can't update or delete `audit_events`
   - neither runtime role has `bypassrls`
 
-### P0-03 · Protocol schemas
+### P0-03 · Protocol schemas — DONE
 - **Deps:** —
 - **Read:** `docs/design/04-api.md` (all), `docs/design/02-auth.md` § Flows
 - **Do:** `packages/protocol/src/{common.ts,auth.ts,me.ts,admin.ts,index.ts}`: every named schema plus `z.infer` types.
