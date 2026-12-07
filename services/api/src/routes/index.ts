@@ -3,15 +3,18 @@ import type { Deps } from '../deps';
 import type { AppEnv } from '../http/env';
 import type { RouteSpec } from '../openapi/route-spec';
 import { adminRouteSpecs, adminRoutes } from './admin';
+import { attachmentsRouteSpecs, attachmentsRoutes } from './attachments';
 import { auditRouteSpecs, auditRoutes } from './audit';
 import { authFlowRouteSpecs, authFlowRoutes } from './auth-flows';
 import { authNativeRouteSpecs, authNativeRoutes } from './auth-native';
 import { authSessionRouteSpecs, authSessionRoutes } from './auth-session';
+import { chatRouteSpecs, chatRoutes } from './chat';
 import { healthRouteSpecs, healthRoutes } from './health';
 import { meRouteSpecs, meRoutes } from './me';
 import { meCredentialRouteSpecs, meCredentialRoutes } from './me-credentials';
 import { modelsRouteSpecs, modelsRoutes } from './models';
 import { providersRouteSpecs, providersRoutes } from './providers';
+import { threadsRouteSpecs, threadsRoutes } from './threads';
 import type { WsRouteOptions } from './ws';
 import { wsRouteSpecs, wsRoutes, wsUpgradeRequiredRoutes } from './ws';
 
@@ -31,6 +34,9 @@ export const routeSpecs: RouteSpec[] = [
   ...providersRouteSpecs,
   ...modelsRouteSpecs,
   ...authNativeRouteSpecs,
+  ...threadsRouteSpecs,
+  ...attachmentsRouteSpecs,
+  ...chatRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -49,4 +55,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', providersRoutes(deps));
   app.route('/', modelsRoutes(deps));
   app.route('/', authNativeRoutes(deps));
+  app.route('/', threadsRoutes(deps));
+  app.route('/', attachmentsRoutes(deps));
+  app.route('/', chatRoutes(deps));
 }

@@ -7,6 +7,7 @@ export type RouteAuth = 'none' | 'session' | 'admin' | 'refresh';
 export interface RouteResponse {
   description: string;
   schema?: z.ZodType;
+  contentType?: string;
 }
 
 export type ResponseCode = 200 | 201 | 204 | 503;

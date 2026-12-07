@@ -1,15 +1,9 @@
-import {
-  type FilePart,
-  type ImagePart,
-  type LanguageModelUsage,
-  type ModelMessage,
-  streamText,
-  type TextPart,
-} from 'ai';
+import { type FilePart, type LanguageModelUsage, type ModelMessage, streamText, type TextPart } from 'ai';
 import { languageModel } from './providers';
 import type { ChatMessage, ModelRef, ProviderConfig, StreamEvent, TokenUsage } from './types';
 
 const MAX_ERROR_MESSAGE_LENGTH = 300;
+const NO_OUTPUT_MESSAGE = 'No model produced a response';
 
 export async function* streamChat(input: {
   chain: ModelRef[];
@@ -72,9 +66,8 @@ export async function* streamChat(input: {
       }
     }
   }
-  if (lastError !== undefined) {
-    yield { type: 'error', message: errorMessage(lastError) };
-  }
+  if (input.signal.aborted) return;
+  yield { type: 'error', message: lastError === undefined ? NO_OUTPUT_MESSAGE : errorMessage(lastError) };
 }
 
 function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
@@ -85,22 +78,18 @@ function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
   );
 }
 
-function toUserContent(message: ChatMessage): (TextPart | ImagePart | FilePart)[] {
-  const parts: (TextPart | ImagePart | FilePart)[] = [];
+function toUserContent(message: ChatMessage): (TextPart | FilePart)[] {
+  const parts: (TextPart | FilePart)[] = [];
   if (message.content !== '') {
     parts.push({ type: 'text', text: message.content });
   }
   for (const attachment of message.attachments) {
-    if (attachment.mediaType.startsWith('image/')) {
-      parts.push({ type: 'image', image: attachment.data, mediaType: attachment.mediaType });
-    } else {
-      parts.push({
-        type: 'file',
-        data: attachment.data,
-        mediaType: attachment.mediaType,
-        filename: attachment.name,
-      });
-    }
+    parts.push({
+      type: 'file',
+      data: attachment.data,
+      mediaType: attachment.mediaType,
+      filename: attachment.name,
+    });
   }
   return parts;
 }

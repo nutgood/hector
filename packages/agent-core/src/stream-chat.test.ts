@@ -127,6 +127,19 @@ test('skips refs whose provider is missing', async () => {
   expect(mock.requestCount('ghost-model')).toBe(0);
 });
 
+test('ends with an error when the chain is exhausted without output', async () => {
+  mock.setScript('silent', { deltas: [] });
+  const cases: [string, ModelRef[]][] = [
+    ['an empty chain', []],
+    ['only missing providers', [{ providerId: 'ghost', modelId: 'ghost-model' }]],
+    ['models that stream no text', [ref('silent')]],
+  ];
+  for (const [name, chain] of cases) {
+    const events = await collect(chain);
+    expect([name, events]).toEqual([name, [{ type: 'error', message: 'No model produced a response' }]]);
+  }
+});
+
 test('aborts mid-stream without finish, error or fallback', async () => {
   mock.setScript('endless', {
     deltas: Array.from({ length: 40 }, (_unused, index) => `tick${index} `),
@@ -151,7 +164,7 @@ test('aborts mid-stream without finish, error or fallback', async () => {
   await until(() => mock.disconnectCount('endless') > 0);
 });
 
-test('sends image attachments as image parts and others as file parts', async () => {
+test('sends every attachment as a file part with its image or document media type', async () => {
   mock.setScript('vision', { deltas: ['seen'] });
   const png: ChatAttachment = { mediaType: 'image/png', data: Uint8Array.from([1, 2, 3]), name: 'shot.png' };
   const pdf: ChatAttachment = {

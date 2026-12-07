@@ -45,14 +45,14 @@ export const modelsRouteSpecs = defineRoutes([
 const modelIdSeparator = '/';
 const providerIdLength = 36;
 
-function splitModelId(entry: string): { providerId: string; modelId: string } {
+export function splitModelId(entry: string): { providerId: string; modelId: string } {
   return {
     providerId: entry.slice(0, providerIdLength),
     modelId: entry.slice(providerIdLength + modelIdSeparator.length),
   };
 }
 
-function chainFromSettings(settings: Record<string, unknown>): string[] {
+export function chainFromSettings(settings: Record<string, unknown>): string[] {
   const raw = settings.modelChain;
   if (Array.isArray(raw) && raw.every((item) => typeof item === 'string')) {
     return raw;

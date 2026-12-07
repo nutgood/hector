@@ -1,0 +1,475 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { type MockModelServer, startMockModelServer } from '@hector/agent-core/test-mock-server';
+import { FakeClock } from '@hector/core';
+import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
+import type { Hono } from 'hono';
+import type { AppEnv } from '../http/env';
+import { type TestContext, testApp, testDeps } from '../test-helpers';
+import { seedSession, seedUser } from '../test-seed';
+
+const TEST_TIMEOUT_MS = 60_000;
+const POLL_TIMEOUT_MS = 5_000;
+const MOCK_MODELS = [
+  'chat-model',
+  'bad-model',
+  'fallback-answer',
+  'mid-error',
+  'endless',
+  'disconnect-model',
+  'slow',
+  'vision-model',
+];
+
+let tdb: TestDatabase;
+const mock: MockModelServer = startMockModelServer();
+let providerId = '';
+
+interface Harness {
+  ctx: TestContext;
+  app: Hono<AppEnv>;
+  userId: string;
+  access: string;
+}
+
+async function makeActor(role: 'admin' | 'member'): Promise<Harness> {
+  const clock = new FakeClock();
+  const ctx = testDeps({ clock, db: { app: tdb.app, auth: tdb.auth } });
+  const app = testApp(ctx, { peer: '203.0.113.43' });
+  const userId = await seedUser(tdb.auth, { role });
+  const session = await seedSession(tdb.auth, { userId, now: clock.now() });
+  return { ctx, app, userId, access: session.accessToken };
+}
+
+function bearer(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
+}
+
+function jsonBearer(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+}
+
+async function errorBody(res: Response): Promise<string> {
+  const body = (await res.json()) as { error?: { code?: string } };
+  return body.error?.code ?? '';
+}
+
+function modelRef(name: string): string {
+  return `${providerId}/${name}`;
+}
+
+async function putChain(actor: Harness, chain: string[]): Promise<void> {
+  const res = await actor.app.request('/api/v1/me/model-chain', {
+    method: 'PUT',
+    headers: jsonBearer(actor.access),
+    body: JSON.stringify({ chain }),
+  });
+  expect(res.status).toBe(200);
+}
+
+async function createThreadOk(actor: Harness, body: Record<string, unknown> = {}): Promise<string> {
+  const res = await actor.app.request('/api/v1/threads', {
+    method: 'POST',
+    headers: jsonBearer(actor.access),
+    body: JSON.stringify(body),
+  });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { thread: { id: string } }).thread.id;
+}
+
+interface MessageJson {
+  id: string;
+  role: string;
+  content: string;
+  attachments: unknown[];
+  model: string | null;
+  status: string;
+  error: string | null;
+  usage: { inputTokens: number | null; outputTokens: number | null } | null;
+}
+
+interface DetailJson {
+  thread: { id: string; title: string; model: string | null };
+  messages: MessageJson[];
+}
+
+async function getThread(actor: Harness, threadId: string): Promise<DetailJson> {
+  const res = await actor.app.request(`/api/v1/threads/${threadId}`, { headers: bearer(actor.access) });
+  expect(res.status).toBe(200);
+  return (await res.json()) as DetailJson;
+}
+
+function lastAssistant(detail: DetailJson): MessageJson {
+  const message = detail.messages.filter((item) => item.role === 'assistant').at(-1);
+  if (message === undefined) {
+    throw new Error('no assistant message yet');
+  }
+  return message;
+}
+
+async function pollThread(
+  actor: Harness,
+  threadId: string,
+  done: (detail: DetailJson) => boolean,
+  timeoutMs = POLL_TIMEOUT_MS,
+): Promise<DetailJson> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const detail = await getThread(actor, threadId);
+    if (done(detail)) {
+      return detail;
+    }
+    if (Date.now() > deadline) {
+      throw new Error('timed out waiting for the thread state');
+    }
+    await Bun.sleep(50);
+  }
+}
+
+async function send(
+  actor: Harness,
+  threadId: string,
+  body: { content?: string; attachmentIds?: string[] },
+  signal?: AbortSignal,
+): Promise<Response> {
+  return actor.app.request(`/api/v1/threads/${threadId}/messages`, {
+    method: 'POST',
+    headers: jsonBearer(actor.access),
+    body: JSON.stringify({ content: '', attachmentIds: [], ...body }),
+    signal,
+  });
+}
+
+async function cancel(actor: Harness, threadId: string): Promise<Response> {
+  return actor.app.request(`/api/v1/threads/${threadId}/cancel`, {
+    method: 'POST',
+    headers: jsonBearer(actor.access),
+  });
+}
+
+interface ChatEvent {
+  type: string;
+  text?: string;
+  model?: string;
+  message?: string;
+  usage?: { inputTokens: number | null; outputTokens: number | null };
+}
+
+function parseEvents(text: string): ChatEvent[] {
+  const events: ChatEvent[] = [];
+  for (const block of text.split('\n\n')) {
+    for (const line of block.split('\n')) {
+      if (line.startsWith('data: ')) {
+        events.push(JSON.parse(line.slice('data: '.length)) as ChatEvent);
+      }
+    }
+  }
+  return events;
+}
+
+async function readEvents(res: Response): Promise<ChatEvent[]> {
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toContain('text/event-stream');
+  return parseEvents(await res.text());
+}
+
+interface StreamCursor {
+  next(): Promise<ChatEvent | null>;
+  cancel(): Promise<void>;
+}
+
+function streamCursor(res: Response): StreamCursor {
+  const body = res.body;
+  if (body === null) {
+    throw new Error('missing response body');
+  }
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let ended = false;
+  return {
+    async next(): Promise<ChatEvent | null> {
+      for (;;) {
+        const boundary = buffer.indexOf('\n\n');
+        if (boundary !== -1) {
+          const block = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const line = block.split('\n').find((item) => item.startsWith('data: '));
+          if (line !== undefined) {
+            return JSON.parse(line.slice('data: '.length)) as ChatEvent;
+          }
+          continue;
+        }
+        if (ended) {
+          return null;
+        }
+        const chunk = await reader.read();
+        if (chunk.done === true) {
+          ended = true;
+        } else {
+          buffer += decoder.decode(chunk.value, { stream: true });
+        }
+      }
+    },
+    async cancel(): Promise<void> {
+      await reader.cancel().catch(() => undefined);
+    },
+  };
+}
+
+async function until(condition: () => boolean, timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) {
+      throw new Error('condition timed out');
+    }
+    await Bun.sleep(20);
+  }
+}
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  const admin = await makeActor('admin');
+  const res = await admin.app.request('/api/v1/admin/providers', {
+    method: 'POST',
+    headers: jsonBearer(admin.access),
+    body: JSON.stringify({
+      name: 'Mock',
+      kind: 'openai_compatible',
+      baseUrl: `${mock.baseUrl}/v1`,
+      apiKey: 'mock-key',
+      models: MOCK_MODELS,
+      enabled: true,
+    }),
+  });
+  expect(res.status).toBe(201);
+  providerId = ((await res.json()) as { provider: { id: string } }).provider.id;
+}, TEST_TIMEOUT_MS);
+
+afterAll(async () => {
+  mock.stop();
+  await tdb.close();
+}, TEST_TIMEOUT_MS);
+
+test(
+  'a full turn streams events, persists the assistant message and sets the title',
+  async () => {
+    mock.setScript('chat-model', { deltas: ['Hel', 'lo the', 're'], usage: { input: 9, output: 4 } });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('chat-model')]);
+    const threadId = await createThreadOk(actor);
+    const content =
+      'Hello Hector, this first message is long enough that the thread title has to be truncated at sixty characters';
+
+    const res = await send(actor, threadId, { content });
+    const events = await readEvents(res);
+    expect(events.map((event) => event.type)).toEqual(['start', 'delta', 'delta', 'delta', 'finish']);
+    expect(events[0]?.model).toBe(modelRef('chat-model'));
+    expect(
+      events
+        .filter((event) => event.type === 'delta')
+        .map((event) => event.text)
+        .join(''),
+    ).toBe('Hello there');
+    expect(events.at(-1)?.model).toBe(modelRef('chat-model'));
+    expect(events.at(-1)?.usage).toEqual({ inputTokens: 9, outputTokens: 4 });
+
+    const detail = await getThread(actor, threadId);
+    expect(detail.thread.title).toBe(content.trim().slice(0, 60));
+    expect(detail.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
+    const user = detail.messages[0];
+    expect(user?.status).toBe('complete');
+    expect(user?.content).toBe(content);
+    expect(user?.model).toBeNull();
+    expect(user?.usage).toBeNull();
+    const assistant = detail.messages[1];
+    expect(assistant?.status).toBe('complete');
+    expect(assistant?.content).toBe('Hello there');
+    expect(assistant?.model).toBe(modelRef('chat-model'));
+    expect(assistant?.usage).toEqual({ inputTokens: 9, outputTokens: 4 });
+    expect(assistant?.error).toBeNull();
+    expect(assistant?.attachments).toEqual([]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a failing first chain entry falls back and the second model is persisted',
+  async () => {
+    mock.setScript('bad-model', { deltas: [], status: 500 });
+    mock.setScript('fallback-answer', { deltas: ['second wins'], usage: { input: 2, output: 1 } });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('bad-model'), modelRef('fallback-answer')]);
+    const threadId = await createThreadOk(actor, { model: modelRef('bad-model') });
+
+    const events = await readEvents(await send(actor, threadId, { content: 'go' }));
+    expect(events.map((event) => event.type)).toEqual(['start', 'delta', 'finish']);
+    expect(events[0]?.model).toBe(modelRef('fallback-answer'));
+
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('complete');
+    expect(assistant.content).toBe('second wins');
+    expect(assistant.model).toBe(modelRef('fallback-answer'));
+    expect(mock.requestCount('bad-model')).toBe(1);
+    expect(mock.requestCount('fallback-answer')).toBe(1);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a mid-stream provider failure persists status error with the partial content',
+  async () => {
+    mock.setScript('mid-error', { deltas: ['partial ', 'gone'], errorAfter: 1, chunkDelayMs: 20 });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('mid-error')]);
+    const threadId = await createThreadOk(actor);
+
+    const events = await readEvents(await send(actor, threadId, { content: 'talk' }));
+    expect(events.map((event) => event.type)).toEqual(['start', 'delta', 'error']);
+    expect(events.at(-1)?.message ?? '').not.toBe('');
+
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('error');
+    expect(assistant.content).toBe('partial ');
+    expect(assistant.model).toBe(modelRef('mid-error'));
+    expect(assistant.usage).toBeNull();
+    expect(assistant.error ?? '').not.toBe('');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'cancel stops the turn and persists status cancelled',
+  async () => {
+    mock.setScript('endless', { deltas: Array.from({ length: 80 }, (_unused, i) => `tick${i}`), chunkDelayMs: 40 });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('endless')]);
+    const threadId = await createThreadOk(actor);
+
+    const cursor = streamCursor(await send(actor, threadId, { content: 'stream forever' }));
+    expect((await cursor.next())?.type).toBe('start');
+
+    const cancelled = await cancel(actor, threadId);
+    expect(cancelled.status).toBe(204);
+
+    const assistant = lastAssistant(
+      await pollThread(actor, threadId, (detail) => lastAssistant(detail).status === 'cancelled'),
+    );
+    expect(assistant.status).toBe('cancelled');
+    await cursor.cancel();
+
+    const idle = await cancel(actor, await createThreadOk(actor));
+    expect(idle.status).toBe(204);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a client disconnect does not abort the turn, which still completes',
+  async () => {
+    mock.setScript('disconnect-model', { deltas: ['one ', 'two ', 'three'], chunkDelayMs: 150 });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('disconnect-model')]);
+    const threadId = await createThreadOk(actor);
+
+    const controller = new AbortController();
+    const res = await send(actor, threadId, { content: 'stay alive' }, controller.signal);
+    const cursor = streamCursor(res);
+    expect((await cursor.next())?.type).toBe('start');
+    controller.abort();
+    await cursor.cancel();
+
+    const detail = await pollThread(actor, threadId, (item) => lastAssistant(item).status === 'complete');
+    expect(lastAssistant(detail).content).toBe('one two three');
+    expect(lastAssistant(detail).model).toBe(modelRef('disconnect-model'));
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'an empty model chain gets 400 bad_request and stores nothing',
+  async () => {
+    const actor = await makeActor('member');
+    const threadId = await createThreadOk(actor);
+
+    const res = await send(actor, threadId, { content: 'hello' });
+    expect(res.status).toBe(400);
+    expect(await errorBody(res)).toBe('bad_request');
+    expect((await getThread(actor, threadId)).messages).toEqual([]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a third concurrent turn for the same user gets 429 rate_limited',
+  async () => {
+    mock.setScript('slow', { deltas: Array.from({ length: 20 }, () => 'x'), chunkDelayMs: 80 });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('slow')]);
+    const first = await createThreadOk(actor);
+    const second = await createThreadOk(actor);
+    const third = await createThreadOk(actor);
+
+    const res1 = await send(actor, first, { content: 'a' });
+    const res2 = await send(actor, second, { content: 'b' });
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+    await until(() => mock.requestCount('slow') >= 2);
+
+    const blocked = await send(actor, third, { content: 'c' });
+    expect(blocked.status).toBe(429);
+    expect(await errorBody(blocked)).toBe('rate_limited');
+    expect((await getThread(actor, third)).messages).toEqual([]);
+
+    await readEvents(res1);
+    await readEvents(res2);
+    for (const threadId of [first, second]) {
+      const assistant = lastAssistant(await getThread(actor, threadId));
+      expect(assistant.status).toBe('complete');
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'an image attachment reaches the provider request',
+  async () => {
+    mock.setScript('vision-model', { deltas: ['seen'] });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('vision-model')]);
+    const threadId = await createThreadOk(actor);
+
+    const form = new FormData();
+    form.set('file', new File([Uint8Array.from([1, 2, 3])], 'shot.png', { type: 'image/png' }));
+    const uploaded = await actor.app.request('/api/v1/attachments', {
+      method: 'POST',
+      headers: bearer(actor.access),
+      body: form,
+    });
+    expect(uploaded.status).toBe(201);
+    const attachment = (
+      (await uploaded.json()) as {
+        attachment: { id: string; name: string; mediaType: string; size: number };
+      }
+    ).attachment;
+    expect(attachment).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      name: 'shot.png',
+      mediaType: 'image/png',
+      size: 3,
+    });
+
+    const events = await readEvents(await send(actor, threadId, { content: 'look', attachmentIds: [attachment.id] }));
+    expect(events.at(-1)?.type).toBe('finish');
+
+    const user = (await getThread(actor, threadId)).messages[0];
+    expect(user?.attachments).toEqual([attachment]);
+
+    const wire = mock.requestBody('vision-model', 0).messages as { role: string; content: unknown }[];
+    const last = wire.at(-1);
+    expect(last?.role).toBe('user');
+    const parts = last?.content as { type: string; text?: string; image_url?: { url: string } }[];
+    expect(parts[0]).toEqual({ type: 'text', text: 'look' });
+    expect(parts[1]?.image_url?.url).toBe('data:image/png;base64,AQID');
+  },
+  TEST_TIMEOUT_MS,
+);

@@ -49,6 +49,10 @@ function jsonContent(schema: JsonObject): JsonObject {
   return { 'application/json': { schema } };
 }
 
+function contentFor(contentType: string | undefined, schema: JsonObject): JsonObject {
+  return { [contentType ?? 'application/json']: { schema } };
+}
+
 function buildResponses(spec: RouteSpec): JsonObject {
   const codes = new Set<number>([...Object.keys(spec.responses).map(Number), ...(spec.errors ?? [])]);
   const responses: JsonObject = {};
@@ -61,7 +65,7 @@ function buildResponses(spec: RouteSpec): JsonObject {
     } else {
       responses[String(code)] = {
         description: success.description,
-        content: jsonContent(toJsonSchema(success.schema, 'output')),
+        content: contentFor(success.contentType, toJsonSchema(success.schema, 'output')),
       };
     }
   }

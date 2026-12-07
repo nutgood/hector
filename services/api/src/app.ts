@@ -11,6 +11,7 @@ import { IpRateLimiter, ipRateLimit } from './http/ip-rate-limit';
 import { requestId } from './http/request-id';
 import { securityHeaders } from './http/security-headers';
 import { mountRoutes } from './routes';
+import { ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES, ATTACHMENT_UPLOAD_PATH } from './routes/attachments';
 import type { WsRouteOptions } from './routes/ws';
 
 export interface AppOptions {
@@ -26,14 +27,15 @@ export function createApp(deps: Deps, opts: AppOptions): Hono<AppEnv> {
   app.use(clientIp(deps.config, opts.peerAddress));
   const limiter = opts.ipRateLimiter ?? new IpRateLimiter({ perMinute: deps.config.rateIpPerMin, clock: deps.clock });
   app.use(ipRateLimit(limiter));
-  app.use(
-    bodyLimit({
-      maxSize: deps.config.bodyLimitBytes,
-      onError: () => {
-        throw new HttpError(413, 'payload_too_large', 'Request body too large');
-      },
-    }),
-  );
+  const onTooLarge = (): never => {
+    throw new HttpError(413, 'payload_too_large', 'Request body too large');
+  };
+  const globalLimit = bodyLimit({ maxSize: deps.config.bodyLimitBytes, onError: onTooLarge });
+  const uploadLimit = bodyLimit({ maxSize: ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES, onError: onTooLarge });
+  app.use('*', async (c, next) => {
+    const uploading = c.req.method === 'POST' && c.req.path === ATTACHMENT_UPLOAD_PATH;
+    return (uploading ? uploadLimit : globalLimit)(c, next);
+  });
   app.use(csrf(deps.config));
   mountRoutes(app, deps, { ws: opts.ws });
   app.onError(errorHandler);

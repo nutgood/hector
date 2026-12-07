@@ -90,3 +90,93 @@ export const ModelChainRequest = z.strictObject({
   chain: z.array(ModelId).min(1).max(5),
 });
 export type ModelChainRequest = z.infer<typeof ModelChainRequest>;
+
+export const ThreadTitle = z.string().trim().min(1).max(200);
+export type ThreadTitle = z.infer<typeof ThreadTitle>;
+
+export const Thread = z.object({
+  id: z.uuid(),
+  title: ThreadTitle,
+  model: ModelId.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Thread = z.infer<typeof Thread>;
+
+export const ThreadList = list(Thread);
+export type ThreadList = z.infer<typeof ThreadList>;
+
+export const ThreadResponse = z.object({ thread: Thread });
+export type ThreadResponse = z.infer<typeof ThreadResponse>;
+
+export const MessageRole = z.enum(['user', 'assistant']);
+export type MessageRole = z.infer<typeof MessageRole>;
+
+export const MessageStatus = z.enum(['complete', 'streaming', 'error', 'cancelled']);
+export type MessageStatus = z.infer<typeof MessageStatus>;
+
+export const TokenUsage = z.object({
+  inputTokens: z.number().int().nullable(),
+  outputTokens: z.number().int().nullable(),
+});
+export type TokenUsage = z.infer<typeof TokenUsage>;
+
+export const AttachmentInfo = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(255),
+  mediaType: z.string().min(1).max(127),
+  size: z.number().int().min(0),
+});
+export type AttachmentInfo = z.infer<typeof AttachmentInfo>;
+
+export const Message = z.object({
+  id: z.uuid(),
+  role: MessageRole,
+  content: z.string(),
+  attachments: z.array(AttachmentInfo),
+  model: z.string().nullable(),
+  status: MessageStatus,
+  error: z.string().nullable(),
+  usage: TokenUsage.nullable(),
+  createdAt: Timestamp,
+});
+export type Message = z.infer<typeof Message>;
+
+export const ThreadDetail = z.object({
+  thread: Thread,
+  messages: z.array(Message),
+});
+export type ThreadDetail = z.infer<typeof ThreadDetail>;
+
+export const CreateThreadRequest = z.strictObject({
+  title: ThreadTitle.optional(),
+  model: ModelId.optional(),
+});
+export type CreateThreadRequest = z.infer<typeof CreateThreadRequest>;
+
+export const UpdateThreadRequest = z.strictObject({
+  title: ThreadTitle.optional(),
+  model: ModelId.nullable().optional(),
+});
+export type UpdateThreadRequest = z.infer<typeof UpdateThreadRequest>;
+
+export const SendMessageRequest = z
+  .strictObject({
+    content: z.string().max(32000),
+    attachmentIds: z.array(z.uuid()).max(10),
+  })
+  .refine((value) => value.content !== '' || value.attachmentIds.length > 0, {
+    message: 'provide content or at least one attachment',
+  });
+export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
+
+export const AttachmentResponse = z.object({ attachment: AttachmentInfo });
+export type AttachmentResponse = z.infer<typeof AttachmentResponse>;
+
+export const StreamEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start'), model: z.string() }),
+  z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({ type: z.literal('finish'), model: z.string(), usage: TokenUsage }),
+  z.object({ type: z.literal('error'), message: z.string() }),
+]);
+export type StreamEvent = z.infer<typeof StreamEvent>;
