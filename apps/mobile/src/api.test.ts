@@ -3,9 +3,11 @@ import type { TokenPair, TokenStore } from './api';
 import { ApiError, createApi } from './api';
 
 const realFetch = globalThis.fetch;
+const realNavigator = globalThis.navigator;
 
 afterEach(() => {
   globalThis.fetch = realFetch;
+  globalThis.navigator = realNavigator;
 });
 
 const userId = '2b1a1f2c-0d7e-4c43-a3e9-52f71d0f4f11';
@@ -178,4 +180,49 @@ test('a response that fails schema validation becomes bad_response', async () =>
 
   expect(error.code).toBe('bad_response');
   expect(error.status).toBe(200);
+});
+
+test('web tabs share one refresh through navigator.locks', async () => {
+  let meCalls = 0;
+  let refreshCalls = 0;
+  let accepted = false;
+  const lockNames: string[] = [];
+  let tail: Promise<unknown> = Promise.resolve();
+  globalThis.navigator = {
+    locks: {
+      request(name: string, callback: () => Promise<Response>): Promise<Response> {
+        lockNames.push(name);
+        const run = tail.then(callback, callback);
+        tail = run.then(
+          () => {},
+          () => {},
+        );
+        return run;
+      },
+    },
+  } as unknown as Navigator;
+  const calls = useFetch((url) => {
+    if (url.endsWith('/api/v1/me')) {
+      meCalls += 1;
+      return accepted ? json(200, mePayload) : sessionExpired();
+    }
+    if (url.endsWith('/api/v1/auth/refresh')) {
+      refreshCalls += 1;
+      accepted = true;
+      return json(200, { session: { deviceId, accessExpiresAt: stamp, refreshExpiresAt: stamp } });
+    }
+    throw new Error(`unexpected request ${url}`);
+  });
+  const tab = () => createApi({ baseUrl: 'http://api.test', mode: 'web', tokenStore: makeStore(null).store });
+  const results = await Promise.all([tab().me(), tab().me()]);
+
+  for (const result of results) {
+    expect(result.user.displayName).toBe('Test Person');
+  }
+  expect(refreshCalls).toBe(1);
+  expect(meCalls).toBe(5);
+  expect(lockNames).toEqual(['hector-refresh', 'hector-refresh']);
+
+  const firstTabRetries = calls.filter((call) => call.url.endsWith('/api/v1/me')).map((call) => call.credentials);
+  expect(firstTabRetries.every((credentials) => credentials === 'include')).toBe(true);
 });

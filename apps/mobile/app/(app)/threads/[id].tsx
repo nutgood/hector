@@ -2,6 +2,7 @@ import type { Message, Model, Thread } from '@hector/protocol';
 import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ScrollViewInstance } from 'react-native';
 import { Button, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { describeError } from '../../../src/api';
 import { api } from '../../../src/app-context';
@@ -57,6 +58,7 @@ function Bubble({ message, models }: { message: Message; models: Model[] }) {
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const pickSeq = useRef(0);
+  const listRef = useRef<ScrollViewInstance>(null);
   const [thread, setThread] = useState<Thread | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [models, setModels] = useState<Model[]>([]);
@@ -137,20 +139,16 @@ export default function ChatScreen() {
           setStreamModel(event.model);
         } else if (event.type === 'delta') {
           setStreamText((current) => (current ?? '') + event.text);
-        } else {
-          if (event.type === 'error') {
-            setError(event.message);
-          }
-          setStreamText(null);
-          void reload();
+        } else if (event.type === 'error') {
+          setError(event.message);
         }
       });
     } catch (cause) {
       setError(describeError(cause));
-      void reload();
     } finally {
       setStreaming(false);
       setStreamText(null);
+      void reload();
     }
   }
 
@@ -189,9 +187,11 @@ export default function ChatScreen() {
         </View>
       ) : null}
       <ScrollView
+        ref={listRef}
         style={styles.messages}
         contentContainerStyle={styles.messagesContent}
         keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
       >
         {messages.map((message) => (
           <Bubble key={message.id} message={message} models={models} />

@@ -53,7 +53,37 @@ export function sameOriginBaseUrl(): string {
 
 type Parser<T> = { safeParse(value: unknown): { success: boolean; data?: T } };
 
-export type ApiOptions = { baseUrl: string | (() => string); mode: 'web' | 'native'; tokenStore: TokenStore };
+export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
+
+export type ApiOptions = {
+  baseUrl: string | (() => string);
+  mode: 'web' | 'native';
+  tokenStore: TokenStore;
+  fetchImpl?: FetchLike;
+};
+
+const REFRESH_LOCK = 'hector-refresh';
+
+type LockManagerLike = { request(name: string, callback: () => Promise<Response>): Promise<Response> };
+
+function lockManagerFor(mode: 'web' | 'native'): LockManagerLike | null {
+  if (mode !== 'web') {
+    return null;
+  }
+  const nav: unknown = (globalThis as { navigator?: unknown }).navigator;
+  if (typeof nav !== 'object' || nav === null) {
+    return null;
+  }
+  const locks: unknown = (nav as { locks?: unknown }).locks;
+  if (typeof locks !== 'object' || locks === null) {
+    return null;
+  }
+  const request: unknown = (locks as { request?: unknown }).request;
+  if (typeof request !== 'function') {
+    return null;
+  }
+  return locks as LockManagerLike;
+}
 
 export function toApiError(response: Response, payload: unknown): ApiError {
   const parsed = ErrorBody.safeParse(payload);
@@ -63,7 +93,7 @@ export function toApiError(response: Response, payload: unknown): ApiError {
   return new ApiError(response.status, 'bad_response', 'unexpected error response');
 }
 
-export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
+export function createApi({ baseUrl, mode, tokenStore, fetchImpl }: ApiOptions) {
   let refreshInFlight: Promise<void> | null = null;
 
   function resolveRoot(): string {
@@ -83,13 +113,15 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
         headers.authorization = `Bearer ${tokens.accessToken}`;
       }
     }
-    return fetch(`${resolveRoot()}/api/v1${path}`, {
+    const init: RequestInit = {
       method,
       headers,
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       credentials: mode === 'web' ? 'include' : 'omit',
       signal,
-    });
+    };
+    const url = `${resolveRoot()}/api/v1${path}`;
+    return fetchImpl === undefined ? fetch(url, init) : fetchImpl(url, init);
   }
 
   async function readJson(response: Response): Promise<unknown | undefined> {
@@ -159,6 +191,34 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
     await tokenStore.save({ accessToken: session.accessToken, refreshToken: session.refreshToken });
   }
 
+  async function isSessionExpired(response: Response): Promise<boolean> {
+    if (response.status !== 401) {
+      return false;
+    }
+    return toApiError(response, await readJson(response)).code === 'session_expired';
+  }
+
+  async function retryAfterSessionExpired(
+    path: string,
+    method: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const locks = lockManagerFor(mode);
+    if (locks === null) {
+      await refresh();
+      return await send(path, method, body, signal);
+    }
+    return await locks.request(REFRESH_LOCK, async () => {
+      const retry = await send(path, method, body, signal);
+      if (!(await isSessionExpired(retry))) {
+        return retry;
+      }
+      await refresh();
+      return await send(path, method, body, signal);
+    });
+  }
+
   async function request<T>(path: string, method: string, schema: Parser<T>, body?: unknown): Promise<T> {
     const response = await send(path, method, body);
     if (response.status === 401) {
@@ -166,8 +226,7 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
       if (failure.code !== 'session_expired') {
         throw failure;
       }
-      await refresh();
-      return parseOk(await send(path, method, body), schema);
+      return parseOk(await retryAfterSessionExpired(path, method, body), schema);
     }
     return parseOk(response, schema);
   }
@@ -179,8 +238,7 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
       if (failure.code !== 'session_expired') {
         throw failure;
       }
-      await refresh();
-      await parseOkVoid(await send(path, method, body));
+      await parseOkVoid(await retryAfterSessionExpired(path, method, body));
       return;
     }
     await parseOkVoid(response);
@@ -248,6 +306,7 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
     requestVoid,
     send,
     refresh,
+    retryAfterSessionExpired,
     me,
     logout,
     loginOptions,

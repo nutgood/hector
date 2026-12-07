@@ -1,11 +1,11 @@
 import { startAuthentication } from '@simplewebauthn/browser';
-import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Button, Platform, Text, TextInput, View } from 'react-native';
 import { describeError } from '../src/api';
 import { api, savedServerUrl, saveServerUrl, webDevice } from '../src/app-context';
+import { authCodeFrom } from '../src/native-callback';
 import { createPkce } from '../src/pkce';
 import { screen } from '../src/styles';
 import { toAuthenticationOptions } from '../src/webauthn';
@@ -48,12 +48,6 @@ function WebSignIn() {
 
 const NATIVE_REDIRECT = 'hector://auth';
 
-function authCode(url: string): string | null {
-  const raw = Linking.parse(url).queryParams?.code;
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  return typeof value === 'string' && value.length > 0 ? value : null;
-}
-
 function NativeSignIn() {
   const router = useRouter();
   const [serverUrl, setServerUrl] = useState('');
@@ -83,9 +77,9 @@ function NativeSignIn() {
         setError('Sign-in was cancelled.');
         return;
       }
-      const code = authCode(result.url);
+      const code = authCodeFrom(result.url);
       if (code === null) {
-        setError('The sign-in response carried no code.');
+        setError('The sign-in response was not a valid callback.');
         return;
       }
       await api.nativeToken({ code, verifier: pkce.verifier, device: { name: 'Hector app', client: 'native' } });

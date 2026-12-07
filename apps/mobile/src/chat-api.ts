@@ -119,8 +119,7 @@ export async function sendMessage(
     if (failure.code !== 'session_expired') {
       throw failure;
     }
-    await client.refresh();
-    response = await client.send(path, 'POST', body, signal);
+    response = await client.retryAfterSessionExpired(path, 'POST', body, signal);
   }
   if (!response.ok) {
     throw toApiError(response, await readJsonBody(response));

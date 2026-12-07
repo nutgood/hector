@@ -1,6 +1,6 @@
 import type { Thread } from '@hector/protocol';
-import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Button, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { describeError } from '../../../src/api';
 import { api } from '../../../src/app-context';
@@ -24,9 +24,11 @@ export default function ThreadsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
 
   async function newThread(): Promise<void> {
     setBusy(true);

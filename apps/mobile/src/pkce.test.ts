@@ -1,6 +1,17 @@
-import { expect, test } from 'bun:test';
+import { expect, mock, test } from 'bun:test';
 import { PkceChallenge, PkceVerifier } from '@hector/protocol';
-import { challengeFor, createPkce, randomVerifier } from './pkce';
+
+mock.module('react-native', () => ({ Platform: { OS: 'web' } }));
+mock.module('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  CryptoEncoding: { BASE64: 'base64' },
+  digestStringAsync: async () => {
+    throw new Error('expo-crypto is not used when Platform.OS is web');
+  },
+  getRandomBytes: (count: number) => new Uint8Array(count),
+}));
+
+const { challengeFor, createPkce, randomVerifier } = await import('./pkce');
 
 test('challengeFor matches the RFC 7636 appendix B vector', async () => {
   const challenge = await challengeFor('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk');

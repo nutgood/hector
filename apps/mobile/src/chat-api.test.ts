@@ -224,6 +224,33 @@ test('sendMessage falls back to the finished text when the body reader is missin
   expect(events).toEqual([startEvent, finishEvent]);
 });
 
+test('sendMessage streams through the injected native fetch', async () => {
+  globalThis.fetch = (async () => {
+    throw new Error('the global fetch must not be used when a native fetch is injected');
+  }) as unknown as typeof fetch;
+  const calls: { url: string; authorization: string | null }[] = [];
+  const { store } = makeStore({ accessToken: 'hct_a_native', refreshToken: 'hct_r_native' });
+  const client = createApi({
+    baseUrl: 'http://api.test',
+    mode: 'native',
+    tokenStore: store,
+    fetchImpl: async (input, init) => {
+      calls.push({ url: input, authorization: new Headers(init.headers).get('authorization') });
+      return sseResponse([startFrame, finishFrame]);
+    },
+  });
+  const events: StreamEvent[] = [];
+
+  await sendMessage(client, threadId, { content: 'hi', attachmentIds: [] }, (event) => {
+    events.push(event);
+  });
+
+  expect(calls).toEqual([
+    { url: `http://api.test/api/v1/threads/${threadId}/messages`, authorization: 'Bearer hct_a_native' },
+  ]);
+  expect(events).toEqual([startEvent, finishEvent]);
+});
+
 test('uploadAttachment posts the file as multipart form data', async () => {
   const calls: { url: string; method: string | undefined; form: FormData | null }[] = [];
   globalThis.fetch = (async (input: URL | Request | string, init?: RequestInit) => {
