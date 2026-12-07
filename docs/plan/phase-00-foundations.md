@@ -69,7 +69,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
 - **Accept:** itests for refresh rotation, reuse detection revoking the device, expiry, disabled user, the last-seen throttle,
   the rate-limit SQL (refill, cap, negative backoff, concurrency), and the audit writer swallowing failures.
 
-### P0-07 · Auth flows: invite, login, recovery
+### P0-07 · Auth flows: invite, login, recovery — DONE
 - **Deps:** P0-03, P0-04, P0-06
 - **Read:** `docs/design/02-auth.md` § WebAuthn, Flows
 - **Do:** `services/api/src/auth/{webauthn.ts,challenges.ts,routes.ts}`; recovery code generation.
