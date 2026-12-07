@@ -29,4 +29,13 @@ if [ "$existed" = 1 ]; then
   kubectl --context "$ctx" -n "$ns" rollout status "deployment/$ns" --timeout=10m
 fi
 
+mock_image=oven/bun:1.4.5
+docker pull -q "$mock_image" >/dev/null
+# kind load fails on multi-arch registry images whose other-platform layers are not stored locally
+if ! kind load docker-image "$mock_image" --name "$cluster" 2>/dev/null; then
+  docker save "$mock_image" | docker exec -i "${cluster}-control-plane" ctr --namespace=k8s.io images import - >/dev/null
+fi
+kubectl --context "$ctx" apply -n "$ns" -f deploy/kind/mock-provider.yaml
+kubectl --context "$ctx" -n "$ns" wait --for=condition=Available deployment/mock-provider --timeout=5m
+
 echo "deployed release $ns from $image on context $ctx"

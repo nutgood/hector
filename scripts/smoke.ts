@@ -10,8 +10,15 @@ import {
   LoginOptionsResponse,
   LoginVerifyResponse,
   MeResponse,
+  type Message,
+  type Provider,
+  ProviderList,
+  ProviderResponse,
   page,
   RefreshResponse,
+  StreamEvent,
+  ThreadDetail,
+  ThreadResponse,
   type User,
   UserList,
 } from '../packages/protocol/src/index';
@@ -339,6 +346,93 @@ function cookiePair(setCookie: string): string {
   return (setCookie.split(';')[0] ?? '').trim();
 }
 
+const MOCK_PROVIDER_NAME = 'Mock';
+const MOCK_BASE_URL = 'http://mock-provider.hector.svc/v1';
+const HTML_CSP =
+  "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
+
+function lastAssistant(messages: Message[]): Message {
+  const assistant = messages.filter((message) => message.role === 'assistant').at(-1);
+  if (assistant === undefined) {
+    fail('the thread has no assistant message');
+  }
+  return assistant;
+}
+
+async function streamChatTurn(bearer: string, threadId: string, content: string): Promise<StreamEvent[]> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${bearer}`,
+    'content-type': 'application/json',
+  };
+  if (transport.hostHeader !== undefined) {
+    headers.Host = transport.hostHeader;
+  }
+  const res = await fetch(`${transport.origin}/api/v1/threads/${threadId}/messages`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ content, attachmentIds: [] }),
+    tls: { rejectUnauthorized: false, serverName: transport.serverName },
+    signal: AbortSignal.timeout(60000),
+  });
+  if (res.status !== 200) {
+    fail(`POST /api/v1/threads/${threadId}/messages: expected 200, got ${res.status} ${await res.text()}`);
+  }
+  const body = res.body;
+  if (body === null) {
+    fail('the SSE turn returned no body');
+  }
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const events: StreamEvent[] = [];
+  let buffer = '';
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done === true) {
+      break;
+    }
+    buffer += decoder.decode(chunk.value, { stream: true });
+    for (;;) {
+      const boundary = buffer.indexOf('\n\n');
+      if (boundary === -1) {
+        break;
+      }
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const line = block.split('\n').find((item) => item.startsWith('data: '));
+      if (line === undefined) {
+        continue;
+      }
+      const parsed = StreamEvent.safeParse(JSON.parse(line.slice('data: '.length)) as unknown);
+      if (!parsed.success) {
+        fail(`SSE data line is not a StreamEvent: ${line}`);
+      }
+      events.push(parsed.data);
+      if (parsed.data.type === 'finish' || parsed.data.type === 'error') {
+        await reader.cancel();
+        return events;
+      }
+    }
+  }
+  return events;
+}
+
+async function pollAssistant(bearer: string, threadId: string, timeoutMs: number): Promise<Message> {
+  const path = `/api/v1/threads/${threadId}`;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const reply = await api('GET', path, { bearer });
+    expectStatus(reply, 'GET', path, 200);
+    const assistant = lastAssistant(parseBody(`GET ${path}`, reply, ThreadDetail).messages);
+    if (assistant.status !== 'streaming') {
+      return assistant;
+    }
+    if (Date.now() > deadline) {
+      fail(`assistant message stayed in status streaming: ${reply.text}`);
+    }
+    await Bun.sleep(200);
+  }
+}
+
 let currentStep = { n: 0, name: 'setup' };
 
 async function step(n: number, name: string, fn: () => Promise<void>): Promise<void> {
@@ -597,6 +691,99 @@ async function runAll(): Promise<void> {
     const allowOrigin = reply.headers.get('access-control-allow-origin');
     if (allowOrigin !== null) {
       fail(`unexpected Access-Control-Allow-Origin: ${allowOrigin}`);
+    }
+  });
+
+  let mockModelRef = '';
+
+  await step(13, 'a chat turn against the mock provider streams and persists', async () => {
+    const providersPath = '/api/v1/admin/providers';
+    const listed = await api('GET', providersPath, { bearer: adminAccess });
+    expectStatus(listed, 'GET', providersPath, 200);
+    const found = parseBody(`GET ${providersPath}`, listed, ProviderList).items.find(
+      (item) => item.name === MOCK_PROVIDER_NAME,
+    );
+    let provider: Provider;
+    if (found === undefined) {
+      const created = await api('POST', providersPath, {
+        bearer: adminAccess,
+        body: {
+          name: MOCK_PROVIDER_NAME,
+          kind: 'openai_compatible',
+          baseUrl: MOCK_BASE_URL,
+          models: ['mock-1'],
+          enabled: true,
+        },
+      });
+      expectStatus(created, 'POST', providersPath, 201);
+      provider = parseBody(`POST ${providersPath}`, created, ProviderResponse).provider;
+    } else if (!found.enabled || !found.models.includes('mock-1')) {
+      const patched = await api('PATCH', `${providersPath}/${found.id}`, {
+        bearer: adminAccess,
+        body: { enabled: true, models: Array.from(new Set([...found.models, 'mock-1'])) },
+      });
+      expectStatus(patched, 'PATCH', `${providersPath}/${found.id}`, 200);
+      provider = parseBody(`PATCH ${providersPath}`, patched, ProviderResponse).provider;
+    } else {
+      provider = found;
+    }
+    mockModelRef = `${provider.id}/mock-1`;
+
+    const chainPath = '/api/v1/me/model-chain';
+    const chainPut = await api('PUT', chainPath, { bearer: adminAccess, body: { chain: [mockModelRef] } });
+    expectStatus(chainPut, 'PUT', chainPath, 200);
+
+    const threadsPath = '/api/v1/threads';
+    const threadReply = await api('POST', threadsPath, { bearer: adminAccess, body: {} });
+    expectStatus(threadReply, 'POST', threadsPath, 201);
+    const threadId = parseBody(`POST ${threadsPath}`, threadReply, ThreadResponse).thread.id;
+
+    const events = await streamChatTurn(adminAccess, threadId, 'hello');
+    const types = events.map((event) => event.type);
+    if (types[0] !== 'start') {
+      fail(`chat stream must start with start, got ${JSON.stringify(types)}`);
+    }
+    const finish = events.at(-1);
+    if (finish === undefined || finish.type !== 'finish') {
+      fail(`chat stream must end with finish, got ${JSON.stringify(types)}`);
+    }
+    const streamed = events.flatMap((event) => (event.type === 'delta' ? [event.text] : [])).join('');
+    if (streamed !== 'Hello from the mock') {
+      fail(`chat deltas concatenated to ${JSON.stringify(streamed)}, expected "Hello from the mock"`);
+    }
+    if (finish.model !== mockModelRef) {
+      fail(`finish model is ${finish.model}, expected ${mockModelRef}`);
+    }
+    if (finish.usage.inputTokens !== 5 || finish.usage.outputTokens !== 3) {
+      fail(`finish usage is ${JSON.stringify(finish.usage)}, expected 5/3`);
+    }
+
+    const assistant = await pollAssistant(adminAccess, threadId, 15000);
+    if (assistant.status !== 'complete') {
+      fail(`assistant status is ${assistant.status}, expected complete`);
+    }
+    if (assistant.content !== 'Hello from the mock') {
+      fail(`assistant content is ${JSON.stringify(assistant.content)}, expected "Hello from the mock"`);
+    }
+    if (assistant.model !== mockModelRef) {
+      fail(`assistant model is ${assistant.model}, expected ${mockModelRef}`);
+    }
+  });
+
+  await step(14, 'GET / serves the web app over TLS with the html CSP', async () => {
+    const path = '/';
+    const reply = await api('GET', path);
+    expectStatus(reply, 'GET', path, 200);
+    const contentType = reply.headers.get('content-type') ?? '';
+    if (!contentType.includes('text/html')) {
+      fail(`GET / content-type is ${JSON.stringify(contentType)}, expected text/html`);
+    }
+    const csp = reply.headers.get('content-security-policy');
+    if (csp !== HTML_CSP) {
+      fail(`GET / CSP is ${JSON.stringify(csp)}, expected ${HTML_CSP}`);
+    }
+    if (!/<html/i.test(reply.text)) {
+      fail('GET / body does not contain an <html> element');
     }
   });
 }

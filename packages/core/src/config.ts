@@ -25,6 +25,7 @@ export interface Config {
   shutdownTimeoutMs: number;
   migrationsDir: string | undefined;
   secretKey: string | undefined;
+  webDir: string | undefined;
 }
 
 export type Command = 'serve' | 'migrate' | 'admin';
@@ -124,6 +125,7 @@ const envSchema = z
     HECTOR_SHUTDOWN_DRAIN_MS: integerVar(0, 60_000, '5000'),
     HECTOR_SHUTDOWN_TIMEOUT_MS: integerVar(1000, 300_000, '20000'),
     HECTOR_MIGRATIONS_DIR: z.string().optional(),
+    HECTOR_WEB_DIR: z.string().optional(),
     HECTOR_SECRET_KEY: z
       .string()
       .refine(
@@ -189,6 +191,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     shutdownTimeoutMs: Number(raw.HECTOR_SHUTDOWN_TIMEOUT_MS),
     migrationsDir: raw.HECTOR_MIGRATIONS_DIR,
     secretKey: raw.HECTOR_SECRET_KEY,
+    webDir: raw.HECTOR_WEB_DIR,
   };
 }
 

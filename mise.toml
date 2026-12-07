@@ -158,6 +158,20 @@ for _ in $(seq 30); do
   sleep 1
 done
 [ "$ready" = '{"ok":true}' ] || { docker logs hector-image-smoke-serve || true; fail 'readyz never returned {"ok":true} within 30s'; }
+
+root_headers=$(mktemp)
+root_body=$(mktemp)
+root_code=$(curl -s -m 5 -D "$root_headers" -o "$root_body" -w '%{http_code}' http://127.0.0.1:18081/)
+[ "$root_code" = 200 ] || { cat "$root_headers" >&2; fail "GET / returned $root_code, expected 200"; }
+grep -qi '^content-type: *text/html' "$root_headers" || { cat "$root_headers" >&2; fail 'GET / is not text/html'; }
+grep -qi "^content-security-policy: default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" "$root_headers" || {
+  cat "$root_headers" >&2
+  fail 'GET / does not carry the html CSP'
+}
+grep -qi '<html' "$root_body" || { head -c 400 "$root_body" >&2; fail 'GET / body is not HTML'; }
+rm -f "$root_headers" "$root_body"
+echo "ok: GET / serves the web app with the html CSP"
+
 docker stop -t 30 hector-image-smoke-serve >/dev/null
 serve_code=$(docker inspect hector-image-smoke-serve -f '{% raw %}{{.State.ExitCode}}{% endraw %}')
 [ "$serve_code" -eq 0 ] || { docker logs hector-image-smoke-serve || true; fail "serve stopped with exit code $serve_code, expected 0"; }

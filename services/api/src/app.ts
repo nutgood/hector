@@ -10,6 +10,7 @@ import { errorHandler, notFoundHandler } from './http/errors';
 import { IpRateLimiter, ipRateLimit } from './http/ip-rate-limit';
 import { requestId } from './http/request-id';
 import { securityHeaders } from './http/security-headers';
+import { webRoutes } from './http/static-web';
 import { mountRoutes } from './routes';
 import { ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES, ATTACHMENT_UPLOAD_PATH } from './routes/attachments';
 import type { WsRouteOptions } from './routes/ws';
@@ -38,6 +39,9 @@ export function createApp(deps: Deps, opts: AppOptions): Hono<AppEnv> {
   });
   app.use(csrf(deps.config));
   mountRoutes(app, deps, { ws: opts.ws });
+  if (deps.config.webDir !== undefined) {
+    app.route('/', webRoutes(deps.config));
+  }
   app.onError(errorHandler);
   app.notFound(notFoundHandler);
   return app;

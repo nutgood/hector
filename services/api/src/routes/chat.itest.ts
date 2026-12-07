@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { type MockModelServer, startMockModelServer } from '@hector/agent-core/test-mock-server';
 import { FakeClock } from '@hector/core';
+import { messages, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http/env';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
+import { markTurnCrashed } from './chat';
 
 const TEST_TIMEOUT_MS = 60_000;
 const POLL_TIMEOUT_MS = 5_000;
@@ -333,6 +335,41 @@ test(
     expect(assistant.model).toBe(modelRef('mid-error'));
     expect(assistant.usage).toBeNull();
     expect(assistant.error ?? '').not.toBe('');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'a crashed turn run logs the error and marks the assistant row error',
+  async () => {
+    const actor = await makeActor('member');
+    const threadId = await createThreadOk(actor);
+    const assistantId = await withUser(tdb.app, { userId: actor.userId, role: 'member' }, async (tx) => {
+      const rows = await tx
+        .insert(messages)
+        .values({ threadId, userId: actor.userId, role: 'assistant', content: '', status: 'streaming' })
+        .returning({ id: messages.id });
+      const row = rows[0];
+      if (row === undefined) {
+        throw new Error('assistant insert returned no row');
+      }
+      return row.id;
+    });
+
+    await markTurnCrashed({
+      deps: actor.ctx.deps,
+      auth: { userId: actor.userId, role: 'member', deviceId: 'itest-device', via: 'bearer' },
+      threadId,
+      assistantId,
+      err: new Error('database exploded'),
+    });
+
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('error');
+    expect(assistant.error).toBe('Internal error');
+    expect(
+      actor.ctx.logs.some((line) => line.includes('chat turn crashed') && line.includes('database exploded')),
+    ).toBe(true);
   },
   TEST_TIMEOUT_MS,
 );

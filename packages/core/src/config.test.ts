@@ -40,6 +40,7 @@ test('minimal production config applies every default', () => {
     shutdownTimeoutMs: 20000,
     migrationsDir: undefined,
     secretKey: undefined,
+    webDir: undefined,
   });
 });
 
@@ -62,6 +63,7 @@ test('every value can be overridden', () => {
     HECTOR_SHUTDOWN_TIMEOUT_MS: '30000',
     HECTOR_MIGRATIONS_DIR: './migrations',
     HECTOR_SECRET_KEY: secretKey,
+    HECTOR_WEB_DIR: './web',
   });
   expect(config).toEqual({
     env: 'development',
@@ -86,6 +88,7 @@ test('every value can be overridden', () => {
     shutdownTimeoutMs: 30000,
     migrationsDir: './migrations',
     secretKey,
+    webDir: './web',
   });
 });
 

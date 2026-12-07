@@ -56,6 +56,7 @@ const NEW_THREAD_TITLE = 'New chat';
 const TITLE_MAX_LENGTH = 60;
 const PROGRESS_WRITE_INTERVAL_MS = 1000;
 const GENERIC_TURN_ERROR = 'Chat turn failed';
+const CRASHED_TURN_ERROR = 'Internal error';
 
 type MessageStatusValue = 'complete' | 'error' | 'cancelled';
 
@@ -289,6 +290,23 @@ async function finalizeTurn(
   });
 }
 
+export async function markTurnCrashed(args: {
+  deps: Deps;
+  auth: AuthContext;
+  threadId: string;
+  assistantId: string;
+  err: unknown;
+}): Promise<void> {
+  args.deps.logger.error({ err: args.err, threadId: args.threadId, userId: args.auth.userId }, 'chat turn crashed');
+  try {
+    await withUser(args.deps.db.app, dbCtx(args.auth), (tx) =>
+      tx.update(messages).set({ status: 'error', error: CRASHED_TURN_ERROR }).where(eq(messages.id, args.assistantId)),
+    );
+  } catch {
+    args.deps.logger.error({ assistantId: args.assistantId }, 'chat turn crash marking failed');
+  }
+}
+
 interface RunTurnArgs {
   deps: Deps;
   auth: AuthContext;
@@ -387,7 +405,8 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
         setTitle: plan.setTitle,
         slot,
         queue,
-      }).catch(() => {
+      }).catch(async (err: unknown) => {
+        await markTurnCrashed({ deps, auth, threadId, assistantId: started.assistantId, err });
         queue.close();
         slot.release();
       });
