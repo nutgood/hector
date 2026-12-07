@@ -4,7 +4,7 @@
 Bun workspaces, mise tasks, Biome, tsconfig, compose Postgres (`pgvector/pgvector:pg17` on 15434 with the
 three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–05.
 
-### P0-01 · Core: config, logger, clock, HttpError
+### P0-01 · Core: config, logger, clock, HttpError — DONE
 - **Deps:** —
 - **Read:** `docs/design/01-architecture.md` § Configuration, Logging, Time, Errors
 - **Do:** `packages/core/src/{config.ts,logger.ts,clock.ts,errors.ts,index.ts}`:
@@ -37,7 +37,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
 - **Deps:** —
 - **Read:** `docs/design/04-api.md` (all), `docs/design/02-auth.md` § Flows
 - **Do:** `packages/protocol/src/{common.ts,auth.ts,me.ts,admin.ts,index.ts}`: every named schema plus `z.infer` types.
-- **Accept:** table tests for each request schema (valid, and each invalid case: bounds, trimming, enums, unknown keys stripped).
+- **Accept:** table tests for each request schema (valid, and each invalid case: bounds, trimming, enums; request schemas are strict, so unknown keys are rejected).
 
 ### P0-04 · Testkit: SoftAuthenticator
 - **Deps:** —
