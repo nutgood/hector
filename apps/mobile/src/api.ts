@@ -230,6 +230,8 @@ export function createApi({ baseUrl, mode, tokenStore }: ApiOptions) {
   }
 
   return {
+    request,
+    requestVoid,
     me,
     logout,
     loginOptions,

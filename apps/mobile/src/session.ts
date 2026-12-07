@@ -1,3 +1,4 @@
+import type { User } from '@hector/protocol';
 import { useEffect, useState } from 'react';
 import { api } from './app-context';
 
@@ -24,4 +25,23 @@ export function useSignedIn(): boolean | null {
     };
   }, []);
   return signedIn;
+}
+
+export function useMe(): User | null {
+  const [user, setUser] = useState<User | null>(null);
+  useEffect(() => {
+    let active = true;
+    api.me().then(
+      (data) => {
+        if (active) {
+          setUser(data.user);
+        }
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  return user;
 }

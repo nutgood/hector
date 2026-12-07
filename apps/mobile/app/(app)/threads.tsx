@@ -15,6 +15,7 @@ export default function ThreadsScreen() {
     <View style={screen.container}>
       <Text style={screen.title}>Chats</Text>
       <Text style={screen.muted}>No chats yet. Chat lands in M1-06.</Text>
+      <Button title="Settings" onPress={() => router.push('/settings')} />
       <Button title="Sign out" onPress={signOut} />
     </View>
   );
