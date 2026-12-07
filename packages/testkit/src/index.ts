@@ -1,1 +1,1 @@
-export {};
+export * from './soft-authenticator';
