@@ -111,19 +111,19 @@ user=$(docker image inspect "$image" -f '{% raw %}{{.Config.User}}{% endraw %}')
 [ "$user" = "65532:65532" ] || fail "user: expected 65532:65532, got $user"
 
 migrate_out=$(docker run --rm --name hector-image-smoke-migrate \
-  --add-host=host.docker.internal:host-gateway \
+  --network hector-dev_default \
   -e HECTOR_PUBLIC_URL=https://hector.test \
-  -e HECTOR_DATABASE_URL_MIGRATE="postgres://hector_owner:hector@host.docker.internal:15434/$db" \
+  -e HECTOR_DATABASE_URL_MIGRATE="postgres://hector_owner:hector@postgres:5432/$db" \
   --entrypoint /app/hector-server "$image" migrate 2>&1) \
   || fail "migrate exited non-zero: $migrate_out"
 printf '%s\n' "$migrate_out"
 printf '%s' "$migrate_out" | grep -q 'migrations applied' || fail "migrate did not print migrations applied: $migrate_out"
 
 docker run -d --name hector-image-smoke-serve \
-  --add-host=host.docker.internal:host-gateway \
+  --network hector-dev_default \
   -e HECTOR_PUBLIC_URL=https://hector.test \
-  -e HECTOR_DATABASE_URL_APP="postgres://hector_app:hector@host.docker.internal:15434/$db" \
-  -e HECTOR_DATABASE_URL_AUTH="postgres://hector_auth:hector@host.docker.internal:15434/$db" \
+  -e HECTOR_DATABASE_URL_APP="postgres://hector_app:hector@postgres:5432/$db" \
+  -e HECTOR_DATABASE_URL_AUTH="postgres://hector_auth:hector@postgres:5432/$db" \
   -p 127.0.0.1:18081:8080 "$image" >/dev/null
 ready=''
 for _ in $(seq 30); do
