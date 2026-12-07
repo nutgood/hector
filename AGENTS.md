@@ -33,6 +33,8 @@ sections your task names. Plan and task cards: `docs/plan/`. Agents never edit `
   - `test`, `test:integration`, `lint`, `fix`, `typecheck`, `build`
   - `db:generate`: drizzle-kit migration generation
   - `dev:infra:up`: idempotent
+- A multi-line mise task that uses bash features (`set -o pipefail`, `[[ ]]`, arrays) must set `shell = "bash -c"`:
+  CI runs on Linux, where mise's default `sh` is dash.
 - Bun workspaces (`package.json` `workspaces`). Install with `bun install`. Commit `bun.lock`.
 - **Shared dev infra:** a compose Postgres on `127.0.0.1:15434`, shared with other agents working in
   parallel. Run `mise run dev:infra:up` (idempotent). **Never** run `mise run dev:infra:down`, `docker compose down`,
