@@ -59,6 +59,31 @@ jobs:
           cache: true
       - run: mise run helm:check
 
+  kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.2
+          install: true
+          cache: true
+      - run: bun install --frozen-lockfile
+      - run: mise run kind:up
+      - run: mise run kind:deploy
+      - run: mise run kind:deploy-check
+      - name: diagnostics
+        if: failure()
+        run: |
+          kubectl --context kind-hector get pods -A -o wide || true
+          kubectl --context kind-hector -n hector describe pods || true
+          kubectl --context kind-hector -n hector logs deploy/hector --all-containers --tail=200 || true
+          kubectl --context kind-hector -n hector get events --sort-by=.lastTimestamp || true
+          kubectl --context kind-hector get certificate,clusterissuer -A || true
+
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -78,7 +103,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push'
-    needs: [check, integration, helm, image]
+    needs: [check, integration, helm, kind, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
