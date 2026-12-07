@@ -74,6 +74,12 @@ run = "deploy/kind/up.sh"
 [tasks."kind:infra-check"]
 run = "deploy/kind/infra-check.sh"
 
+[tasks."kind:deploy"]
+run = "deploy/kind/deploy.sh"
+
+[tasks."kind:deploy-check"]
+run = "deploy/kind/deploy-check.sh"
+
 [tasks."kind:down"]
 run = '''
 if [ "${HECTOR_ALLOW_KIND_DOWN:-}" != "1" ]; then

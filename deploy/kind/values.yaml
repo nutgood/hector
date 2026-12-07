@@ -1,0 +1,22 @@
+image:
+  repository: hector-server
+  tag: dev
+  pullPolicy: Never
+publicUrl: https://hector.localtest.me:8443
+env: production
+replicaCount: 2
+ingress:
+  enabled: true
+  className: traefik
+  tls:
+    clusterIssuer: hector-selfsigned
+postgres:
+  cnpg:
+    instances: 1
+    storageSize: 1Gi
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: traefik
+  cnpgOperatorNamespace: cnpg-system
