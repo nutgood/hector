@@ -6,3 +6,4 @@
 | P0-05 review | P0-08 | `main.ts`: `main().catch(() => process.exit(1))` drops the error; print it to stderr before exiting. |
 | P0-05 review | later | `hono/bun` `getConnInfo` is deprecated in hono 4.13 in favour of the `@hono/bun` package; switch once approved. |
 | P0-10b review | when adding a workspace | the `Dockerfile` copies each workspace `package.json` explicitly; every new package or app must be added there. |
+| P0-14 dispatch | P0-07 | Postgres rate-limit keys (`auth:ip:`, `invite:ip:`, `recovery:ip:`, `authfail:<user>:<ip>`) must use `rateLimitKey(clientIp)` (IPv6 /64) instead of the raw IP; fix the refresh route from P0-06b too. |
