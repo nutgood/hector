@@ -137,6 +137,8 @@ The `client: 'web'` + no-Origin rule is enforced in the auth handlers: 400 `bad_
 (else 403 before upgrade). On open, send `{"type":"hello","userId","deviceId"}`. On `{"type":"ping"}`, reply with
 `{"type":"pong"}`. Every 60 s, re-validate the access token. If it's invalid, close with code 4401 and reason
 `session_expired`. Any other message → close 4400. Max message 64 KiB.
+Revalidation checks the access token the socket opened with, so a socket lives at most until that token expires
+(15 min). Clients refresh, then reconnect when they get 4401; a reconnect after refresh is expected, not an error.
 
 ## Rate limits (D10)
 

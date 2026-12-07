@@ -100,7 +100,7 @@ three roles), the approved dependencies, `AGENTS.md`, and the design docs 00–0
   tasks `gen` and `gen:check` (regenerate, then `git diff --exit-code`). `gen:check` joins `check`.
 - **Accept:** a test that every mounted Hono route is in the registry and vice versa; `mise run gen:check` is clean.
 
-### P0-09 · WebSocket
+### P0-09 · WebSocket — DONE
 - **Deps:** P0-06
 - **Read:** `docs/design/02-auth.md` § WebSocket, § CSRF
 - **Do:** `services/api/src/routes/ws.ts`, wired into `server.ts` (Bun `upgrade`), revalidation timer on the injected clock.
