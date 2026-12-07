@@ -12,7 +12,7 @@ sections and files it lists must fit comfortably in context.
    test quality. The outcome is one of: merge (rebase + fast-forward), a fix task, or a rejection with a stricter brief.
 4. **Design drift.** When a task shows a design doc is wrong, the reviewer fixes `docs/design/*`. Agents never do.
 
-Integration branch per milestone: `feat/m<N>-*`. When the milestone is done, it's opened as a PR into `main`.
+Integration branch: `main`. Task branches `t/<id>` are rebased onto `main`, fast-forwarded and pushed, so `main` is always buildable. Each milestone ends with an audit.
 
 ## Task card format
 
