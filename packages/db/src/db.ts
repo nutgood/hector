@@ -32,15 +32,16 @@ export function createPools(opts: { appUrl: string; authUrl: string; max: number
 }
 
 export async function ping(db: Db, timeoutMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('ping timed out')), timeoutMs);
+  });
   try {
-    await Promise.race([
-      db.execute(sql`select 1`),
-      new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('ping timed out')), timeoutMs);
-      }),
-    ]);
+    await Promise.race([db.execute(sql`select 1`), timeout]);
     return true;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }

@@ -1,0 +1,62 @@
+import { type Config, createLogger, FakeClock, loadConfig } from '@hector/core';
+import type { Db } from '@hector/db';
+import type { Hono } from 'hono';
+import { createApp } from './app';
+import type { Deps } from './deps';
+import type { AppEnv } from './http/env';
+import type { IpRateLimiter } from './http/ip-rate-limit';
+import { createReadiness } from './http/readiness';
+
+export interface TestOverrides {
+  env?: Record<string, string>;
+  clock?: FakeClock;
+}
+
+export interface PingState {
+  ok: boolean;
+  calls: number;
+}
+
+export interface TestContext {
+  deps: Deps;
+  config: Config;
+  clock: FakeClock;
+  logs: string[];
+  pingState: PingState;
+}
+
+export function testDeps(overrides: TestOverrides = {}): TestContext {
+  const config = loadConfig({
+    HECTOR_ENV: 'test',
+    HECTOR_PUBLIC_URL: 'https://hector.test',
+    ...overrides.env,
+  });
+  const clock = overrides.clock ?? new FakeClock();
+  const logs: string[] = [];
+  const logger = createLogger(config, {
+    write: (line) => {
+      logs.push(line);
+    },
+  });
+  const pingState: PingState = { ok: true, calls: 0 };
+  const deps: Deps = {
+    config,
+    logger,
+    clock,
+    db: { app: {} as Db, auth: {} as Db },
+    readiness: createReadiness(async () => {
+      pingState.calls += 1;
+      return pingState.ok;
+    }),
+  };
+  return { deps, config, clock, logs, pingState };
+}
+
+export function testApp(ctx: TestContext, opts?: { peer?: string; limiter?: IpRateLimiter }): Hono<AppEnv> {
+  return createApp(ctx.deps, {
+    peerAddress: () => opts?.peer ?? '127.0.0.1',
+    ipRateLimiter: opts?.limiter,
+  });
+}
+
+export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

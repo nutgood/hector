@@ -1,1 +1,108 @@
-export {};
+import { type Config, ConfigError, createLogger, loadConfig, requireFor, systemClock } from '@hector/core';
+import { createPools, migrate, ping } from '@hector/db';
+import { getConnInfo } from 'hono/bun';
+import { createApp } from './app';
+import type { Deps } from './deps';
+import { createReadiness } from './http/readiness';
+import { startServer } from './server';
+
+const usage = 'usage: hector-server [serve|migrate|admin]';
+
+function reportConfigError(err: ConfigError): void {
+  for (const issue of err.issues) {
+    process.stderr.write(`${issue}\n`);
+  }
+}
+
+async function serve(config: Config): Promise<void> {
+  requireFor(config, 'serve');
+  const appUrl = config.databaseUrlApp;
+  const authUrl = config.databaseUrlAuth;
+  if (appUrl === undefined || authUrl === undefined) {
+    throw new ConfigError(['HECTOR_DATABASE_URL_APP and HECTOR_DATABASE_URL_AUTH: required for serve']);
+  }
+  const logger = createLogger(config);
+  const pools = createPools({ appUrl, authUrl, max: config.dbPoolMax });
+  const deps: Deps = {
+    config,
+    logger,
+    clock: systemClock,
+    db: { app: pools.app, auth: pools.auth },
+    readiness: createReadiness(() => ping(pools.app, 1000)),
+  };
+  const app = createApp(deps, { peerAddress: (c) => getConnInfo(c).remote.address ?? '' });
+  const running = startServer(deps, app);
+  logger.info({ port: running.port }, 'listening');
+  let closing = false;
+  const shutdown = (): void => {
+    if (closing) {
+      return;
+    }
+    closing = true;
+    void (async () => {
+      logger.info('shutting down');
+      await running.shutdown();
+      await pools.close();
+      process.exit(0);
+    })();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+}
+
+async function runMigrate(config: Config): Promise<number> {
+  requireFor(config, 'migrate');
+  const url = config.databaseUrlMigrate;
+  if (url === undefined) {
+    throw new ConfigError(['HECTOR_DATABASE_URL_MIGRATE: required for migrate']);
+  }
+  const logger = createLogger(config);
+  try {
+    await migrate({ url, migrationsDir: config.migrationsDir });
+    logger.info('migrations applied');
+    return 0;
+  } catch (err) {
+    logger.error({ err }, 'migrations failed');
+    return 1;
+  }
+}
+
+async function main(): Promise<void> {
+  const command = process.argv[2] ?? 'serve';
+  let config: Config;
+  try {
+    config = loadConfig(process.env);
+  } catch (err) {
+    if (err instanceof ConfigError) {
+      reportConfigError(err);
+      process.exit(1);
+    }
+    throw err;
+  }
+  if (command === 'serve') {
+    await serve(config);
+    return;
+  }
+  try {
+    if (command === 'migrate') {
+      process.exit(await runMigrate(config));
+    }
+    if (command === 'admin') {
+      process.stderr.write('admin commands are not implemented yet\n');
+      process.exit(2);
+    }
+    process.stderr.write(`${usage}\n`);
+    process.exit(2);
+  } catch (err) {
+    if (err instanceof ConfigError) {
+      reportConfigError(err);
+      process.exit(1);
+    }
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  }
+}
+
+main().catch(() => {
+  process.exit(1);
+});
