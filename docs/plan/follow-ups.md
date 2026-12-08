@@ -26,3 +26,5 @@
 | V-04 review | later | copied catalog entries don't pick up newer catalog versions; installed tools have no input schema until their pod has run once (add manifest `inputSchema`); deleting a published integration cleans members' pods only on the next reaper sweep. `fields` secrets don't keep field names. |
 | V-06 review | M4.5 fixes | kind smoke step 16 (sandbox headless browser) broken since the M3.5 URL guard blocks its `127.0.0.1` page; needs a test-only browser trusted-origin setting for sandbox runners (Helm value off by default). Non-secret `fields` (e.g. usernames) are still redacted from tool results. |
 | V-06 review | later | the Fastmail app-password link is unverified; the `hector-egress.ts`/`hector-mcp.ts` helper copies in catalog entries are kept in sync by hand; pre-migration egress tokens aren't revocable by integration id (expire within 24 h). |
+| P5-01 review | P5-02 | `inbox_items_kind_check` lacks `pursuit`; the scheduler must not claim while `pursuitsPaused`. |
+| P5-01 review | P5-03 | `pursuit_start` must take the parent from the server-side Pursuit context (RLS doesn't check `parent_id` ownership). |
