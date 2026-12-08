@@ -51,6 +51,7 @@ export interface BrowserHost {
   tools(): McpTool[];
   call(userId: string, tool: string, input: unknown, signal: AbortSignal): Promise<Outcome>;
   instances(): BrowserInstanceInfo[];
+  retain(userId: string): (() => void) | undefined;
   stop(): Promise<void>;
 }
 
@@ -275,6 +276,18 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
       }
     },
     instances: () => [...running.values()].map(({ userId, cdpPort, profileDir }) => ({ userId, cdpPort, profileDir })),
+    retain(userId) {
+      const instance = running.get(userId);
+      if (instance === undefined) return undefined;
+      clearTimeout(instance.idle);
+      instance.active += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        release(instance);
+      };
+    },
     async stop() {
       stopped = true;
       await Promise.allSettled([...starting.values()]);

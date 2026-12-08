@@ -13,6 +13,21 @@ const PAGE = `<!doctype html>
   </body>
 </html>`;
 
+const LIVE_PAGE = `<!doctype html>
+<html>
+  <head><title>Hector live page</title></head>
+  <body style="margin:0;height:4000px">
+    <button id="press" style="position:fixed;left:0;top:0;width:200px;height:80px"
+      onclick="document.getElementById('out').textContent = 'live click landed'">Press</button>
+    <input id="name" style="position:fixed;left:0;top:100px;width:300px;height:40px"
+      oninput="document.getElementById('echo').textContent = 'typed ' + this.value">
+    <p id="out" style="position:fixed;left:0;top:160px"></p>
+    <p id="echo" style="position:fixed;left:0;top:200px"></p>
+    <p id="pos" style="position:fixed;left:0;top:240px"></p>
+    <script>addEventListener('scroll', () => { document.getElementById('pos').textContent = 'scrolled ' + scrollY; });</script>
+  </body>
+</html>`;
+
 function html(body: string, headers: Record<string, string> = {}): Response {
   return new Response(body, { headers: { 'content-type': 'text/html', ...headers } });
 }
@@ -39,6 +54,7 @@ export function startTestSite(): TestSite {
           'set-cookie': `who=${who}; Path=/; Max-Age=3600`,
         });
       }
+      if (url.pathname === '/live') return html(LIVE_PAGE);
       if (url.pathname === '/whoami') return html(`<title>whoami</title><p>cookie is ${cookieValue(request)}</p>`);
       return html(PAGE);
     },

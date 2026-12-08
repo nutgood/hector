@@ -182,6 +182,7 @@ describe('dispatcher browser routing', () => {
       return success({ content: [{ type: 'text', text: 'ok' }] });
     },
     instances: () => [],
+    retain: () => undefined,
     stop: async () => undefined,
   };
 

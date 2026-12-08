@@ -1,6 +1,7 @@
 import { BrowserCapability, BrowserMcpServer, RunnerRequest } from '@hector/protocol';
 import { PathError, type PathResolver } from '../paths';
 import type { BrowserHost } from './browser';
+import { runLive, sendInput } from './browser-live';
 import { runExec } from './exec';
 import { fsList, fsRead, fsWrite } from './fs';
 import { type Fetcher, type ModelEndpoint, runInfer } from './infer';
@@ -73,6 +74,12 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     return deps.browser.call(request.userId, request.tool, request.input, signal);
   }
 
+  function browserHost(): BrowserHost | Outcome {
+    const disabled = requires(BrowserCapability.value);
+    if (disabled !== undefined) return disabled;
+    return deps.browser ?? failure('browser_not_running', 'Browser is not configured');
+  }
+
   async function execute(
     request: Exclude<RunnerRequest, { type: 'cancel' }>,
     signal: AbortSignal,
@@ -103,6 +110,21 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
           deps.mcp?.call(request.server, request.tool, request.input, signal) ??
           failure('mcp_unavailable', 'MCP is not configured')
         );
+      case 'browser.live': {
+        const host = browserHost();
+        if ('ok' in host) return host;
+        return runLive({
+          host,
+          userId: request.userId,
+          signal,
+          sendFrame: (data, meta) => send({ v: 1, type: 'chunk', id: request.id, stream: 'frame', data, meta }),
+        });
+      }
+      case 'browser.input': {
+        const host = browserHost();
+        if ('ok' in host) return host;
+        return sendInput(host, request.userId, request.event);
+      }
       case 'infer':
         return (
           requires('models') ??

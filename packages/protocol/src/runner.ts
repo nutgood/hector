@@ -34,6 +34,44 @@ export function isBrowserMcpTool(name: string): name is BrowserMcpTool {
   return BrowserMcpTool.safeParse(name).success;
 }
 
+const BROWSER_MAX_COORD = 10_000;
+const BROWSER_MAX_TEXT = 1000;
+const BROWSER_MAX_URL = 2048;
+const coord = z.number().min(0).max(BROWSER_MAX_COORD);
+const delta = z.number().min(-BROWSER_MAX_COORD).max(BROWSER_MAX_COORD);
+
+export const BrowserKey = z.enum([
+  'Enter',
+  'Tab',
+  'Backspace',
+  'Delete',
+  'Escape',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+]);
+export type BrowserKey = z.infer<typeof BrowserKey>;
+
+export const BrowserInputEvent = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('click'), x: coord, y: coord }),
+  z.strictObject({ type: z.literal('scroll'), dx: delta, dy: delta, x: coord.optional(), y: coord.optional() }),
+  z.strictObject({ type: z.literal('key'), key: BrowserKey }),
+  z.strictObject({ type: z.literal('text'), text: z.string().min(1).max(BROWSER_MAX_TEXT) }),
+]);
+export type BrowserInputEvent = z.infer<typeof BrowserInputEvent>;
+
+export const BrowserFrameMeta = z.strictObject({
+  w: z.number().int().positive().max(BROWSER_MAX_COORD),
+  h: z.number().int().positive().max(BROWSER_MAX_COORD),
+  url: z.string().max(BROWSER_MAX_URL).optional(),
+});
+export type BrowserFrameMeta = z.infer<typeof BrowserFrameMeta>;
+
 export const RunnerHello = z.strictObject({
   ...frame,
   type: z.literal('hello'),
@@ -75,6 +113,8 @@ export const RunnerRequest = z.discriminatedUnion('type', [
     headers: stringMap,
     body: z.string(),
   }),
+  z.strictObject({ ...request, type: z.literal('browser.live'), userId: z.uuid() }),
+  z.strictObject({ ...request, type: z.literal('browser.input'), userId: z.uuid(), event: BrowserInputEvent }),
   z.strictObject({ ...request, type: z.literal('cancel'), targetId: z.string() }),
 ]);
 export type RunnerRequest = z.infer<typeof RunnerRequest>;
@@ -87,11 +127,13 @@ export type InferHead = z.infer<typeof InferHead>;
 
 // For an infer request: one 'head' chunk (JSON-encoded InferHead) comes first, then 'body' chunks carrying base64 of
 // the raw response bytes, then an ok result with a null value. exec requests use 'stdout' and 'stderr' as plain text.
+// browser.live sends 'frame' chunks (base64 JPEG with meta) until it is cancelled.
 export const RunnerChunk = z.strictObject({
   ...request,
   type: z.literal('chunk'),
-  stream: z.enum(['stdout', 'stderr', 'head', 'body']),
+  stream: z.enum(['stdout', 'stderr', 'head', 'body', 'frame']),
   data: z.string(),
+  meta: BrowserFrameMeta.optional(),
 });
 export type RunnerChunk = z.infer<typeof RunnerChunk>;
 export const RunnerResult = z.union([
@@ -148,3 +190,16 @@ export const RunnerUpdateRequest = z.strictObject({
   sharedWithHousehold: z.boolean().optional(),
 });
 export type RunnerUpdateRequest = z.infer<typeof RunnerUpdateRequest>;
+
+export const BrowserLiveFrame = z.strictObject({
+  type: z.literal('frame'),
+  data: z.string(),
+  ...BrowserFrameMeta.shape,
+});
+export const BrowserLiveServerMessage = z.discriminatedUnion('type', [
+  BrowserLiveFrame,
+  z.strictObject({ type: z.literal('input-error'), code: z.string() }),
+]);
+export type BrowserLiveServerMessage = z.infer<typeof BrowserLiveServerMessage>;
+export const BrowserLiveClientMessage = z.strictObject({ type: z.literal('input'), event: BrowserInputEvent });
+export type BrowserLiveClientMessage = z.infer<typeof BrowserLiveClientMessage>;

@@ -9,6 +9,7 @@ import { auditRouteSpecs, auditRoutes } from './audit';
 import { authFlowRouteSpecs, authFlowRoutes } from './auth-flows';
 import { authNativeRouteSpecs, authNativeRoutes } from './auth-native';
 import { authSessionRouteSpecs, authSessionRoutes } from './auth-session';
+import { browserLiveRouteSpecs, browserLiveRoutes } from './browser-live';
 import { chatRouteSpecs, chatRoutes } from './chat';
 import { healthRouteSpecs, healthRoutes } from './health';
 import { inboxRouteSpecs, inboxRoutes } from './inbox';
@@ -46,6 +47,7 @@ export const routeSpecs: RouteSpec[] = [
   ...memoryRouteSpecs,
   ...settingsRouteSpecs,
   ...runnersRouteSpecs,
+  ...browserLiveRouteSpecs,
   ...approvalsRouteSpecs,
   ...inboxRouteSpecs,
   ...jobsRouteSpecs,
@@ -73,6 +75,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', memoryRoutes(deps));
   app.route('/', settingsRoutes(deps));
   app.route('/', runnersRoutes(deps));
+  app.route('/', browserLiveRoutes(deps, opts?.ws));
   app.route('/', approvalsRoutes(deps));
   app.route('/', inboxRoutes(deps));
   app.route('/', jobsRoutes(deps));

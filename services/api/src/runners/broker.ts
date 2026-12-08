@@ -250,10 +250,12 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     });
     conn.pending.set(request.id, deliver);
     req.signal.addEventListener('abort', abandon, { once: true });
-    timer = setTimeout(
-      expire,
-      (request.type === 'exec' ? request.timeoutMs : DEFAULT_RPC_TIMEOUT_MS) + rpcTimeoutMarginMs,
-    );
+    if (request.type !== 'browser.live') {
+      timer = setTimeout(
+        expire,
+        (request.type === 'exec' ? request.timeoutMs : DEFAULT_RPC_TIMEOUT_MS) + rpcTimeoutMarginMs,
+      );
+    }
     if (conn.socket.send(serialized) === 0) {
       conn.pending.delete(request.id);
       deliver(unavailableFrame(request.id), true);
