@@ -47,8 +47,8 @@ Picked from `docs/plan/follow-ups.md`, server and app:
 - Release packaging: the `hector` CLI release archives ship `@playwright/mcp` next to the binary (via
   `HECTOR_PLAYWRIGHT_MCP`), `hector runner browser install` works from the compiled binary, and
   `hector runner browser enable|disable` edits `runner.json`.
-- App: Android attachment open/share with `expo-file-system` + `expo-sharing` (approved), EAS `projectId` read from
-  app config for native push, sheet footers follow the Cancel-leading / primary-trailing convention everywhere, inbox
+- App (web and iOS only; Android is out of scope, user decision 2026-12-08): EAS `projectId` read from app config for
+  native push, sheet footers follow the Cancel-leading / primary-trailing convention everywhere, inbox
   detail uses `GET /inbox/:id`.
 
 ## Tests
