@@ -3,6 +3,7 @@ import { Settings } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar, Button, IconButton, Index, IndexRow, Rule, Text, useTheme, Wordmark } from '../ui';
 import { useAppData } from './app-data';
+import { ApprovalsBadge } from './approvals-badge';
 import { ThreadIndex } from './thread-index';
 
 function selectedThreadId(pathname: string): string | null {
@@ -69,6 +70,7 @@ export function Sidebar() {
             {me?.role ?? ''}
           </Text>
         </View>
+        <ApprovalsBadge />
         <IconButton
           icon={Settings}
           accessibilityLabel="Settings"

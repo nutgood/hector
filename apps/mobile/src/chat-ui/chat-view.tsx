@@ -1,8 +1,8 @@
-import type { AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
+import type { Approval, AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../app-context';
+import { decideApproval, listApprovals } from '../approvals-api';
 import type { PickedFile } from '../chat-api';
 import {
   cancelTurn,
@@ -26,6 +27,7 @@ import {
   setThreadModel,
   uploadAttachment,
 } from '../chat-api';
+import { setThreadRunner } from '../runners-api';
 import {
   Button,
   Ellipsis,
@@ -42,12 +44,27 @@ import {
   useTheme,
 } from '../ui';
 import { cachedThread, cacheThread, forgetThread, useAppData } from './app-data';
+import { ApprovalCard } from './approval-card';
 import { Composer } from './composer';
 import { errorText, modelLabel } from './format';
+import {
+  type ApprovalView,
+  applyLiveEvent,
+  approvalViews,
+  EMPTY_LIVE,
+  type LiveTools,
+  upsertApproval,
+} from './live-tools';
 import { MessageBlock, StreamingBlock } from './message-block';
 import { ModelSheet } from './model-sheet';
 import { NewChat } from './new-chat';
+import { type RunnerBinding, RunnerSheet } from './runner-sheet';
 import { appendStreamEvent } from './tool-parts';
+import { type Decision, type TranscriptTools, TranscriptToolsContext } from './transcript-tools';
+
+const SETTLE_POLL_MS = 2000;
+const SETTLE_POLL_TRIES = 45;
+const NO_BINDING: RunnerBinding = { runnerId: null, cwd: null };
 
 type Pending = PickedFile & { id: string; size?: number };
 
@@ -77,13 +94,21 @@ function optimisticUserMessage(content: string, attachments: AttachmentInfo[]): 
   };
 }
 
-function ModelSelector({ label, onPress, compact }: { label: string; onPress: () => void; compact: boolean }) {
+interface HeaderSelectorProps {
+  kind: string;
+  label: string;
+  onPress: () => void;
+  compact: boolean;
+  online?: boolean;
+}
+
+function HeaderSelector({ kind, label, onPress, compact, online }: HeaderSelectorProps) {
   const { c, space } = useTheme();
   const variant = compact ? 'meta' : 'mono';
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`Model: ${label}`}
+      accessibilityLabel={`${kind}: ${label}`}
       hoverStyle={{ backgroundColor: c.wash }}
       style={[
         styles.selector,
@@ -91,6 +116,7 @@ function ModelSelector({ label, onPress, compact }: { label: string; onPress: ()
         compact && { height: 28, maxWidth: '100%' },
       ]}
     >
+      {online !== undefined ? <View style={[styles.dot, { backgroundColor: online ? c.success : c.ink3 }]} /> : null}
       <Text variant={variant} numberOfLines={1} style={styles.selectorLabel}>
         {label}
       </Text>
@@ -105,7 +131,12 @@ function ModelRow({ children }: { children: ReactNode }) {
   const { space } = useTheme();
   return (
     <View>
-      <View style={[styles.modelRow, { paddingHorizontal: space.lg - (space.sm + 2), paddingVertical: space.xs }]}>
+      <View
+        style={[
+          styles.modelRow,
+          { paddingHorizontal: space.lg - (space.sm + 2), paddingVertical: space.xs, gap: space.sm },
+        ]}
+      >
         {children}
       </View>
       <Rule />
@@ -122,7 +153,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { me, models, reloadThreads } = useAppData();
+  const { me, models, runners, reloadThreads, reloadApprovals } = useAppData();
   const initial = routeId === null ? undefined : cachedThread(routeId);
   const [threadId, setThreadId] = useState<string | null>(routeId);
   const [thread, setThread] = useState<Thread | null>(initial?.thread ?? null);
@@ -137,6 +168,13 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [modelSheet, setModelSheet] = useState(false);
+  const [runnerSheet, setRunnerSheet] = useState(false);
+  const [draftBinding, setDraftBinding] = useState<RunnerBinding>(NO_BINDING);
+  const [live, setLive] = useState<LiveTools>(EMPTY_LIVE);
+  const [stored, setStored] = useState<Approval[]>([]);
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const partsRef = useRef<MessagePart[]>([]);
+  const activeThread = useRef<string | null>(routeId);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameValue, setRenameValue] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -145,20 +183,32 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
   const inputRef = useRef<TextInputInstance>(null);
   const menuAnchor = useMenuAnchor();
 
-  const load = useCallback(async (id: string): Promise<void> => {
-    try {
-      const detail = await getThread(api, id);
-      cacheThread(detail);
-      setThread(detail.thread);
-      setMessages(detail.messages);
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setLoaded(true);
+  const loadApprovals = useCallback(async (id: string): Promise<void> => {
+    const items = await listApprovals(api);
+    if (activeThread.current === id) {
+      setStored(items.filter((item) => item.threadId === id));
     }
   }, []);
 
+  const load = useCallback(
+    async (id: string): Promise<void> => {
+      try {
+        const detail = await getThread(api, id);
+        cacheThread(detail);
+        setThread(detail.thread);
+        setMessages(detail.messages);
+        await loadApprovals(id).catch(() => undefined);
+      } catch (cause) {
+        setError(errorText(cause));
+      } finally {
+        setLoaded(true);
+      }
+    },
+    [loadApprovals],
+  );
+
   useEffect(() => {
+    activeThread.current = routeId;
     if (routeId !== null) {
       void load(routeId);
     }
@@ -191,8 +241,12 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
     setError(null);
     try {
       if (id === null) {
-        const created = await createThread(api, draftModel === null ? {} : { model: draftModel });
+        let created = await createThread(api, draftModel === null ? {} : { model: draftModel });
+        if (draftBinding.runnerId !== null) {
+          created = await setThreadRunner(api, created.id, draftBinding);
+        }
         id = created.id;
+        activeThread.current = created.id;
         setThreadId(created.id);
         setThread(created);
       }
@@ -203,13 +257,20 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
       setPending([]);
       setDraft('');
       setMessages((current) => [...current, optimisticUserMessage(content, uploaded)]);
+      partsRef.current = [];
       setStreamParts([]);
       setStreamModel(null);
       setSending(false);
       setStreaming(true);
       const threadKey = id;
       await sendMessage(api, threadKey, { content, attachmentIds: uploaded.map((file) => file.id) }, (event) => {
-        setStreamParts((current) => appendStreamEvent(current ?? [], event));
+        const parts = appendStreamEvent(partsRef.current, event);
+        partsRef.current = parts;
+        setStreamParts(parts);
+        setLive((current) => applyLiveEvent(current, parts, event, new Date().toISOString()));
+        if (event.type === 'approval-request' || event.type === 'approval-resolved') {
+          void reloadApprovals().catch(() => undefined);
+        }
         if (event.type === 'start') {
           setStreamModel(event.model);
         } else if (event.type === 'error') {
@@ -238,11 +299,62 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
       }
       setThread(detail.thread);
       setMessages(detail.messages);
+      await loadApprovals(id).catch(() => undefined);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
       setStreamParts(null);
     }
+  }
+
+  async function settleTurn(id: string): Promise<void> {
+    for (let attempt = 0; attempt < SETTLE_POLL_TRIES; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
+      if (activeThread.current !== id) {
+        return;
+      }
+      const detail = await getThread(api, id);
+      cacheThread(detail);
+      setMessages(detail.messages);
+      if (detail.messages.at(-1)?.status !== 'streaming') {
+        await loadApprovals(id).catch(() => undefined);
+        return;
+      }
+    }
+  }
+
+  async function decide(id: string, decision: Decision): Promise<void> {
+    setDeciding(id);
+    setError(null);
+    try {
+      const approval = await decideApproval(api, id, decision);
+      setLive((current) => ({
+        ...current,
+        approvals: upsertApproval(current.approvals, {
+          ...(current.approvals.find((item) => item.id === id) ?? viewOf(approval)),
+          status: approval.status,
+          decidedAt: approval.decidedAt,
+        }),
+      }));
+      setStored((current) => current.map((item) => (item.id === id ? approval : item)));
+      void reloadApprovals().catch(() => undefined);
+      if (!streaming && threadId !== null) {
+        void settleTurn(threadId).catch(() => undefined);
+      }
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setDeciding(null);
+    }
+  }
+
+  async function saveBinding(binding: RunnerBinding): Promise<void> {
+    if (threadId === null) {
+      setDraftBinding(binding);
+    } else {
+      setThread(await setThreadRunner(api, threadId, binding));
+    }
+    setRunnerSheet(false);
   }
 
   function stop(): void {
@@ -301,9 +413,32 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
     inputRef.current?.focus();
   }
 
+  const runnerRefs = useMemo(
+    () => runners.map((runner) => ({ id: runner.id, name: runner.name, kind: runner.kind })),
+    [runners],
+  );
+  const approvals = useMemo(() => {
+    let merged = approvalViews(stored, messages, runnerRefs);
+    for (const view of live.approvals) {
+      merged = upsertApproval(merged, view);
+    }
+    return merged;
+  }, [stored, messages, runnerRefs, live.approvals]);
+  const tools: TranscriptTools = {
+    outputs: live.outputs,
+    approvals,
+    deciding,
+    decide: (id, decision) => void decide(id, decision),
+  };
+  const loose = approvals.filter((approval) => approval.callId === null && approval.status === 'pending');
+  const binding: RunnerBinding =
+    threadId === null ? draftBinding : { runnerId: thread?.runnerId ?? null, cwd: thread?.cwd ?? null };
+  const boundRunner = runners.find((runner) => runner.id === binding.runnerId) ?? null;
+  const runnerName = binding.runnerId === null ? 'no runner' : (boundRunner?.name ?? 'unknown runner');
+  const runnerOnline = binding.runnerId === null ? undefined : (boundRunner?.online ?? false);
   const selectedModel = threadId === null ? draftModel : (thread?.model ?? null);
   const modelName = selectedModel === null ? 'Default chain' : modelLabel(selectedModel, models).model;
-  const empty = loaded && messages.length === 0 && streamParts === null;
+  const empty = loaded && messages.length === 0 && streamParts === null && loose.length === 0;
   const gutter = wide ? space.xl : space.lg;
   const column = { width: '100%' as const, maxWidth: layout.readingWidth + gutter * 2, paddingHorizontal: gutter };
 
@@ -322,7 +457,18 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         }
         right={
           <View style={[styles.headerRight, { gap: space.xs }]}>
-            {wide ? <ModelSelector label={modelName} onPress={() => setModelSheet(true)} compact={false} /> : null}
+            {wide ? (
+              <>
+                <HeaderSelector
+                  kind="Runner"
+                  label={runnerName}
+                  online={runnerOnline}
+                  onPress={() => setRunnerSheet(true)}
+                  compact={false}
+                />
+                <HeaderSelector kind="Model" label={modelName} onPress={() => setModelSheet(true)} compact={false} />
+              </>
+            ) : null}
             {threadId !== null ? (
               <View ref={menuAnchor.ref} collapsable={false}>
                 <IconButton
@@ -337,7 +483,19 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
       />
       {wide ? null : (
         <ModelRow>
-          <ModelSelector label={modelName} onPress={() => setModelSheet(true)} compact />
+          <View style={styles.shrink}>
+            <HeaderSelector kind="Model" label={modelName} onPress={() => setModelSheet(true)} compact />
+          </View>
+          <View style={[styles.divider, { backgroundColor: c.line }]} />
+          <View style={styles.shrink}>
+            <HeaderSelector
+              kind="Runner"
+              label={runnerName}
+              online={runnerOnline}
+              onPress={() => setRunnerSheet(true)}
+              compact
+            />
+          </View>
         </ModelRow>
       )}
       <ScrollView
@@ -363,10 +521,25 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         >
           {!loaded ? <Ellipsis variant="meta" /> : null}
           {empty ? <NewChat name={me?.displayName ?? null} onSuggest={suggest} /> : null}
-          {messages.map((message) => (
-            <MessageBlock key={message.id} message={message} models={models} animate={message.id === 'pending-user'} />
-          ))}
-          {streamParts !== null ? <StreamingBlock parts={streamParts} model={streamModel} models={models} /> : null}
+          <TranscriptToolsContext.Provider value={tools}>
+            {messages.map((message) => (
+              <MessageBlock
+                key={message.id}
+                message={message}
+                models={models}
+                animate={message.id === 'pending-user'}
+              />
+            ))}
+            {streamParts !== null ? <StreamingBlock parts={streamParts} model={streamModel} models={models} /> : null}
+            {loose.map((approval) => (
+              <ApprovalCard
+                key={approval.id}
+                approval={approval}
+                busy={deciding === approval.id}
+                onDecide={(decision) => void decide(approval.id, decision)}
+              />
+            ))}
+          </TranscriptToolsContext.Provider>
         </View>
       </ScrollView>
       {error !== null ? (
@@ -391,6 +564,13 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         />
       </View>
 
+      <RunnerSheet
+        visible={runnerSheet}
+        onDismiss={() => setRunnerSheet(false)}
+        runners={runners}
+        binding={binding}
+        onSave={saveBinding}
+      />
       <ModelSheet
         visible={modelSheet}
         onDismiss={() => setModelSheet(false)}
@@ -454,5 +634,23 @@ const styles = StyleSheet.create({
   selector: { flexDirection: 'row', alignItems: 'center', height: 34, maxWidth: 220 },
   selectorLabel: { flexShrink: 1 },
   modelRow: { flexDirection: 'row', alignItems: 'center' },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  divider: { width: 1, height: 16 },
+  dot: { width: 6, height: 6 },
   errorRow: { alignSelf: 'center' },
 });
+
+function viewOf(approval: Approval): ApprovalView {
+  return {
+    id: approval.id,
+    tool: approval.tool,
+    input: approval.input,
+    tier: approval.tier,
+    tainted: approval.tainted,
+    runner: null,
+    status: approval.status,
+    decidedAt: approval.decidedAt,
+    callId: null,
+    threadId: approval.threadId,
+  };
+}

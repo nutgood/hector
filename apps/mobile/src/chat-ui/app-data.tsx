@@ -1,16 +1,24 @@
-import type { Model, Thread, ThreadDetail, User } from '@hector/protocol';
+import type { Approval, Model, Thread, ThreadDetail, User } from '@hector/protocol';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../app-context';
+import { listApprovals } from '../approvals-api';
 import { listThreads } from '../chat-api';
+import { listRunners, type Runner } from '../runners-api';
 import { fetchModels } from '../settings-api';
+
+const APPROVAL_POLL_MS = 20_000;
 
 export interface AppData {
   me: User | null;
   threads: Thread[];
   threadsLoaded: boolean;
   models: Model[];
+  runners: Runner[];
+  pendingApprovals: Approval[];
   reloadThreads: () => Promise<void>;
   reloadModels: () => Promise<void>;
+  reloadRunners: () => Promise<void>;
+  reloadApprovals: () => Promise<void>;
 }
 
 const AppDataContext = createContext<AppData | null>(null);
@@ -34,6 +42,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [models, setModels] = useState<Model[]>([]);
+  const [runners, setRunners] = useState<Runner[]>([]);
+  const [pendingApprovals, setPendingApprovals] = useState<Approval[]>([]);
 
   const reloadThreads = useCallback(async (): Promise<void> => {
     try {
@@ -47,6 +57,23 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     setModels(await fetchModels(api));
   }, []);
 
+  const reloadRunners = useCallback(async (): Promise<void> => {
+    setRunners(await listRunners(api));
+  }, []);
+
+  const reloadApprovals = useCallback(async (): Promise<void> => {
+    setPendingApprovals(await listApprovals(api, 'pending'));
+  }, []);
+
+  useEffect(() => {
+    reloadRunners().catch(() => undefined);
+    reloadApprovals().catch(() => undefined);
+    const timer = setInterval(() => {
+      reloadApprovals().catch(() => undefined);
+    }, APPROVAL_POLL_MS);
+    return () => clearInterval(timer);
+  }, [reloadRunners, reloadApprovals]);
+
   useEffect(() => {
     api.me().then(
       (data) => setMe(data.user),
@@ -57,8 +84,30 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [reloadThreads, reloadModels]);
 
   const value = useMemo(
-    () => ({ me, threads, threadsLoaded, models, reloadThreads, reloadModels }),
-    [me, threads, threadsLoaded, models, reloadThreads, reloadModels],
+    () => ({
+      me,
+      threads,
+      threadsLoaded,
+      models,
+      runners,
+      pendingApprovals,
+      reloadThreads,
+      reloadModels,
+      reloadRunners,
+      reloadApprovals,
+    }),
+    [
+      me,
+      threads,
+      threadsLoaded,
+      models,
+      runners,
+      pendingApprovals,
+      reloadThreads,
+      reloadModels,
+      reloadRunners,
+      reloadApprovals,
+    ],
   );
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

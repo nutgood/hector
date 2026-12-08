@@ -4,9 +4,11 @@ import { ArrowDown, ArrowUp, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../../../src/app-context';
+import { fetchUserSettings, saveUserSettings } from '../../../src/approvals-api';
 import { useAppData } from '../../../src/chat-ui/app-data';
 import { errorText, modelLabel, ordinal } from '../../../src/chat-ui/format';
 import { fetchModelChain, fetchProviders, saveModelChain } from '../../../src/settings-api';
+import { runnerSummary } from '../../../src/settings-ui/runner-format';
 import { SettingsPage } from '../../../src/settings-ui/settings-page';
 import {
   Avatar,
@@ -16,6 +18,7 @@ import {
   IndexRow,
   Section,
   Sheet,
+  Switch,
   Text,
   useIsWide,
   useTheme,
@@ -109,15 +112,24 @@ export default function SettingsScreen() {
   const router = useRouter();
   const toast = useToast();
   const wide = useIsWide();
-  const { me, models } = useAppData();
+  const { me, models, runners } = useAppData();
   const [chain, setChain] = useState<string[]>([]);
   const [providerCount, setProviderCount] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bypass, setBypass] = useState<boolean | null>(null);
+  const [bypassError, setBypassError] = useState<string | null>(null);
   const isAdmin = me?.role === 'admin';
 
   useEffect(() => {
     fetchModelChain(api).then(setChain, (cause: unknown) => setError(errorText(cause)));
+  }, []);
+
+  useEffect(() => {
+    fetchUserSettings(api).then(
+      (settings) => setBypass(settings.bypassApprovals),
+      (cause: unknown) => setBypassError(errorText(cause)),
+    );
   }, []);
 
   useEffect(() => {
@@ -142,13 +154,29 @@ export default function SettingsScreen() {
     }
   }
 
+  async function toggleBypass(next: boolean): Promise<void> {
+    const previous = bypass;
+    setBypass(next);
+    setBypassError(null);
+    try {
+      const saved = await saveUserSettings(api, { bypassApprovals: next });
+      setBypass(saved.bypassApprovals);
+      toast(`saved · bypass ${saved.bypassApprovals ? 'on' : 'off'}`);
+    } catch (cause) {
+      setBypass(previous);
+      setBypassError(errorText(cause));
+    }
+  }
+
   async function signOut(): Promise<void> {
     await api.logout().catch(() => undefined);
     router.replace('/sign-in');
   }
 
   const available = models.filter((model) => !chain.includes(model.id));
-  const sessionOrdinal = isAdmin ? '04' : '03';
+  const adminOrdinal = '05';
+  const sessionOrdinal = isAdmin ? '06' : '05';
+  const runnersMeta = `${runnerSummary(runners)} →`;
   const providerMeta = providerCount === null ? '→' : `${providerCount} configured →`;
 
   return (
@@ -213,8 +241,48 @@ export default function SettingsScreen() {
         />
       </Section>
 
+      <Section ordinal="03" label="Runners">
+        <Text variant="body" tone="ink2">
+          Your devices run shell and file tools when a chat is bound to them.
+        </Text>
+        <Index>
+          <IndexRow
+            title="Runners"
+            description="Pair devices, rename, share or revoke them"
+            meta={wide ? runnersMeta : undefined}
+            detail={wide ? undefined : runnersMeta}
+            onPress={() => router.push('/settings/runners')}
+          />
+        </Index>
+      </Section>
+
+      <Section ordinal="04" label="Approvals">
+        <Index>
+          <IndexRow
+            title="Bypass approvals"
+            description="Run device tools without asking"
+            trailing={
+              <Switch
+                value={bypass ?? false}
+                disabled={bypass === null}
+                onValueChange={(next) => void toggleBypass(next)}
+                accessibilityLabel="Bypass approvals"
+              />
+            }
+          />
+        </Index>
+        <Text variant="meta" tone="ink2">
+          Even with bypass on, Hector still asks before acting on pages or files it read from the web.
+        </Text>
+        {bypassError !== null ? (
+          <Text variant="meta" tone="danger">
+            {bypassError}
+          </Text>
+        ) : null}
+      </Section>
+
       {isAdmin ? (
-        <Section ordinal="03" label="Administration">
+        <Section ordinal={adminOrdinal} label="Administration">
           <Index>
             <IndexRow
               title="Model providers"

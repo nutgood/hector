@@ -4,20 +4,27 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { Badge, Ellipsis, Pressable, Text, useTheme } from '../ui';
 import { animatedViewStyle } from '../ui/pressable';
+import { CallBlock, needsOwnBlock } from './call-block';
 import { clockTime, fileSize, modelLabel } from './format';
 import { Markdown } from './markdown';
 import { awaitingNextStep, type Segment, segmentsOf } from './tool-parts';
 import { ToolGroup } from './tool-row';
+import { type TranscriptTools, useTranscriptTools } from './transcript-tools';
 
 type ToolSegment = Extract<Segment, { kind: 'tool' }>;
-type Block = { kind: 'text'; key: string; text: string } | { kind: 'tools'; key: string; segments: ToolSegment[] };
+type Block =
+  | { kind: 'text'; key: string; text: string }
+  | { kind: 'tools'; key: string; segments: ToolSegment[] }
+  | { kind: 'call'; key: string; segment: ToolSegment };
 
-function blocksOf(segments: Segment[]): Block[] {
+function blocksOf(segments: Segment[], tools: TranscriptTools): Block[] {
   const blocks: Block[] = [];
   for (const segment of segments) {
     const last = blocks.at(-1);
     if (segment.kind === 'text') {
       blocks.push(segment);
+    } else if (needsOwnBlock(segment, tools)) {
+      blocks.push({ kind: 'call', key: segment.key, segment });
     } else if (last?.kind === 'tools') {
       last.segments.push(segment);
     } else {
@@ -34,7 +41,8 @@ interface AssistantBodyProps {
 
 function AssistantBody({ parts, streaming }: AssistantBodyProps) {
   const { c, space } = useTheme();
-  const blocks = blocksOf(segmentsOf(parts));
+  const tools = useTranscriptTools();
+  const blocks = blocksOf(segmentsOf(parts), tools);
   const lastPart = parts.at(-1);
   const awaitingStep = streaming && awaitingNextStep(parts);
   return (
@@ -46,6 +54,8 @@ function AssistantBody({ parts, streaming }: AssistantBodyProps) {
             value={block.text}
             streaming={streaming && index === blocks.length - 1 && lastPart?.type === 'text'}
           />
+        ) : block.kind === 'call' ? (
+          <CallBlock key={block.key} segment={block.segment} pending={streaming} />
         ) : (
           <ToolGroup key={block.key} segments={block.segments} pending={streaming} />
         ),

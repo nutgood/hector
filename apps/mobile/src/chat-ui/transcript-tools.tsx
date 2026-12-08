@@ -1,0 +1,23 @@
+import { createContext, useContext } from 'react';
+import type { ApprovalView, OutputChunk } from './live-tools';
+
+export type Decision = 'approve' | 'deny';
+
+export interface TranscriptTools {
+  outputs: Record<string, OutputChunk[]>;
+  approvals: ApprovalView[];
+  deciding: string | null;
+  decide: (id: string, decision: Decision) => void;
+}
+
+const noTools: TranscriptTools = { outputs: {}, approvals: [], deciding: null, decide: () => undefined };
+
+export const TranscriptToolsContext = createContext<TranscriptTools>(noTools);
+
+export function useTranscriptTools(): TranscriptTools {
+  return useContext(TranscriptToolsContext);
+}
+
+export function approvalForCall(tools: TranscriptTools, callId: string): ApprovalView | undefined {
+  return tools.approvals.find((approval) => approval.callId === callId);
+}

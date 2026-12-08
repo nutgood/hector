@@ -107,8 +107,39 @@ describe('summarizeTool', () => {
       ok('memory_list', [{}]),
       { subject: 'all scopes', outcome: '1 file' },
     ],
-    'other tools summarize the input': [
+    'fs_read shows the path': ['fs_read', { path: '/srv/notes.md' }, null, { subject: '/srv/notes.md', outcome: null }],
+    'fs_write shows the path and mode': [
+      'fs_write',
+      { path: 'todo.md', content: 'x', mode: 'append' },
+      ok('fs_write', {}),
+      { subject: 'todo.md', outcome: 'append' },
+    ],
+    'fs_list counts entries': [
+      'fs_list',
+      { path: '/srv' },
+      ok('fs_list', { entries: [{}, {}, {}] }),
+      { subject: '/srv', outcome: '3 entries' },
+    ],
+    'shell_run shows the command and exit code': [
+      'shell_run',
+      { command: 'df -h' },
+      ok('shell_run', { exitCode: 0, stdout: '', stderr: '' }),
+      { subject: '$ df -h', outcome: 'exit 0' },
+    ],
+    'web_search counts results': [
+      'web_search',
+      { query: 'restic prune' },
+      ok('web_search', { results: [{}, {}] }),
+      { subject: '“restic prune”', outcome: '2 results' },
+    ],
+    'web_fetch shows the url': [
       'web_fetch',
+      { url: 'https://example.com/a' },
+      null,
+      { subject: 'https://example.com/a', outcome: null },
+    ],
+    'other tools summarize the input': [
+      'calendar_lookup',
       { url: 'https://example.com/a', depth: 2, flags: ['x'] },
       null,
       { subject: 'https://example.com/a · 2', outcome: null },
@@ -120,7 +151,7 @@ describe('summarizeTool', () => {
   }
 
   test('long input is clipped', () => {
-    const summary = summarizeTool('web_search', { query: 'a'.repeat(100) }, null);
+    const summary = summarizeTool('notes_lookup', { query: 'a'.repeat(100) }, null);
     expect(summary.subject?.length).toBe(64);
     expect(summary.subject?.endsWith('…')).toBe(true);
   });

@@ -123,7 +123,40 @@ export function summarizeTool(name: string, input: unknown, result: ToolResultPa
       outcome: Array.isArray(output) ? plural(output.length, 'file', 'files') : null,
     };
   }
+  if (name === 'fs_read' || name === 'fs_write' || name === 'fs_list') {
+    return { subject: text(args.path), outcome: fsOutcome(name, args, output) };
+  }
+  if (name === 'shell_run') {
+    const command = text(args.command);
+    const code = record(output).exitCode;
+    return {
+      subject: command === null ? null : `$ ${clip(command, 56)}`,
+      outcome: typeof code === 'number' ? `exit ${code}` : null,
+    };
+  }
+  if (name === 'web_search') {
+    const query = text(args.query);
+    const results = record(output).results;
+    return {
+      subject: query === null ? null : `“${clip(query, 48)}”`,
+      outcome: Array.isArray(results) ? plural(results.length, 'result', 'results') : null,
+    };
+  }
+  if (name === 'web_fetch') {
+    return { subject: text(args.url) === null ? null : clip(String(args.url), 56), outcome: null };
+  }
   return { subject: genericSummary(input), outcome: null };
+}
+
+function fsOutcome(name: string, args: Record<string, unknown>, output: unknown): string | null {
+  if (name === 'fs_write') {
+    return text(args.mode);
+  }
+  if (name === 'fs_list') {
+    const entries = Array.isArray(output) ? output : record(output).entries;
+    return Array.isArray(entries) ? plural(entries.length, 'entry', 'entries') : null;
+  }
+  return null;
 }
 
 export function prettyJson(value: unknown): string {

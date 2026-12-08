@@ -3,6 +3,7 @@ import { BookText, Settings, SquarePen } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, EmptyState, IconButton, Screen, useTheme, Wordmark } from '../ui';
 import { useAppData } from './app-data';
+import { ApprovalsBadge } from './approvals-badge';
 import { ThreadIndex } from './thread-index';
 
 export function ThreadListScreen() {
@@ -16,7 +17,8 @@ export function ThreadListScreen() {
       header
       left={<Wordmark size={18} />}
       right={
-        <View style={styles.actions}>
+        <View style={[styles.actions, { gap: space.xs }]}>
+          <ApprovalsBadge />
           <IconButton icon={SquarePen} accessibilityLabel="New chat" onPress={newChat} />
           <IconButton icon={BookText} accessibilityLabel="Memory" onPress={() => router.push('/memory')} />
           <IconButton icon={Settings} accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
