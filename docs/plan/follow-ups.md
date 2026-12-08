@@ -21,8 +21,9 @@
 | M3.5 fix | later | browser URL guard checks only the requested URL (a public page redirecting to loopback gets through); `browser_tabs new` accepts an unguarded `isolatedContext`; the 2-live-view cap is per pod; the app shows a generic error for close code 4429; Linux personal runners run Playwright Chromium with `--no-sandbox`. |
 | M4 fix | later | a digest's own push isn't un-marked when every send fails. |
 | V-01 review | later | streamed tool-output redaction is per chunk (a value split across chunks gets through; the final result is redacted); encoded forms (URL/base64/JSON-escaped) and images aren't redacted. |
-| V-01 review | V-04/V-07 | `fields` secrets don't keep their field names (rotate sheet needs them); block generic approve for `install` approvals like `secret`. |
 | V-02 review | later | OAuth token requests resolve DNS separately from `fetch` (rebinding window, like web fetch); a secret marked `needs_reconnect` posts no inbox item. |
-| V-03 review | V-04 | egress fills OAuth placeholders with the stored access token (`vault/access-token.ts` seam) instead of V-02's refreshing `accessToken`; give `accessToken` a narrow deps type the egress process can build. Integration pods need a NetworkPolicy allowing only egress:8090 and the broker. |
 | V-03 review | V-06 | kind deploy check: egress pod Available and ordinary pods can't reach port 8090. |
 | V-07a review | later | Rotate sheet can't rotate `fields`/`oauth` values (field names not stored); native OAuth Connect unverified on a device. |
+| V-04 review | M4.5 fixes | egress tokens are revoked by (user, integration name), so a user's own integration and a household one with the same name share revocation; key by integration id. No audit rows for install/uninstall/publish. |
+| V-04 review | later | copied catalog entries don't pick up newer catalog versions; installed tools have no input schema until their pod has run once (add manifest `inputSchema`); deleting a published integration cleans members' pods only on the next reaper sweep. `fields` secrets don't keep field names. |
+| V-04 review | V-06 | kind: verify integration pods in the real image honour `NO_PROXY`/proxy env under `BUN_BE_BUN=1` and can reach only egress and the broker. |

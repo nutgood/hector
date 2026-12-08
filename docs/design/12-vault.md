@@ -69,8 +69,9 @@ inside a request the proxy sends to an allowed host.
     SPEC §12 "Native plugin sandboxing": when they come, they run out of process).
 - **D53 · Integration storage** (supersedes SPEC §7.4 "git repo per owner", same reasoning as D27): Postgres with full
   history.
-  - `integrations`: `id`, `owner_id`, `name` (unique per owner), `published` (household), `installed_version_id`,
-    `created_at`.
+  - `integrations`: `id`, `owner_id`, `name` (unique per owner), `published` (household), `created_at`. Which version
+    each user runs lives only in `integration_installs` (the owner included); `runners.integration_id` marks a user's
+    integration pod.
   - `integration_versions`: `id`, `integration_id`, `version`, `manifest` jsonb, `files` jsonb (`path → content`,
     ≤ 512 KiB total, text only), `created_by` (`user` \| `agent`), `created_at`. Versions are immutable.
   - `integration_installs`: per user: `user_id`, `integration_id`, `version_id`, `enabled`, `installed_at`. A household
@@ -85,9 +86,11 @@ inside a request the proxy sends to an allowed host.
       calls one tool; returns the result (redacted). Uses the user's secrets through the proxy, so it can test against
       the real account.
     - `integration_install { name, version? }` (tier 4): creates an approval of kind `install`. **It always asks**, even
-      with bypass, admin allow or an untainted turn. The card describes the manifest in plain English: tools with their
+      with bypass, admin allow or an untainted turn. The card resolves only through the install route, which installs
+      and resolves together. The card describes the manifest in plain English: tools with their
       tiers, hosts, secrets. A new version whose permissions equal the installed version's installs without asking
-      (code-only update); anything that adds permissions asks.
+      (code-only update), except in a tainted turn, where the taint guard still asks; anything that adds permissions asks.
+      Catalog entries are copied into the user's integrations on first install or test.
     - `integration_publish { name }` (tier 3): marks it published to the household.
   - Installed integrations' tools appear to the agent as `<integration>__<tool>` with the manifest's tiers. Their
     results taint the turn (they carry outside content).
