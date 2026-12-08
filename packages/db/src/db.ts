@@ -1,9 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from './schema';
 
-export type Db = PostgresJsDatabase<typeof schema>;
+function connect(url: string, max: number) {
+  const client = postgres(url, { max, onnotice: () => {} });
+  return { db: drizzle(client, { schema }), close: () => client.end({ timeout: 5 }) };
+}
+
+export type Db = ReturnType<typeof connect>['db'];
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 export interface Pools {
@@ -13,9 +18,7 @@ export interface Pools {
 }
 
 export function createDb(url: string, max: number): { db: Db; close(): Promise<void> } {
-  const client = postgres(url, { max, onnotice: () => {} });
-  const db = drizzle(client, { schema });
-  return { db, close: () => client.end({ timeout: 5 }) };
+  return connect(url, max);
 }
 
 export function createPools(opts: { appUrl: string; authUrl: string; max: number }): Pools {

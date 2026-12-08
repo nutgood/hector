@@ -18,6 +18,7 @@ export {
   sql,
 } from 'drizzle-orm';
 export * from './db';
+export * from './lock';
 export * from './migrate';
 export * from './notifications';
 export * from './schema';
