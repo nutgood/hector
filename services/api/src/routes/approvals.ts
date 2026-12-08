@@ -3,6 +3,7 @@ import { and, approvals, desc, eq, gt, type SQL, withUser } from '@hector/db';
 import {
   type Approval,
   ApprovalDecisionRequest,
+  ApprovalKind,
   ApprovalList,
   ApprovalListQuery,
   ApprovalResponse,
@@ -50,6 +51,8 @@ function mapApproval(row: typeof approvals.$inferSelect): Approval {
     id: row.id,
     threadId: row.threadId,
     messageId: row.messageId,
+    kind: ApprovalKind.parse(row.kind),
+    reason: row.reason,
     tool: row.tool,
     input: row.input,
     runnerId: row.runnerId,

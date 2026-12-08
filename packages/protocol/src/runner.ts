@@ -15,6 +15,25 @@ export type RunnerMcpTool = z.infer<typeof RunnerMcpTool>;
 export const RunnerMcpServer = z.strictObject({ server: z.string(), tools: z.array(RunnerMcpTool) });
 export type RunnerMcpServer = z.infer<typeof RunnerMcpServer>;
 
+export const BrowserCapability = z.literal('browser');
+export const BrowserMcpServer = z.literal('browser');
+export const BrowserMcpTool = z.enum([
+  'browser_navigate',
+  'browser_snapshot',
+  'browser_take_screenshot',
+  'browser_tabs',
+  'browser_navigate_back',
+  'browser_click',
+  'browser_type',
+  'browser_select_option',
+  'browser_press_key',
+]);
+export type BrowserMcpTool = z.infer<typeof BrowserMcpTool>;
+
+export function isBrowserMcpTool(name: string): name is BrowserMcpTool {
+  return BrowserMcpTool.safeParse(name).success;
+}
+
 export const RunnerHello = z.strictObject({
   ...frame,
   type: z.literal('hello'),
@@ -40,7 +59,14 @@ export const RunnerRequest = z.discriminatedUnion('type', [
   z.strictObject({ ...request, type: z.literal('fs.read'), path: z.string() }),
   z.strictObject({ ...request, type: z.literal('fs.write'), path: z.string(), content: z.string(), mode: z.string() }),
   z.strictObject({ ...request, type: z.literal('fs.list'), path: z.string() }),
-  z.strictObject({ ...request, type: z.literal('mcp.call'), server: z.string(), tool: z.string(), input: z.unknown() }),
+  z.strictObject({
+    ...request,
+    type: z.literal('mcp.call'),
+    server: z.string(),
+    tool: z.string(),
+    input: z.unknown(),
+    userId: z.uuid().optional(),
+  }),
   z.strictObject({
     ...request,
     type: z.literal('infer'),

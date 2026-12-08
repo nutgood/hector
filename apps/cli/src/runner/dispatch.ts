@@ -1,5 +1,6 @@
-import { RunnerRequest } from '@hector/protocol';
+import { BrowserCapability, BrowserMcpServer, RunnerRequest } from '@hector/protocol';
 import { PathError, type PathResolver } from '../paths';
+import type { BrowserHost } from './browser';
 import { runExec } from './exec';
 import { fsList, fsRead, fsWrite } from './fs';
 import { type Fetcher, type ModelEndpoint, runInfer } from './infer';
@@ -18,6 +19,7 @@ export interface DispatcherDeps {
   modelsApiKey?: string | undefined;
   fetcher?: Fetcher;
   mcp?: McpHost;
+  browser?: BrowserHost;
   log(line: string): void;
   now?: () => number;
 }
@@ -60,6 +62,17 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       ? undefined
       : failure('capability_disabled', `Capability ${capability} is disabled`);
 
+  async function callBrowser(
+    request: Extract<RunnerRequest, { type: 'mcp.call' }>,
+    signal: AbortSignal,
+  ): Promise<Outcome> {
+    const disabled = requires(BrowserCapability.value);
+    if (disabled !== undefined) return disabled;
+    if (deps.browser === undefined) return failure('mcp_unavailable', 'Browser is not configured');
+    if (request.userId === undefined) return failure('invalid_request', 'Browser calls need a userId');
+    return deps.browser.call(request.userId, request.tool, request.input, signal);
+  }
+
   async function execute(
     request: Exclude<RunnerRequest, { type: 'cancel' }>,
     signal: AbortSignal,
@@ -84,6 +97,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       case 'fs.list':
         return requires('fs') ?? fsList(deps.resolver, request.path);
       case 'mcp.call':
+        if (request.server === BrowserMcpServer.value) return callBrowser(request, signal);
         return (
           requires('mcp') ??
           deps.mcp?.call(request.server, request.tool, request.input, signal) ??

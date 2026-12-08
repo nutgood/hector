@@ -18,6 +18,8 @@ const pending: Approval = {
   id: approvalId,
   threadId: threadA,
   messageId: '6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c20',
+  kind: 'tool',
+  reason: null,
   tool: 'shell_run',
   input: { command: 'df -h' },
   runnerId: '7c0d4e6a-35a1-4b8e-9b6f-0f5a2c1d9e01',

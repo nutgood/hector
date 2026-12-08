@@ -1,3 +1,4 @@
+import { BrowserMcpServer } from '@hector/protocol';
 import { loadConfigFile, MCP_SERVER_NAME, type McpServerConfig, writeConfig } from './config';
 
 export function parseEnvAssignments(assignments: string[]): Record<string, string> {
@@ -17,6 +18,7 @@ export async function addMcpServer(
   if (!MCP_SERVER_NAME.test(input.name)) {
     throw new Error('the server name must be letters, digits, "_" or "-", at most 32 characters');
   }
+  if (input.name === BrowserMcpServer.value) throw new Error(`the server name ${BrowserMcpServer.value} is reserved`);
   const server: McpServerConfig = {
     command: input.command,
     ...(input.args.length > 0 ? { args: input.args } : {}),

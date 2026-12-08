@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { BrowserCapability, BrowserMcpServer } from '@hector/protocol';
 import { z } from 'zod';
 
 export const DEFAULT_CAPABILITIES = ['shell', 'fs'];
@@ -16,6 +17,18 @@ export type McpServerConfig = z.infer<typeof McpServerConfig>;
 
 export const MCP_SERVER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
 
+export const BrowserConfig = z.strictObject({
+  enabled: z.boolean(),
+  executable: z.string().min(1).optional(),
+  headless: z.boolean().optional(),
+});
+export type BrowserConfig = z.infer<typeof BrowserConfig>;
+
+const McpServerName = z
+  .string()
+  .regex(MCP_SERVER_NAME)
+  .refine((name) => name !== BrowserMcpServer.value, { message: `${BrowserMcpServer.value} is reserved` });
+
 export const RunnerConfig = z.object({
   server: z.string().min(1),
   runnerId: z.uuid(),
@@ -24,8 +37,9 @@ export const RunnerConfig = z.object({
   capabilities: z.array(z.string()),
   models: z.array(z.strictObject({ id: z.string(), baseUrl: z.string() })).default([]),
   modelsApiKey: z.string().min(1).optional(),
-  mcp: z.record(z.string().regex(MCP_SERVER_NAME), McpServerConfig).default({}),
+  mcp: z.record(McpServerName, McpServerConfig).default({}),
   env: z.array(z.string()).default([]),
+  browser: BrowserConfig.optional(),
 });
 export type RunnerConfig = z.infer<typeof RunnerConfig>;
 
@@ -51,12 +65,16 @@ export const MODELS_CAPABILITY = 'models';
 export const MCP_CAPABILITY = 'mcp';
 
 export function effectiveCapabilities(
-  config: Pick<RunnerConfig, 'capabilities' | 'models'> & { mcp?: RunnerConfig['mcp'] },
+  config: Pick<RunnerConfig, 'capabilities' | 'models'> & {
+    mcp?: RunnerConfig['mcp'];
+    browser?: RunnerConfig['browser'];
+  },
 ): string[] {
-  const derived = [MODELS_CAPABILITY, MCP_CAPABILITY];
+  const derived = [MODELS_CAPABILITY, MCP_CAPABILITY, BrowserCapability.value];
   const base = config.capabilities.filter((capability) => !derived.includes(capability));
   if (config.models.length > 0) base.push(MODELS_CAPABILITY);
   if (Object.keys(config.mcp ?? {}).length > 0) base.push(MCP_CAPABILITY);
+  if (config.browser?.enabled === true) base.push(BrowserCapability.value);
   return base;
 }
 

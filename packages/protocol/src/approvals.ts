@@ -10,6 +10,11 @@ export type ApprovalStatus = z.infer<typeof ApprovalStatus>;
 export const ApprovalOutcome = z.enum(['approved', 'denied', 'expired']);
 export type ApprovalOutcome = z.infer<typeof ApprovalOutcome>;
 
+export const ApprovalKind = z.enum(['tool', 'takeover']);
+export type ApprovalKind = z.infer<typeof ApprovalKind>;
+
+export const ApprovalReason = z.string().trim().min(1).max(200);
+
 export const ApprovalRunner = z.object({ id: z.uuid(), name: NameString, kind: z.enum(['personal', 'sandbox']) });
 export type ApprovalRunner = z.infer<typeof ApprovalRunner>;
 
@@ -17,6 +22,8 @@ export const Approval = z.object({
   id: z.uuid(),
   threadId: z.uuid(),
   messageId: z.uuid(),
+  kind: ApprovalKind.default('tool'),
+  reason: z.string().nullable().default(null),
   tool: z.string(),
   input: z.unknown(),
   runnerId: z.uuid().nullable(),

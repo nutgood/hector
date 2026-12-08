@@ -1,11 +1,19 @@
 import { and, type Db, inArray, inboxItems, isNull, type Tx } from '@hector/db';
+import type { ApprovalKind } from '@hector/protocol';
 
 export interface PendingApproval {
   id: string;
   userId: string;
   threadId: string;
+  kind: ApprovalKind;
+  reason: string | null;
   tool: string;
   createdAt: Date;
+}
+
+function approvalBlockerTitle(approval: Pick<PendingApproval, 'kind' | 'reason' | 'tool'>): string {
+  if (approval.kind === 'takeover') return `Needs you: ${approval.reason ?? 'browser'}`;
+  return `Approve ${approval.tool}`;
 }
 
 export async function postApprovalBlocker(tx: Tx, approval: PendingApproval): Promise<void> {
@@ -13,7 +21,7 @@ export async function postApprovalBlocker(tx: Tx, approval: PendingApproval): Pr
     userId: approval.userId,
     kind: 'approval',
     priority: 'blocker',
-    title: `Approve ${approval.tool}`,
+    title: approvalBlockerTitle(approval),
     threadId: approval.threadId,
     approvalId: approval.id,
     createdAt: approval.createdAt,

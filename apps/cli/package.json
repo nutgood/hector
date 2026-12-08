@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@hector/protocol": "workspace:*",
+    "@playwright/mcp": "0.0.86",
     "zod": "4.6.7"
   },
   "devDependencies": {

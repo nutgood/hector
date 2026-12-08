@@ -18,6 +18,8 @@ export interface ToolContext {
   callId: string;
   threadId: string;
   background: BackgroundTurn | null;
+  messageId: string;
+  tainted: boolean;
   signal: AbortSignal;
   emit(event: StreamEvent): void;
 }
@@ -81,12 +83,19 @@ export function createToolExecutor(
       if (outcome === 'cancelled') return toolError('cancelled');
       if (outcome !== 'approved') return toolError('denied by user');
     }
+    const context: ToolContext = {
+      deps,
+      auth,
+      callId: call.id,
+      threadId: turn.threadId,
+      messageId: turn.messageId,
+      background: turn.background,
+      tainted,
+      ...io,
+    };
     if (definition.taints) tainted = true;
     try {
-      return await definition.execute(
-        { deps, auth, callId: call.id, threadId: turn.threadId, background: turn.background, ...io },
-        parsed.data,
-      );
+      return await definition.execute(context, parsed.data);
     } catch (error) {
       return toolError(error instanceof HttpError && error.status === 404 ? 'not_found' : 'Tool execution failed');
     }

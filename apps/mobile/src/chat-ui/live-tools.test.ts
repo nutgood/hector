@@ -41,6 +41,8 @@ test('approval-request binds to the open call with the same tool', () => {
     {
       type: 'approval-request',
       approvalId,
+      kind: 'tool',
+      reason: null,
       tool: 'shell_run',
       input: { command: 'df -h' },
       tier: 4,
@@ -57,7 +59,17 @@ test('approval-resolved records the decision and time once', () => {
   const pending = applyLiveEvent(
     EMPTY_LIVE,
     [shellCall],
-    { type: 'approval-request', approvalId, tool: 'shell_run', input: {}, tier: 4, tainted: true, runner: null },
+    {
+      type: 'approval-request',
+      approvalId,
+      kind: 'tool',
+      reason: null,
+      tool: 'shell_run',
+      input: {},
+      tier: 4,
+      tainted: true,
+      runner: null,
+    },
     now,
   );
   const resolved = applyLiveEvent(
@@ -113,6 +125,8 @@ test('approvalViews matches persisted approvals to calls by input regardless of 
     id: approvalId,
     threadId: '0e6c1f3a-9a2b-4f3e-8d1c-5b7a9c2e4d10',
     messageId,
+    kind: 'tool',
+    reason: null,
     tool: 'shell_run',
     input: { command: 'df -h', cwd: '/srv' },
     runnerId: runner.id,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ApprovalOutcome, ApprovalRunner, ToolTier } from './approvals';
+import { ApprovalKind, ApprovalOutcome, ApprovalRunner, ToolTier } from './approvals';
 import { list, NameString, Timestamp } from './common';
 
 export const ProviderKind = z.enum(['openai_compatible', 'openai', 'anthropic']);
@@ -217,6 +217,8 @@ export const StreamEvent = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('approval-request'),
     approvalId: z.uuid(),
+    kind: ApprovalKind.default('tool'),
+    reason: z.string().nullable().default(null),
     tool: z.string(),
     input: z.unknown(),
     tier: ToolTier,

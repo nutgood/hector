@@ -231,3 +231,25 @@ describe('top level', () => {
     await rm(h.env.home, { recursive: true, force: true });
   });
 });
+
+describe('runner browser', () => {
+  test("install runs the Playwright MCP package's install-browser chromium", async () => {
+    const h = harness();
+    expect(await run(['runner', 'browser', 'install'], h.env)).toBe(0);
+    expect(h.executed).toHaveLength(1);
+    expect(h.executed[0]?.slice(-3)).toEqual([expect.stringMatching(/cli\.js$/), 'install-browser', 'chromium']);
+    expect(h.out.at(-1)).toContain('"browser": { "enabled": true }');
+  });
+
+  test('a failed install exits 1', async () => {
+    const h = harness({ exec: async () => ({ code: 3, stdout: '' }) });
+    expect(await run(['runner', 'browser', 'install'], h.env)).toBe(1);
+    expect(h.err.join('\n')).toContain('exit code 3');
+  });
+
+  test('an unknown browser command is a usage error', async () => {
+    const h = harness();
+    expect(await run(['runner', 'browser', 'launch'], h.env)).toBe(2);
+    expect(h.executed).toEqual([]);
+  });
+});

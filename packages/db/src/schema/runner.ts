@@ -48,6 +48,8 @@ export const approvals = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     threadId: uuid('thread_id').notNull(),
     messageId: uuid('message_id').notNull(),
+    kind: text('kind').notNull().default('tool'),
+    reason: text('reason'),
     tool: text('tool').notNull(),
     input: jsonb('input').$type<unknown>().notNull(),
     runnerId: uuid('runner_id').references(() => runners.id, { onDelete: 'set null' }),
@@ -57,5 +59,8 @@ export const approvals = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'date' }),
   },
-  (t) => [check('approvals_status_check', sql`${t.status} in ('pending', 'approved', 'denied', 'expired')`)],
+  (t) => [
+    check('approvals_status_check', sql`${t.status} in ('pending', 'approved', 'denied', 'expired')`),
+    check('approvals_kind_check', sql`${t.kind} in ('tool', 'takeover')`),
+  ],
 );

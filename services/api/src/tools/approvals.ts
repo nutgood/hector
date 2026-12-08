@@ -1,5 +1,5 @@
 import { and, approvals, eq, gt, type Tx, withUser } from '@hector/db';
-import type { ApprovalOutcome, ApprovalRunner, StreamEvent } from '@hector/protocol';
+import type { ApprovalKind, ApprovalOutcome, ApprovalRunner, StreamEvent } from '@hector/protocol';
 import type { ApprovalTiming, Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { archiveApprovalBlockers, postApprovalBlocker } from '../inbox/approvals';
@@ -15,6 +15,8 @@ export interface ApprovalAsk {
   tier: Tier;
   tainted: boolean;
   runner: ApprovalRunner | null;
+  kind?: ApprovalKind;
+  reason?: string;
 }
 
 export type ApprovalWait = ApprovalOutcome | 'cancelled';
@@ -66,6 +68,8 @@ async function expire(deps: Deps, auth: UserContext, id: string): Promise<Approv
 }
 
 async function insertApproval(deps: Deps, auth: UserContext, ask: ApprovalAsk, createdAt: Date): Promise<string> {
+  const kind = ask.kind ?? 'tool';
+  const reason = ask.reason ?? null;
   return withUser(deps.db.app, auth, async (tx) => {
     const rows = await tx
       .insert(approvals)
@@ -73,6 +77,8 @@ async function insertApproval(deps: Deps, auth: UserContext, ask: ApprovalAsk, c
         userId: auth.userId,
         threadId: ask.threadId,
         messageId: ask.messageId,
+        kind,
+        reason,
         tool: ask.tool,
         input: ask.input,
         runnerId: ask.runner?.id ?? null,
@@ -87,6 +93,8 @@ async function insertApproval(deps: Deps, auth: UserContext, ask: ApprovalAsk, c
       id: row.id,
       userId: auth.userId,
       threadId: ask.threadId,
+      kind,
+      reason,
       tool: ask.tool,
       createdAt,
     });
@@ -125,6 +133,8 @@ export async function requestApproval(
   opts.emit({
     type: 'approval-request',
     approvalId,
+    kind: ask.kind ?? 'tool',
+    reason: ask.reason ?? null,
     tool: ask.tool,
     input: ask.input,
     tier: ask.tier,

@@ -64,6 +64,7 @@ export interface StdioClient {
   listTools(): Promise<McpTool[]>;
   callTool(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
   close(): void;
+  terminate(graceMs: number): Promise<void>;
 }
 
 const ToolsPage = z.object({
@@ -232,5 +233,12 @@ export function startStdioClient(opts: StdioClientOptions): StdioClient {
       return request('tools/call', { name, arguments: args }, { timeoutMs: callTimeoutMs, signal });
     },
     close: shutdown,
+    async terminate(graceMs) {
+      if (closed) return;
+      child.stdin?.end();
+      const timer = setTimeout(shutdown, graceMs);
+      await exited;
+      clearTimeout(timer);
+    },
   };
 }

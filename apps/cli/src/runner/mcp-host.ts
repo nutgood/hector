@@ -54,7 +54,7 @@ function reasonOf(err: unknown): string {
   return 'failed';
 }
 
-function toFailure(err: unknown): Outcome {
+export function mcpFailure(err: unknown): Outcome {
   if (err instanceof McpCancelledError) return failure('cancelled', 'Request was cancelled');
   if (err instanceof McpTimeoutError) return failure('timeout', err.message);
   if (err instanceof McpUnavailableError) return failure('mcp_unavailable', 'MCP server is not running');
@@ -166,7 +166,7 @@ export function createMcpHost(opts: McpHostOptions): McpHost {
       try {
         return success(await state.client.callTool(tool, input ?? {}, signal));
       } catch (err) {
-        return toFailure(err);
+        return mcpFailure(err);
       }
     },
     onChange(listener) {

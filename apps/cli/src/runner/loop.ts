@@ -1,7 +1,16 @@
 import { homedir } from 'node:os';
-import { brokerUrl, effectiveCapabilities, type ResolvedConfig } from '../config';
+import { dirname, join } from 'node:path';
+import { BrowserMcpServer, type RunnerMcpServer } from '@hector/protocol';
+import { brokerUrl, effectiveCapabilities, type ResolvedConfig, SANDBOX_WORKSPACE } from '../config';
 import { createPathPolicy, createPathResolver } from '../paths';
 import { backoffDelay, DEFAULT_RECONNECT, type ReconnectPolicy, sleep } from './backoff';
+import {
+  type BrowserHost,
+  type BrowserLauncher,
+  createBrowserHost,
+  hasSystemChrome,
+  playwrightMcpLauncher,
+} from './browser';
 import { createDispatcher, MAX_FRAME_BYTES } from './dispatch';
 import { createMcpHost, type McpHost } from './mcp-host';
 
@@ -33,6 +42,7 @@ export interface RunnerOptions {
   processEnv?: NodeJS.ProcessEnv;
   reconnect?: ReconnectPolicy;
   random?: () => number;
+  onBrowser?: (host: BrowserHost) => void;
 }
 
 export type IncomingFrame =
@@ -54,8 +64,27 @@ interface SessionEnd {
   openedAt: number | undefined;
 }
 
-function hello(opts: RunnerOptions, allowedDirs: string[], mcp: McpHost): unknown {
+export function browserRoot(opts: { config: ResolvedConfig; configPath: string; sandbox: boolean }): string {
+  if (opts.sandbox) return join(opts.config.allowedDirs[0] ?? SANDBOX_WORKSPACE, '.hector', 'browser');
+  return join(dirname(opts.configPath), 'browser');
+}
+
+function reportedMcp(
+  opts: RunnerOptions,
+  mcp: McpHost,
+  browser: BrowserHost | undefined,
+): RunnerMcpServer[] | undefined {
+  const browserTools = browser?.tools() ?? [];
+  const servers = [
+    ...(Object.keys(opts.config.mcp).length > 0 ? mcp.tools() : []),
+    ...(browserTools.length > 0 ? [{ server: BrowserMcpServer.value, tools: browserTools }] : []),
+  ];
+  return Object.keys(opts.config.mcp).length > 0 || browser !== undefined ? servers : undefined;
+}
+
+function hello(opts: RunnerOptions, allowedDirs: string[], mcp: McpHost, browser: BrowserHost | undefined): unknown {
   const { config } = opts;
+  const servers = reportedMcp(opts, mcp, browser);
   return {
     v: 1,
     type: 'hello',
@@ -65,18 +94,19 @@ function hello(opts: RunnerOptions, allowedDirs: string[], mcp: McpHost): unknow
     capabilities: effectiveCapabilities(config),
     allowedDirs,
     ...(config.models.length > 0 ? { models: config.models } : {}),
-    ...(Object.keys(config.mcp).length > 0 ? { mcp: mcp.tools() } : {}),
+    ...(servers === undefined ? {} : { mcp: servers }),
   };
 }
 
 export async function runRunner(opts: RunnerOptions): Promise<void> {
   const { config, log, signal } = opts;
   const home = opts.home ?? homedir();
+  const browserDir = browserRoot(opts);
   const policy = createPathPolicy({
     allowedDirs: config.allowedDirs,
     home,
     sandbox: opts.sandbox,
-    extraDenied: [opts.configPath],
+    extraDenied: [opts.configPath, ...(opts.sandbox ? [] : [browserDir])],
   });
   const resolver = createPathResolver(policy, home);
   const processEnv = opts.processEnv ?? process.env;
@@ -91,6 +121,8 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
     random,
     log,
   });
+  const browser = startBrowserHost(opts, browserDir, processEnv);
+  if (browser !== undefined) opts.onBrowser?.(browser);
   const dispatcher = createDispatcher({
     resolver,
     capabilities: effectiveCapabilities(config),
@@ -99,6 +131,7 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
     modelsApiKey: config.modelsApiKey,
     processEnv,
     mcp,
+    ...(browser === undefined ? {} : { browser }),
     log,
   });
   const url = brokerUrl(config.server);
@@ -116,13 +149,13 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
       }, WATCHDOG_INTERVAL_MS);
       const stop = (): void => socket.close(1000, 'runner stopping');
       const stopWatchingMcp = mcp.onChange(() => {
-        if (openedAt !== undefined) send(hello(opts, policy.allowedDirs, mcp));
+        if (openedAt !== undefined) send(hello(opts, policy.allowedDirs, mcp, browser));
       });
 
       socket.addEventListener('open', () => {
         openedAt = Date.now();
         lastFrameAt = openedAt;
-        send(hello(opts, policy.allowedDirs, mcp));
+        send(hello(opts, policy.allowedDirs, mcp, browser));
         log(`connected server=${config.server}`);
       });
       socket.addEventListener('message', (event) => {
@@ -150,7 +183,7 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
   mcp.start();
   signal.addEventListener('abort', () => mcp.stop(), { once: true });
   try {
-    await mcp.ready();
+    await Promise.all([mcp.ready(), probeBrowser(browser, log)]);
     while (!signal.aborted) {
       const end = await session();
       if (signal.aborted) return;
@@ -165,5 +198,39 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
     }
   } finally {
     mcp.stop();
+    await browser?.stop();
+  }
+}
+
+function startBrowserHost(opts: RunnerOptions, root: string, processEnv: NodeJS.ProcessEnv): BrowserHost | undefined {
+  const settings = opts.config.browser;
+  if (settings?.enabled !== true) return undefined;
+  let launcher: BrowserLauncher;
+  try {
+    launcher = playwrightMcpLauncher();
+  } catch (err) {
+    opts.log(`browser status=disabled reason=${err instanceof Error ? err.message : 'unavailable'}`);
+    return undefined;
+  }
+  return createBrowserHost({
+    root,
+    launch: {
+      headless: opts.sandbox || settings.headless === true,
+      executable: settings.executable,
+      systemChrome: !opts.sandbox && hasSystemChrome(),
+    },
+    launcher,
+    processEnv,
+    log: opts.log,
+  });
+}
+
+async function probeBrowser(browser: BrowserHost | undefined, log: (line: string) => void): Promise<void> {
+  if (browser === undefined) return;
+  try {
+    const tools = await browser.probe();
+    log(`browser status=ready tools=${tools.length}`);
+  } catch {
+    log('browser status=down reason=probe_failed');
   }
 }

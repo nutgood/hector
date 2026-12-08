@@ -7,6 +7,7 @@ import type { UserContext } from '../http/env';
 import type { McpToolContext } from '../mcp/convert';
 import { runnerMcpTools } from '../mcp/runner-tools';
 import type { BrokerRequest } from '../runners/broker-client';
+import { browserTools } from './browser';
 import { type ToolContext, type ToolDefinition, toolError } from './registry';
 import { callRunner, findUsableRunner, isToolResult, type UsableRunner } from './runner-access';
 
@@ -168,5 +169,6 @@ export async function loadRunnerTools(
   if (runner.capabilities.includes('shell')) tools.push(shellTool(runner, base));
   if (runner.capabilities.includes('fs')) tools.push(...fsTools(runner, base));
   if (runner.capabilities.includes('mcp')) tools.push(...runnerMcpTools(runner, runner.mcpTools, mcp));
+  tools.push(...browserTools(runner));
   return tools;
 }

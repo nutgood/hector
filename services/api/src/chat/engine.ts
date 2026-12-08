@@ -15,6 +15,7 @@ import { loadRemoteMcpTools } from '../mcp/remote';
 import { splitModelId } from '../routes/models';
 import { runnerFetch } from '../runners/runner-fetch';
 import { loadToolSettings } from '../settings/instance';
+import { withBrowserGuidance } from '../tools/browser';
 import { backgroundTools, jobTools } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
 import { type BackgroundTurn, createToolExecutor, type ToolDefinition, type TurnToolSetup } from '../tools/registry';
@@ -234,7 +235,7 @@ export async function runTurn(args: RunTurnArgs): Promise<TurnOutcome> {
   const parts: MessagePart[] = [];
   let started = false;
   try {
-    const system = await buildSystemPrompt(deps, auth, args.query);
+    const system = withBrowserGuidance(await buildSystemPrompt(deps, auth, args.query), args.tools.definitions);
     const result = await runToolLoop({
       chain: args.chain,
       providers: modelConfigs(deps, args.providers),
