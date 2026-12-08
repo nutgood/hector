@@ -1,14 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { MessagesSquareIcon } from 'lucide-react';
-import { PlaceholderPage } from '~/components/PlaceholderPage';
+import { ChatView } from '~/chat/ChatView';
 
 export const Route = createFileRoute('/_app/threads/$id')({
-  component: () => (
-    <PlaceholderPage
-      title="Chat"
-      heading="Pick a chat to continue"
-      description="Select a chat from the sidebar or start a new one."
-      icon={<MessagesSquareIcon />}
-    />
-  ),
+  component: ThreadRoute,
 });
+
+function ThreadRoute() {
+  const { id } = Route.useParams();
+  return <ChatView key={id} threadId={id} />;
+}

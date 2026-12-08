@@ -1,3 +1,4 @@
+import { cwdProblem } from '@hector/client/chat-view';
 import { errorText } from '@hector/client/format';
 import { sortRunners } from '@hector/client/runner-format';
 import type { Runner } from '@hector/protocol';
@@ -29,14 +30,6 @@ function Trailing({ runner, selected }: { runner: Runner; selected: boolean }) {
       </View>
     </View>
   );
-}
-
-export function cwdProblem(cwd: string): string | null {
-  const value = cwd.trim();
-  if (value.length === 0 || value.startsWith('/')) {
-    return null;
-  }
-  return 'Use an absolute path, starting with /.';
 }
 
 export function RunnerSheet({ visible, onDismiss, runners, binding, onSave }: RunnerSheetProps) {

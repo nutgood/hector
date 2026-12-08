@@ -2,6 +2,8 @@ import { createFileRoute, Outlet, redirect, useLocation, useNavigate } from '@ta
 import { useEffect } from 'react';
 import { loadSession } from '~/api';
 import { useAppDataPolling } from '~/app-data';
+import { useChatDataLoader } from '~/chat/chat-data';
+import { ThreadActionDialogs } from '~/chat/ThreadActionDialogs';
 import { AppSidebarLayout } from '~/components/AppSidebarLayout';
 import { CommandPalette } from '~/components/CommandPalette';
 import { DesktopSync } from '~/components/DesktopSync';
@@ -31,12 +33,14 @@ function useSignedOutRedirect(): void {
 function AppLayout() {
   useSignedOutRedirect();
   useAppDataPolling();
+  useChatDataLoader();
   return (
     <CommandPalette>
       <AppSidebarLayout>
         <Outlet />
       </AppSidebarLayout>
       <DesktopSync />
+      <ThreadActionDialogs />
     </CommandPalette>
   );
 }

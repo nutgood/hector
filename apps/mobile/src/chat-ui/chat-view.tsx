@@ -12,16 +12,10 @@ import {
   setThreadModel,
   uploadAttachment,
 } from '@hector/client/chat-api';
+import { approvalViewOf, optimisticUserMessage } from '@hector/client/chat-view';
 import { errorText, modelLabel } from '@hector/client/format';
 import { installRequestOf } from '@hector/client/integrations-api';
-import {
-  type ApprovalView,
-  applyLiveEvent,
-  approvalViews,
-  EMPTY_LIVE,
-  type LiveTools,
-  upsertApproval,
-} from '@hector/client/live-tools';
+import { applyLiveEvent, approvalViews, EMPTY_LIVE, type LiveTools, upsertApproval } from '@hector/client/live-tools';
 import { setThreadRunner } from '@hector/client/runners-api';
 import { secretRequestOf } from '@hector/client/secrets-api';
 import { appendStreamEvent } from '@hector/client/tool-parts';
@@ -86,21 +80,6 @@ async function pickedFileOf(asset: DocumentPicker.DocumentPickerAsset): Promise<
     return { name: asset.name, mediaType, data: decodeBase64(asset.base64) };
   }
   return { name: asset.name, mediaType, uri: asset.uri };
-}
-
-function optimisticUserMessage(content: string, attachments: AttachmentInfo[]): Message {
-  return {
-    id: 'pending-user',
-    role: 'user',
-    content,
-    parts: [{ type: 'text', text: content }],
-    attachments,
-    model: null,
-    status: 'complete',
-    error: null,
-    usage: null,
-    createdAt: new Date().toISOString(),
-  };
 }
 
 interface HeaderSelectorProps {
@@ -266,7 +245,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
       }
       setPending([]);
       setDraft('');
-      setMessages((current) => [...current, optimisticUserMessage(content, uploaded)]);
+      setMessages((current) => [...current, optimisticUserMessage(content, uploaded, new Date().toISOString())]);
       partsRef.current = [];
       setStreamParts([]);
       setStreamModel(null);
@@ -341,7 +320,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
       setLive((current) => ({
         ...current,
         approvals: upsertApproval(current.approvals, {
-          ...(current.approvals.find((item) => item.id === id) ?? viewOf(approval)),
+          ...(current.approvals.find((item) => item.id === id) ?? approvalViewOf(approval)),
           status: approval.status,
           decidedAt: approval.decidedAt,
         }),
@@ -757,21 +736,3 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6 },
   errorRow: { alignSelf: 'center' },
 });
-
-function viewOf(approval: Approval): ApprovalView {
-  return {
-    id: approval.id,
-    kind: approval.kind,
-    reason: approval.reason,
-    tool: approval.tool,
-    input: approval.input,
-    payload: approval.payload,
-    tier: approval.tier,
-    tainted: approval.tainted,
-    runner: null,
-    status: approval.status,
-    decidedAt: approval.decidedAt,
-    callId: null,
-    threadId: approval.threadId,
-  };
-}

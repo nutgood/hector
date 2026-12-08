@@ -19,3 +19,8 @@ export const SIDEBAR_DESTINATIONS: readonly Destination[] = [
   DESTINATIONS.pursuits,
   DESTINATIONS.memory,
 ];
+
+export function browserLivePath(runnerId: string, approvalId: string | null = null): string {
+  const path = `/runners/${encodeURIComponent(runnerId)}/live`;
+  return approvalId === null ? path : `${path}?approval=${encodeURIComponent(approvalId)}`;
+}

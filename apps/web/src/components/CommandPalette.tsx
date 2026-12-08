@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ArrowDownIcon, ArrowUpIcon, LogOutIcon, MonitorIcon, MoonIcon, SquarePenIcon, SunIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { signOut } from '~/api';
+import { useChatPaletteGroups } from '~/chat/palette';
 import { filterPaletteGroups, type PaletteGroup, type PaletteItem, useCommandPalette } from '~/command-palette';
 import { DESTINATIONS } from '~/navigation';
 import { isMacLike, matchesShortcut, SHORTCUTS, type Shortcut, shortcutLabel } from '~/shortcuts';
@@ -27,6 +28,7 @@ const ITEM_ICON_CLASS = 'size-4 text-icon-muted';
 
 type PaletteAction = PaletteItem & {
   icon: ReactNode;
+  description?: string;
   shortcut?: Shortcut;
   checked?: boolean;
   run: () => void;
@@ -43,9 +45,10 @@ function themeItem(value: ThemePreference, title: string, icon: ReactNode, curre
   };
 }
 
-function usePaletteGroups(close: () => void): PaletteGroup<PaletteAction>[] {
+function usePaletteGroups(close: () => void, query: string): PaletteGroup<PaletteAction>[] {
   const navigate = useNavigate();
   const theme = useThemePreference();
+  const chat = useChatPaletteGroups(close, query);
   const go = (to: string) => () => {
     close();
     void navigate({ to });
@@ -67,8 +70,10 @@ function usePaletteGroups(close: () => void): PaletteGroup<PaletteAction>[] {
           shortcut: SHORTCUTS.newChat,
           run: go('/'),
         },
+        ...chat.actions,
       ],
     },
+    chat.threads,
     {
       value: 'go',
       label: 'Go to',
@@ -105,8 +110,8 @@ function usePaletteGroups(close: () => void): PaletteGroup<PaletteAction>[] {
 function CommandPaletteDialog() {
   const setOpen = useCommandPalette((state) => state.setOpen);
   const close = () => setOpen(false);
-  const groups = usePaletteGroups(close);
   const [query, setQuery] = useState('');
+  const groups = usePaletteGroups(close, query);
   const visible = filterPaletteGroups(groups, query);
   const mac = isMacLike();
 
@@ -119,7 +124,7 @@ function CommandPaletteDialog() {
         value={query}
         onValueChange={(next) => setQuery(next)}
       >
-        <CommandInput placeholder="Search commands and destinations..." />
+        <CommandInput placeholder="Search chats, commands and destinations..." />
         <CommandPanel className="flex max-h-[min(28rem,70vh)] min-h-0 flex-col">
           {visible.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">No matching commands.</div>
@@ -138,6 +143,11 @@ function CommandPaletteDialog() {
                         onClick={() => item.run()}
                       >
                         <PickerRowContent variant="palette" icon={item.icon} title={item.title} />
+                        {item.description !== undefined ? (
+                          <span className="ms-auto shrink-0 text-xs text-muted-foreground/70 tabular-nums">
+                            {item.description}
+                          </span>
+                        ) : null}
                         {item.checked ? (
                           <span className="ms-auto text-xs text-muted-foreground/70">Current</span>
                         ) : null}

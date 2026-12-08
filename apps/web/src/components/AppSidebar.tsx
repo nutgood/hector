@@ -1,8 +1,10 @@
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { LogOutIcon, MoonIcon, SearchIcon, SquarePenIcon, SunIcon, XIcon } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useRef } from 'react';
 import { signOut } from '~/api';
 import { useAppData } from '~/app-data';
+import { useThreadSearch } from '~/chat/chat-data';
+import { SidebarThreads } from '~/chat/SidebarThreads';
 import { cn } from '~/lib/utils';
 import { DESTINATIONS, type Destination, SIDEBAR_DESTINATIONS } from '~/navigation';
 import { useSession } from '~/session';
@@ -86,7 +88,8 @@ function SidebarThreadHeader() {
   const navigate = useNavigate();
   const closeMobileSidebar = useCloseMobileSidebar();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState('');
+  const query = useThreadSearch((state) => state.query);
+  const setQuery = useThreadSearch((state) => state.setQuery);
   const newChatLabel = `New chat (${shortcutLabel(SHORTCUTS.newChat, isMacLike())})`;
   return (
     <div className="flex items-center gap-1">
@@ -168,14 +171,6 @@ function SidebarDestinations() {
         />
       ))}
     </SidebarMenu>
-  );
-}
-
-function SidebarThreadList() {
-  return (
-    <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-      No chats yet
-    </div>
   );
 }
 
@@ -273,10 +268,7 @@ export function AppSidebar() {
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
-          <p className="px-[var(--sidebar-row-content-inset)] pt-1 pb-1.5 text-2xs font-medium text-sidebar-muted-foreground/70">
-            Chats
-          </p>
-          <SidebarThreadList />
+          <SidebarThreads />
         </SidebarGroup>
       </SidebarContent>
       <SidebarChromeFooter />
