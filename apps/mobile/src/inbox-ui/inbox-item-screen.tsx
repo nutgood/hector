@@ -1,13 +1,16 @@
-import type { InboxFeedback, InboxItem } from '@hector/protocol';
+import type { Approval, ApprovalStatus, InboxFeedback, InboxItem } from '@hector/protocol';
 import { useRouter } from 'expo-router';
 import { type LucideIcon, ThumbsDown, ThumbsUp } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
+import { decideApproval } from '../approvals-api';
 import { useAppData } from '../chat-ui/app-data';
 import { errorText } from '../chat-ui/format';
 import { Markdown } from '../chat-ui/markdown';
+import { SecureCard } from '../chat-ui/secure-card';
 import { openInboxItem, patchInboxItem } from '../inbox-api';
+import { secretRequestOf } from '../secrets-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Button, Ellipsis, Pressable, Rule, Section, Text, useTheme, useToast } from '../ui';
 import { emptyBody, inboxHref, itemMeta, kindLabel } from './inbox-format';
@@ -78,6 +81,57 @@ function Breadcrumb({ kind, onInbox }: { kind: string; onInbox: () => void }) {
 
 const FEEDBACK_KINDS = new Set<InboxItem['kind']>(['job', 'watch', 'heartbeat', 'system']);
 
+function CredentialRequest({ approval, onSettled }: { approval: Approval; onSettled: () => void }) {
+  const { reloadApprovals } = useAppData();
+  const [status, setStatus] = useState<ApprovalStatus>(approval.status);
+  const [decidedAt, setDecidedAt] = useState<string | null>(approval.decidedAt);
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const request = secretRequestOf(approval);
+
+  function settle(next: ApprovalStatus, at: string | null): void {
+    setStatus(next);
+    setDecidedAt(at ?? new Date().toISOString());
+    reloadApprovals().catch(() => undefined);
+    onSettled();
+  }
+
+  async function cancel(): Promise<void> {
+    setCancelling(true);
+    setError(null);
+    try {
+      const decided = await decideApproval(api, approval.id, 'deny');
+      settle(decided.status, decided.decidedAt);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  if (request === null) {
+    return null;
+  }
+  return (
+    <>
+      <SecureCard
+        approvalId={approval.id}
+        request={request}
+        status={status}
+        decidedAt={decidedAt}
+        cancelling={cancelling}
+        onCancel={() => void cancel()}
+        onSettled={(next) => settle(next, null)}
+      />
+      {error !== null ? (
+        <Text variant="meta" tone="danger">
+          {error}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 export function InboxItemScreen({ id }: { id: string }) {
   const { space } = useTheme();
   const router = useRouter();
@@ -90,6 +144,14 @@ export function InboxItemScreen({ id }: { id: string }) {
     () => new Map(pendingApprovals.map((approval) => [approval.id, approval.kind])),
     [pendingApprovals],
   );
+  const [credential, setCredential] = useState<Approval | null>(null);
+
+  useEffect(() => {
+    const found = pendingApprovals.find((approval) => approval.id === item?.approvalId && approval.kind === 'secret');
+    if (found !== undefined) {
+      setCredential((current) => (current?.id === found.id ? current : found));
+    }
+  }, [pendingApprovals, item?.approvalId]);
 
   useEffect(() => {
     let live = true;
@@ -163,7 +225,7 @@ export function InboxItemScreen({ id }: { id: string }) {
             <Button
               label="Open thread"
               arrow
-              variant={blocker ? 'primary' : 'secondary'}
+              variant={blocker && credential === null ? 'primary' : 'secondary'}
               onPress={() => router.push(`/threads/${threadId}`)}
             />
           ) : null}
@@ -199,7 +261,18 @@ export function InboxItemScreen({ id }: { id: string }) {
         ) : (
           <>
             <Rule />
-            {item.body.trim().length === 0 ? (
+            {credential !== null ? (
+              <CredentialRequest
+                approval={credential}
+                onSettled={() =>
+                  setItem((current) =>
+                    current === null
+                      ? current
+                      : { ...current, archivedAt: current.archivedAt ?? new Date().toISOString() },
+                  )
+                }
+              />
+            ) : item.body.trim().length === 0 ? (
               <Text variant="body" tone="ink2">
                 {emptyBody(item, kind)}
               </Text>

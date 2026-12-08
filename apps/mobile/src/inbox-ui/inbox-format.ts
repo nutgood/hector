@@ -2,6 +2,7 @@ import type { ApprovalKind, InboxItem } from '@hector/protocol';
 import { dateTime } from '../chat-ui/format';
 
 const TAKEOVER_PREFIX = 'Needs you:';
+const CREDENTIAL_PREFIX = 'Needs a credential:';
 
 export function isTakeover(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
   if (item.kind !== 'approval') {
@@ -11,8 +12,19 @@ export function isTakeover(item: InboxItem, approvalKinds?: ReadonlyMap<string, 
   return known === undefined ? item.title.startsWith(TAKEOVER_PREFIX) : known === 'takeover';
 }
 
+function isCredential(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
+  if (item.kind !== 'approval') {
+    return false;
+  }
+  const known = item.approvalId === null ? undefined : approvalKinds?.get(item.approvalId);
+  return known === undefined ? item.title.startsWith(CREDENTIAL_PREFIX) : known === 'secret';
+}
+
 export function kindLabel(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): string {
-  return isTakeover(item, approvalKinds) ? 'takeover' : item.kind;
+  if (isTakeover(item, approvalKinds)) {
+    return 'takeover';
+  }
+  return isCredential(item, approvalKinds) ? 'credential' : item.kind;
 }
 
 export function needsYou(item: InboxItem): boolean {
@@ -57,6 +69,9 @@ export function inboxHref(path: string): string | null {
 export function emptyBody(item: InboxItem, kind: string): string {
   if (kind === 'takeover') {
     return 'Hector handed the browser to you. Open the thread to take over, then hand it back.';
+  }
+  if (kind === 'credential') {
+    return 'Hector asked for a credential. This request was already answered or has expired.';
   }
   if (item.kind === 'approval') {
     return 'Hector is waiting for your decision in the thread.';

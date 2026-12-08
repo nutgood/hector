@@ -43,6 +43,7 @@ describe('kindLabel', () => {
   const kinds = new Map<string, ApprovalKind>([
     ['ap-1', 'tool'],
     ['ap-3', 'takeover'],
+    ['ap-4', 'secret'],
   ]);
   const cases: Record<string, { item: InboxItem; map?: ReadonlyMap<string, ApprovalKind>; expected: string }> = {
     'a job keeps its kind': { item, expected: 'job' },
@@ -53,6 +54,15 @@ describe('kindLabel', () => {
       item: { ...approval, approvalId: 'ap-3' },
       map: kinds,
       expected: 'takeover',
+    },
+    'a credential request known from the pending approvals': {
+      item: { ...approval, approvalId: 'ap-4' },
+      map: kinds,
+      expected: 'credential',
+    },
+    'a credential request recognised by its title': {
+      item: { ...approval, title: 'Needs a credential: Fastmail app password', approvalId: 'ap-9' },
+      expected: 'credential',
     },
   };
   for (const [name, tc] of Object.entries(cases)) {
@@ -118,5 +128,6 @@ test('inboxHref accepts only inbox item paths', () => {
 test('emptyBody explains blockers', () => {
   expect(emptyBody(takeover, 'takeover')).toContain('take over');
   expect(emptyBody(approval, 'approval')).toContain('waiting for your decision');
+  expect(emptyBody(approval, 'credential')).toContain('already answered');
   expect(emptyBody(item, 'job')).toBe('Nothing more to show.');
 });

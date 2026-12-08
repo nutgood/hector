@@ -1,3 +1,4 @@
+import type { ApprovalStatus } from '@hector/protocol';
 import { createContext, useContext } from 'react';
 import type { ApprovalView, OutputChunk } from './live-tools';
 
@@ -8,9 +9,16 @@ export interface TranscriptTools {
   approvals: ApprovalView[];
   deciding: string | null;
   decide: (id: string, decision: Decision) => void;
+  settle: (id: string, status: ApprovalStatus) => void;
 }
 
-const noTools: TranscriptTools = { outputs: {}, approvals: [], deciding: null, decide: () => undefined };
+const noTools: TranscriptTools = {
+  outputs: {},
+  approvals: [],
+  deciding: null,
+  decide: () => undefined,
+  settle: () => undefined,
+};
 
 export const TranscriptToolsContext = createContext<TranscriptTools>(noTools);
 

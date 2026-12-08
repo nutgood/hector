@@ -38,7 +38,7 @@ function CodeBlock({ value }: { value: string }) {
   );
 }
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+export function Detail({ label, children }: { label: string; children: ReactNode }) {
   const { space } = useTheme();
   const wide = useIsWide();
   return (

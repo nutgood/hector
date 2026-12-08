@@ -96,6 +96,7 @@ test('upsertApproval never downgrades a decided approval to pending', () => {
     reason: null,
     tool: 'shell_run',
     input: {},
+    payload: null,
     tier: 4,
     tainted: false,
     runner: null,

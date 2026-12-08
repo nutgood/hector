@@ -1,6 +1,7 @@
 import type {
   Approval,
   ApprovalKind,
+  ApprovalPayload,
   ApprovalRunner,
   ApprovalStatus,
   Message,
@@ -18,6 +19,7 @@ export interface ApprovalView {
   reason: string | null;
   tool: string;
   input: unknown;
+  payload: ApprovalPayload | null;
   tier: number;
   tainted: boolean;
   runner: ApprovalRunner | null;
@@ -82,6 +84,7 @@ export function upsertApproval(list: ApprovalView[], next: ApprovalView): Approv
     decidedAt: next.decidedAt ?? current.decidedAt,
     callId: next.callId ?? current.callId,
     runner: next.runner ?? current.runner,
+    payload: next.payload ?? current.payload,
     threadId: next.threadId ?? current.threadId,
   };
   return list.map((item, position) => (position === index ? merged : item));
@@ -102,6 +105,7 @@ export function applyLiveEvent(live: LiveTools, parts: MessagePart[], event: Str
       reason: event.reason,
       tool: event.tool,
       input: event.input,
+      payload: event.payload,
       tier: event.tier,
       tainted: event.tainted,
       runner: event.runner,
@@ -145,6 +149,7 @@ export function approvalViews(approvals: Approval[], messages: Message[], runner
       reason: approval.reason,
       tool: approval.tool,
       input: approval.input,
+      payload: approval.payload,
       tier: approval.tier,
       tainted: approval.tainted,
       runner: runners.find((runner) => runner.id === approval.runnerId) ?? null,

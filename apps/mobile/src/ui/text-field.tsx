@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   Platform,
   type StyleProp,
@@ -24,6 +24,8 @@ export interface TextFieldProps {
   secureTextEntry?: boolean;
   autoCapitalize?: TextInputProps['autoCapitalize'];
   autoCorrect?: boolean;
+  autoComplete?: TextInputProps['autoComplete'];
+  accessory?: ReactNode;
   keyboardType?: TextInputProps['keyboardType'];
   autoFocus?: boolean;
   editable?: boolean;
@@ -47,6 +49,8 @@ export function TextField({
   secureTextEntry,
   autoCapitalize,
   autoCorrect,
+  autoComplete,
+  accessory,
   keyboardType,
   autoFocus,
   editable = true,
@@ -73,9 +77,11 @@ export function TextField({
       borderWidth: border.hairline,
       borderColor: hasError ? c.danger : ring ? c.ink : c.line,
       paddingHorizontal: space.lg,
+      paddingRight: accessory === undefined ? space.lg : layout.inputHeight,
       paddingVertical: multiline ? space.md : 0,
       minHeight: boxHeight,
       outlineWidth: 0,
+      outlineStyle: 'solid',
       textAlignVertical: multiline ? 'top' : 'center',
     },
     multiline
@@ -92,26 +98,44 @@ export function TextField({
           {label}
         </Text>
       ) : null}
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={c.ink3}
-        secureTextEntry={secureTextEntry}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={autoCorrect}
-        keyboardType={keyboardType}
-        autoFocus={autoFocus}
-        editable={editable}
-        submitBehavior={submitBehavior}
-        onSubmitEditing={onSubmitEditing}
-        multiline={multiline}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onContentSizeChange={multiline ? (event) => setContentHeight(event.nativeEvent.contentSize.height) : undefined}
-        accessibilityLabel={label ?? placeholder}
-        style={inputStyle}
-      />
+      <View style={{ position: 'relative' }}>
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={c.ink3}
+          secureTextEntry={secureTextEntry}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
+          autoComplete={autoComplete}
+          keyboardType={keyboardType}
+          autoFocus={autoFocus}
+          editable={editable}
+          submitBehavior={submitBehavior}
+          onSubmitEditing={onSubmitEditing}
+          multiline={multiline}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onContentSizeChange={
+            multiline ? (event) => setContentHeight(event.nativeEvent.contentSize.height) : undefined
+          }
+          accessibilityLabel={label ?? placeholder}
+          style={inputStyle}
+        />
+        {accessory !== undefined ? (
+          <View
+            style={{
+              position: 'absolute',
+              right: border.hairline,
+              top: border.hairline,
+              bottom: border.hairline,
+              justifyContent: 'center',
+            }}
+          >
+            {accessory}
+          </View>
+        ) : null}
+      </View>
       {hasError ? (
         <Text variant="meta" tone="danger">
           {error}

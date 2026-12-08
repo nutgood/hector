@@ -1,4 +1,4 @@
-import type { Approval, AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
+import type { Approval, ApprovalStatus, AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native';
@@ -28,6 +28,7 @@ import {
   uploadAttachment,
 } from '../chat-api';
 import { setThreadRunner } from '../runners-api';
+import { secretRequestOf } from '../secrets-api';
 import {
   Button,
   Ellipsis,
@@ -62,6 +63,7 @@ import { MessageBlock, StreamingBlock } from './message-block';
 import { ModelSheet } from './model-sheet';
 import { NewChat } from './new-chat';
 import { type RunnerBinding, RunnerSheet } from './runner-sheet';
+import { SecureCard } from './secure-card';
 import { TakeoverCard } from './takeover-card';
 import { appendStreamEvent } from './tool-parts';
 import { type Decision, type TranscriptTools, TranscriptToolsContext } from './transcript-tools';
@@ -354,6 +356,25 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
     }
   }
 
+  function settleApproval(id: string, status: ApprovalStatus): void {
+    const decidedAt = new Date().toISOString();
+    setLive((current) => {
+      const known = current.approvals.find((item) => item.id === id);
+      const stored = approvals.find((item) => item.id === id);
+      const base = known ?? stored;
+      return base === undefined
+        ? current
+        : { ...current, approvals: upsertApproval(current.approvals, { ...base, status, decidedAt }) };
+    });
+    setStored((current) =>
+      current.map((item) => (item.id === id && item.status === 'pending' ? { ...item, status, decidedAt } : item)),
+    );
+    void reloadApprovals().catch(() => undefined);
+    if (!streaming && threadId !== null) {
+      void settleTurn(threadId).catch(() => undefined);
+    }
+  }
+
   async function saveBinding(binding: RunnerBinding): Promise<void> {
     if (threadId === null) {
       setDraftBinding(binding);
@@ -435,6 +456,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
     approvals,
     deciding,
     decide: (id, decision) => void decide(id, decision),
+    settle: settleApproval,
   };
   const loose = approvals.filter((approval) => approval.callId === null && approval.status === 'pending');
   const binding: RunnerBinding =
@@ -576,8 +598,20 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
                 />
               ))}
               {streamParts !== null ? <StreamingBlock parts={streamParts} model={streamModel} models={models} /> : null}
-              {loose.map((approval) =>
-                approval.kind === 'takeover' ? (
+              {loose.map((approval) => {
+                const secretRequest = secretRequestOf(approval);
+                return secretRequest !== null ? (
+                  <SecureCard
+                    key={approval.id}
+                    approvalId={approval.id}
+                    request={secretRequest}
+                    status={approval.status}
+                    decidedAt={approval.decidedAt}
+                    cancelling={deciding === approval.id}
+                    onCancel={() => void decide(approval.id, 'deny')}
+                    onSettled={(status) => settleApproval(approval.id, status)}
+                  />
+                ) : approval.kind === 'takeover' ? (
                   <TakeoverCard
                     key={approval.id}
                     reason={approval.reason}
@@ -594,8 +628,8 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
                     busy={deciding === approval.id}
                     onDecide={(decision) => void decide(approval.id, decision)}
                   />
-                ),
-              )}
+                );
+              })}
             </TranscriptToolsContext.Provider>
           </BrowserChatContext.Provider>
         </View>
@@ -718,6 +752,7 @@ function viewOf(approval: Approval): ApprovalView {
     reason: approval.reason,
     tool: approval.tool,
     input: approval.input,
+    payload: approval.payload,
     tier: approval.tier,
     tainted: approval.tainted,
     runner: null,

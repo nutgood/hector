@@ -174,8 +174,8 @@ export default function SettingsScreen() {
   }
 
   const available = models.filter((model) => !chain.includes(model.id));
-  const adminOrdinal = '06';
-  const sessionOrdinal = isAdmin ? '07' : '06';
+  const adminOrdinal = '07';
+  const sessionOrdinal = isAdmin ? '08' : '07';
   const runnersMeta = `${runnerSummary(runners)} →`;
   const providerMeta = providerCount === null ? '→' : `${providerCount} configured →`;
 
@@ -294,6 +294,17 @@ export default function SettingsScreen() {
             description="Scheduled prompts and page watches"
             meta="→"
             onPress={() => router.push('/settings/jobs')}
+          />
+        </Index>
+      </Section>
+
+      <Section ordinal="06" label="Vault">
+        <Index>
+          <IndexRow
+            title="Secrets"
+            description="Passwords, keys and connected accounts"
+            meta="→"
+            onPress={() => router.push('/settings/secrets')}
           />
         </Index>
       </Section>

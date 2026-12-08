@@ -491,7 +491,15 @@ test(
     expect(tokenRequests.length).toBe(exchangesBefore);
     expect(await approvalStatus(approvalId)).toBe('pending');
 
-    const fresh = await providerRedirect(await startConnect(alice, approvalId));
+    expect(
+      (await request(alice, '/api/v1/oauth/start', { method: 'POST', body: { approval: approvalId }, bearer: null }))
+        .status,
+    ).toBe(401);
+    const started = await json<{ url: string }>(
+      await request(alice, '/api/v1/oauth/start', { method: 'POST', body: { approval: approvalId } }),
+      200,
+    );
+    const fresh = await providerRedirect(new URL(started.url));
     const connected = await callback(alice, fresh, alice.access);
     expect(connected.status).toBe(200);
     expect((await callback(alice, fresh)).status).toBe(400);

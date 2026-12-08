@@ -1,5 +1,5 @@
 import { HttpError } from '@hector/core';
-import { OAuthCallbackQuery, OAuthStartQuery } from '@hector/protocol';
+import { OAuthCallbackQuery, OAuthStartQuery, OAuthStartRequest, OAuthStartResponse } from '@hector/protocol';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { enforce, RATE_RULES } from '../auth/rate-limit';
@@ -7,7 +7,8 @@ import { authenticateRequest, requireSession } from '../auth/require-session';
 import { readAccessToken } from '../auth/sessions';
 import type { Deps } from '../deps';
 import { rateLimitKey } from '../http/client-ip';
-import type { AppEnv } from '../http/env';
+import type { AppEnv, UserContext } from '../http/env';
+import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
 import { pendingCutoff } from '../tools/approvals';
 import { beginOAuth, completeOAuth, type OAuthCallbackOutcome } from '../vault/oauth';
@@ -23,6 +24,17 @@ export const oauthRouteSpecs = defineRoutes([
     auth: 'session',
     request: { query: OAuthStartQuery },
     responses: { 302: { description: 'Redirect to the provider authorization page' } },
+    errors: [400, 401, 404, 409],
+  },
+  {
+    method: 'post',
+    path: '/api/v1/oauth/start',
+    operationId: 'oauthStartUrl',
+    summary: 'Start the OAuth connect flow and return the provider authorization URL',
+    tag: 'secrets',
+    auth: 'session',
+    request: { body: OAuthStartRequest },
+    responses: { 200: { description: 'The provider authorization URL', schema: OAuthStartResponse } },
     errors: [400, 401, 404, 409],
   },
   {
@@ -66,19 +78,26 @@ async function sessionUserId(deps: Deps, c: Context<AppEnv>): Promise<string | n
   }
 }
 
+async function authorizeUrl(deps: Deps, auth: UserContext | undefined, approval: string): Promise<string> {
+  if (auth === undefined) throw new HttpError(401, 'unauthorized', 'Authentication required');
+  const request = await pendingSecretRequest(deps, auth, approval);
+  if (request.oauth === undefined)
+    throw new HttpError(400, 'bad_request', 'Credential request is not an OAuth request');
+  return beginOAuth(deps, { userId: auth.userId, approvalId: approval, provider: request.oauth });
+}
+
 export function oauthRoutes(deps: Deps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
   routes.use('/api/v1/oauth/start', requireSession(deps));
 
   routes.get('/api/v1/oauth/start', async (c) => {
-    const auth = c.var.auth;
-    if (auth === undefined) throw new HttpError(401, 'unauthorized', 'Authentication required');
     const { approval } = OAuthStartQuery.parse(c.req.query());
-    const request = await pendingSecretRequest(deps, auth, approval);
-    if (request.oauth === undefined)
-      throw new HttpError(400, 'bad_request', 'Credential request is not an OAuth request');
-    const location = await beginOAuth(deps, { userId: auth.userId, approvalId: approval, provider: request.oauth });
-    return c.redirect(location, 302);
+    return c.redirect(await authorizeUrl(deps, c.var.auth, approval), 302);
+  });
+
+  routes.post('/api/v1/oauth/start', async (c) => {
+    const { approval } = await readJson(c, OAuthStartRequest);
+    return c.json(OAuthStartResponse.parse({ url: await authorizeUrl(deps, c.var.auth, approval) }));
   });
 
   routes.get('/api/v1/oauth/callback', async (c) => {

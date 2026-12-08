@@ -148,6 +148,12 @@ export type SecretRequestParam = z.infer<typeof SecretRequestParam>;
 export const OAuthStartQuery = z.strictObject({ approval: z.uuid() });
 export type OAuthStartQuery = z.infer<typeof OAuthStartQuery>;
 
+export const OAuthStartRequest = z.strictObject({ approval: z.uuid() });
+export type OAuthStartRequest = z.infer<typeof OAuthStartRequest>;
+
+export const OAuthStartResponse = z.object({ url: z.string() });
+export type OAuthStartResponse = z.infer<typeof OAuthStartResponse>;
+
 export const OAuthCallbackQuery = z.object({
   code: z.string().min(1).max(4096).optional(),
   state: z.string().min(1).max(256).optional(),
