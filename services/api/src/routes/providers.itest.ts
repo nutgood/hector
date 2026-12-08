@@ -584,6 +584,18 @@ describe('provider probe', () => {
         expect(fake.authHeaders().at(-1)).toBe(`Bearer ${apiKey}`);
         expect(stored.text).not.toContain(apiKey);
 
+        const elsewhere = startFakeProvider();
+        try {
+          const redirected = await probe(admin, {
+            providerId: created.provider.id,
+            baseUrl: `${elsewhere.baseUrl}/v1`,
+          });
+          expect(redirected.res.status).toBe(200);
+          expect(elsewhere.authHeaders()).not.toContain(`Bearer ${apiKey}`);
+        } finally {
+          elsewhere.stop();
+        }
+
         const rejected = await probe(admin, {
           kind: 'openai_compatible',
           baseUrl: `${fake.baseUrl}/v1`,

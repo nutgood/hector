@@ -296,7 +296,9 @@ export function providersRoutes(deps: Deps): Hono<AppEnv> {
       if (body.baseUrl === undefined) {
         baseUrl = stored.baseUrl;
       }
-      if (body.apiKey === undefined) {
+      // the stored key only ever goes to the stored endpoint, so a probe can't redirect it elsewhere
+      const sameEndpoint = kind === mapKind(stored.kind) && baseUrl === stored.baseUrl;
+      if (body.apiKey === undefined && sameEndpoint) {
         apiKey = await storedApiKey(deps, body.providerId);
       }
       runnerId = stored.runnerId;
