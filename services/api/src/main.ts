@@ -194,6 +194,7 @@ async function runEgress(config: Config): Promise<void> {
     secretKey,
     audit: createAuditWriter(db, systemClock, logger),
     port: config.egressPort,
+    testOriginMap: config.egressTestOriginMap,
   });
   logger.info({ port: egress.port }, 'egress listening');
   let closing = false;

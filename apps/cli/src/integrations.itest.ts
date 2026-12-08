@@ -13,6 +13,7 @@ import {
   type MockStepScript,
   startMockModelServer,
 } from '../../../packages/agent-core/src/test-mock-server';
+import { type FakeCaldav, SEEDED_EVENTS, startFakeCaldav } from '../../../scripts/fake-caldav';
 import { createAuditWriter } from '../../../services/api/src/audit';
 import { type CatalogEntry, defaultCatalogDir, loadCatalog } from '../../../services/api/src/integrations/catalog';
 import type { K8sObject } from '../../../services/api/src/k8s/client';
@@ -37,6 +38,9 @@ const NAMESPACE = 'hector-sandbox';
 const TARGET_HOST = 'httpbin.org';
 const OWNER_TOKEN = 'owner-echo-token-31415926';
 const MEMBER_TOKEN = 'member-echo-token-27182818';
+const FASTMAIL_ORIGIN = 'https://caldav.fastmail.com';
+const FASTMAIL_USER = 'carol@fastmail.test';
+const FASTMAIL_PASSWORD = 'carol-app-password-5150';
 
 interface ChatEvent {
   type: string;
@@ -68,6 +72,9 @@ let reaper: SandboxReaper | undefined;
 let catalog: CatalogEntry[] = [];
 let owner: Actor;
 let member: Actor;
+let carol: Actor;
+let caldav: FakeCaldav;
+let ctx: ReturnType<typeof testDeps>;
 let modelCount = 0;
 const clock = new FakeClock();
 const clusterClock = new FakeClock();
@@ -245,6 +252,7 @@ beforeAll(async () => {
     },
   });
   targetUrl = `http://${TARGET_HOST}:${target.port}/anything`;
+  caldav = startFakeCaldav({ username: FASTMAIL_USER, password: FASTMAIL_PASSWORD });
   egress = await startEgress({
     db: tdb.auth,
     clock,
@@ -255,6 +263,7 @@ beforeAll(async () => {
     hostname: '127.0.0.1',
     resolver: async () => [{ address: '127.0.0.1', family: 4 }],
     trustedOrigins: [`http://${TARGET_HOST}:${target.port}`],
+    testOriginMap: { [FASTMAIL_ORIGIN]: caldav.origin },
   });
 
   broker = startBroker({
@@ -276,7 +285,7 @@ beforeAll(async () => {
   });
   reaper = createSandboxReaper({ db: tdb.auth, k8s, clock: clusterClock, logger, namespace: NAMESPACE });
   const brokerClient = createBrokerClient({ url: brokerUrl, token: testInternalToken });
-  const ctx = testDeps({
+  ctx = testDeps({
     clock,
     db: { app: tdb.app, auth: tdb.auth },
     broker: brokerClient,
@@ -306,6 +315,8 @@ beforeAll(async () => {
     userId: memberId,
     access: (await seedSession(tdb.auth, { userId: memberId, now: clock.now() })).accessToken,
   };
+  const carolId = await seedUser(tdb.auth, { role: 'member' });
+  carol = { userId: carolId, access: (await seedSession(tdb.auth, { userId: carolId, now: clock.now() })).accessToken };
   const provider = await json<{ provider: { id: string } }>(
     await request(owner, '/api/v1/admin/providers', {
       method: 'POST',
@@ -336,6 +347,7 @@ afterAll(async () => {
   await broker?.stop();
   await egress?.stop();
   await target?.stop(true);
+  await caldav?.stop();
   mock.stop();
   await tdb?.close();
   await rm(root, { recursive: true, force: true });
@@ -617,6 +629,127 @@ test(
     await json(await request(member, '/api/v1/integrations/echo-http', { method: 'PATCH', body: { enabled: false } }));
     expect(await activeTokens(member.userId)).toBe(0);
     expect(k8s.names('pods')).toEqual([]);
+  },
+  TIMEOUT_MS,
+);
+
+function auditActions(userId: string): string[] {
+  return ctx.auditEvents
+    .filter((event) => event.subjectUserId === userId && event.action.startsWith('integration.'))
+    .map((event) => event.action);
+}
+
+test(
+  'fastmail-calendar from the catalog: the secure card stores the app password, the install asks, events come through the proxy',
+  async () => {
+    const setup = await turn(carol, [
+      toolCall('fs', 'secrets_request', {
+        name: 'fastmail-app-password',
+        kind: 'fields',
+        purpose: 'Fastmail app password for your calendar',
+        allowedHosts: ['caldav.fastmail.com'],
+        fields: [
+          { name: 'username', label: 'Fastmail email', secret: false },
+          { name: 'password', label: 'App password', secret: true },
+        ],
+        integration: 'fastmail-calendar',
+      }),
+      toolCall('fi', 'integration_install', { name: 'fastmail-calendar' }),
+    ]);
+    const card = await setup.stream.until('approval-request');
+    expect(card).toMatchObject({ kind: 'secret' });
+    await json(
+      await request(carol, `/api/v1/secrets/requests/${String(card.approvalId)}`, {
+        method: 'POST',
+        body: { fields: { username: FASTMAIL_USER, password: FASTMAIL_PASSWORD } },
+      }),
+    );
+    const ask = await setup.stream.until('approval-request');
+    expect(ask).toMatchObject({ kind: 'install', tier: 4, payload: { name: 'fastmail-calendar', version: '1.0.0' } });
+    const payload = z.object({ versionId: z.uuid(), summary: z.string() }).parse(ask.payload);
+    expect(payload.summary).toContain('caldav.fastmail.com');
+    await json(
+      await request(carol, '/api/v1/integrations/fastmail-calendar/install', {
+        method: 'POST',
+        body: { versionId: payload.versionId },
+      }),
+    );
+    await setup.stream.rest();
+    const [stored, installed] = await results(carol, setup.threadId);
+    expect(stored).toMatchObject({ isError: false, output: { handle: 'secret://fastmail-app-password' } });
+    expect(installed).toMatchObject({ isError: false, output: { installed: 'fastmail-calendar', version: '1.0.0' } });
+
+    const before = caldav.requests.length;
+    const listed = await turn(carol, [
+      toolCall('fe', 'fastmail-calendar__events_list', { from: '2026-12-01', to: '2026-12-31' }),
+    ]);
+    const events = await listed.stream.rest();
+    expect(events.some((event) => event.type === 'approval-request')).toBe(false);
+    const [got] = await results(carol, listed.threadId);
+    expect(got?.isError).toBe(false);
+    const text = got?.output?.text ?? '';
+    for (const title of Object.values(SEEDED_EVENTS)) expect(text).toContain(title);
+    expect(text).not.toContain(FASTMAIL_PASSWORD);
+    expect(text).not.toContain(Buffer.from(`${FASTMAIL_USER}:${FASTMAIL_PASSWORD}`).toString('base64'));
+    expect(caldav.requests.slice(before).map((item) => item.method)).toEqual([
+      'PROPFIND',
+      'PROPFIND',
+      'PROPFIND',
+      'PROPFIND',
+      'REPORT',
+      'REPORT',
+    ]);
+    expect(auditActions(carol.userId)).toEqual(['integration.install']);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'fastmail-calendar event_create asks at tier 3 and creates the event on the server',
+  async () => {
+    const create = await turn(carol, [
+      toolCall('fc', 'fastmail-calendar__event_create', {
+        calendarUrl: 'personal/',
+        title: 'Piano lesson',
+        start: '2026-12-16T17:00:00Z',
+        end: '2026-12-16T18:00:00Z',
+        location: 'Music school',
+      }),
+    ]);
+    const ask = await create.stream.until('approval-request');
+    expect(ask).toMatchObject({ kind: 'tool', tool: 'fastmail-calendar__event_create', tier: 3 });
+    await json(
+      await request(carol, `/api/v1/approvals/${String(ask.approvalId)}`, {
+        method: 'POST',
+        body: { decision: 'approve' },
+      }),
+    );
+    await create.stream.rest();
+    const [created] = await results(carol, create.threadId);
+    expect(created?.isError).toBe(false);
+    expect(created?.output?.text).toContain('Piano lesson');
+    const piano = caldav.stored('personal').find((ics) => ics.includes('SUMMARY:Piano lesson'));
+    expect(piano).toContain('DTSTART:20261216T170000Z');
+    expect(piano).toContain('LOCATION:Music school');
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'publishing and uninstalling an integration write audit rows, and uninstalling revokes its egress token',
+  async () => {
+    expect(await activeTokens(carol.userId)).toBe(1);
+    await json(
+      await request(carol, '/api/v1/integrations/fastmail-calendar', { method: 'PATCH', body: { published: true } }),
+    );
+    const removed = await request(carol, '/api/v1/integrations/fastmail-calendar', { method: 'DELETE' });
+    expect(removed.status).toBe(204);
+    expect(await activeTokens(carol.userId)).toBe(0);
+    expect(auditActions(carol.userId)).toEqual(['integration.install', 'integration.publish', 'integration.uninstall']);
+    expect(ctx.auditEvents.filter((event) => event.action === 'integration.uninstall').at(-1)?.data).toEqual({
+      name: 'fastmail-calendar',
+      deleted: true,
+    });
   },
   TIMEOUT_MS,
 );

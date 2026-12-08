@@ -2,8 +2,9 @@ import { open } from '@hector/core';
 import { and, type Db, eq, inArray, isNull, secrets } from '@hector/db';
 import { hostAllowed } from './egress-policy';
 import { accessToken, type TokenDeps } from './oauth';
-import type { PlaceholderRef } from './placeholders';
-import { decodeMaterial, type SecretMaterial } from './store';
+import { BASIC_PASSWORD_FIELD, BASIC_USERNAME_FIELD, basicCredentials, type PlaceholderRef } from './placeholders';
+import type { RedactionEntry } from './redact';
+import { decodeMaterial, type SecretMaterial, secretHandle } from './store';
 
 export interface SecretUseScope {
   userId: string;
@@ -13,7 +14,13 @@ export interface SecretUseScope {
 
 export interface ResolvedPlaceholders {
   values: Map<string, string>;
+  redactions: RedactionEntry[];
   used: { id: string; name: string }[];
+}
+
+interface PlaceholderValue {
+  value: string;
+  redact: string[];
 }
 
 interface UsableSecret {
@@ -22,19 +29,35 @@ interface UsableSecret {
   material: SecretMaterial;
 }
 
+function fieldString(material: SecretMaterial, field: string): string | null {
+  if (!('fields' in material)) return null;
+  const value = material.fields[field];
+  return typeof value === 'string' ? value : null;
+}
+
+function basicValue(secret: UsableSecret): PlaceholderValue | null {
+  if (secret.kind !== 'fields') return null;
+  const username = fieldString(secret.material, BASIC_USERNAME_FIELD);
+  const password = fieldString(secret.material, BASIC_PASSWORD_FIELD);
+  if (username === null || password === null) return null;
+  const value = basicCredentials(username, password);
+  // the username is left unredacted: CalDAV and similar servers echo it in every href
+  return { value, redact: [value, password] };
+}
+
 async function placeholderValue(
   deps: TokenDeps,
   secret: UsableSecret,
-  field: string | undefined,
-): Promise<string | null> {
+  ref: PlaceholderRef,
+): Promise<PlaceholderValue | null> {
+  if (ref.basic) return basicValue(secret);
   const { material } = secret;
-  if ('value' in material) return field === undefined ? material.value : null;
+  const { field } = ref;
+  if ('value' in material) return field === undefined ? { value: material.value, redact: [material.value] } : null;
   if (field === undefined) return null;
-  if (secret.kind === 'oauth') {
-    return field === 'access_token' ? accessToken(deps, secret.id) : null;
-  }
-  const value = material.fields[field];
-  return typeof value === 'string' ? value : null;
+  if (secret.kind === 'oauth' && field !== 'access_token') return null;
+  const value = secret.kind === 'oauth' ? await accessToken(deps, secret.id) : fieldString(material, field);
+  return value === null ? null : { value, redact: [value] };
 }
 
 async function usableSecrets(
@@ -75,17 +98,19 @@ export async function resolvePlaceholders(
   const usable = await usableSecrets(deps, scope, names);
   if (usable === null) return null;
   const values = new Map<string, string>();
+  const redactions: RedactionEntry[] = [];
   for (const ref of refs) {
     const secret = usable.get(ref.name);
-    const value = secret === undefined ? null : await placeholderValue(deps, secret, ref.field);
-    if (value === null) return null;
-    values.set(ref.key, value);
+    const resolved = secret === undefined ? null : await placeholderValue(deps, secret, ref);
+    if (resolved === null) return null;
+    values.set(ref.key, resolved.value);
+    redactions.push({ handle: secretHandle(ref.name), values: resolved.redact });
   }
   const used = names.flatMap((name) => {
     const secret = usable.get(name);
     return secret === undefined ? [] : [{ id: secret.id, name }];
   });
-  return { values, used };
+  return { values, redactions, used };
 }
 
 export async function markSecretsUsed(db: Db, ids: string[], at: Date): Promise<void> {

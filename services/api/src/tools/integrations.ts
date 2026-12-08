@@ -9,7 +9,14 @@ import {
 } from '@hector/protocol';
 import { z } from 'zod';
 import { callIntegrationTool, launchFor } from '../integrations/call';
-import { applyInstall, installedFor, installPayload, postUpdateNotice, resolveTarget } from '../integrations/install';
+import {
+  applyInstall,
+  auditPublish,
+  installedFor,
+  installPayload,
+  postUpdateNotice,
+  resolveTarget,
+} from '../integrations/install';
 import {
   ensureOwnIntegration,
   findOwnIntegration,
@@ -215,7 +222,9 @@ const publishTool: ToolDefinition = {
       const integration = await findOwnIntegration(tx, ctx.auth.userId, name);
       return integration !== null && (await setPublished(tx, ctx.auth.userId, integration.id, true));
     });
-    return published ? { output: { published: name }, isError: false } : toolError('not_found');
+    if (!published) return toolError('not_found');
+    await auditPublish(ctx.deps, ctx.auth, name, true);
+    return { output: { published: name }, isError: false };
   },
 };
 

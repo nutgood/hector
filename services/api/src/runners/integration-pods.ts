@@ -25,6 +25,7 @@ export const INTEGRATION_ROLE = 'integration';
 export const INTEGRATION_VERSION_LABEL = 'hector.io/integration-version';
 export const INTEGRATION_USER_LABEL = 'hector.io/user-id';
 export const INTEGRATION_NAME_LABEL = 'hector.io/integration';
+export const INTEGRATION_ID_LABEL = 'hector.io/integration-id';
 export const INTEGRATION_SELECTOR = `${SANDBOX_SELECTOR},${ROLE_LABEL}=${INTEGRATION_ROLE}`;
 export const INTEGRATION_MCP_SERVER = 'integration';
 export const INTEGRATION_APP_DIR = 'app';
@@ -73,6 +74,7 @@ export function integrationLabels(runnerId: string, launch: Omit<IntegrationLaun
     [RUNNER_ID_LABEL]: runnerId,
     [INTEGRATION_USER_LABEL]: launch.userId,
     [INTEGRATION_NAME_LABEL]: launch.name,
+    [INTEGRATION_ID_LABEL]: launch.integrationId,
     [INTEGRATION_VERSION_LABEL]: launch.versionId,
   };
 }
@@ -145,7 +147,7 @@ export function createIntegrationPods(opts: IntegrationPodOptions): IntegrationP
   async function removePod(runnerId: string, target: IntegrationPodTarget): Promise<void> {
     await k8s.delete('pods', namespace, sandboxName(runnerId));
     await k8s.delete('secrets', namespace, sandboxName(runnerId));
-    await revokeEgressTokens(db, clock, target.userId, target.name);
+    await revokeEgressTokens(db, clock, target.userId, target.integrationId);
   }
 
   async function waitGone(runnerId: string): Promise<void> {
@@ -158,10 +160,11 @@ export function createIntegrationPods(opts: IntegrationPodOptions): IntegrationP
   async function launch(runnerId: string, input: IntegrationLaunch): Promise<void> {
     const token = generateToken('runner');
     if (!(await rotateSandboxToken(db, runnerId, token))) throw unavailable();
-    await revokeEgressTokens(db, clock, input.userId, input.name);
+    await revokeEgressTokens(db, clock, input.userId, input.integrationId);
     const egress = await mintEgressToken(db, clock, {
       userId: input.userId,
       integration: input.name,
+      integrationId: input.integrationId,
       allowedHosts: input.manifest.allowedHosts,
       versionId: input.versionId,
     });
@@ -225,7 +228,7 @@ export function createIntegrationPods(opts: IntegrationPodOptions): IntegrationP
         integrationId: target.integrationId,
       });
       if (runnerId === null) {
-        await revokeEgressTokens(db, clock, target.userId, target.name);
+        await revokeEgressTokens(db, clock, target.userId, target.integrationId);
         return;
       }
       await removePod(runnerId, target);

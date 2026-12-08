@@ -52,6 +52,7 @@ test('minimal production config applies every default', () => {
     brokerPort: 8081,
     egressUrl: undefined,
     egressPort: 8090,
+    egressTestOriginMap: {},
     sandbox: { enabled: false, namespace: 'hector-sandbox', image: undefined, storageClass: undefined },
     push: { vapid: undefined, expoAccessToken: undefined },
   });
@@ -83,6 +84,8 @@ test('every value can be overridden', () => {
     HECTOR_BROKER_PORT: '9091',
     HECTOR_EGRESS_URL: 'http://hector-egress:8090/',
     HECTOR_EGRESS_PORT: '9092',
+    HECTOR_EGRESS_TEST_ORIGIN_MAP:
+      'https://caldav.fastmail.com=http://fake-caldav.smoke.svc:8080/, https://a.example=https://b.example',
     HECTOR_SANDBOX_ENABLED: 'true',
     HECTOR_SANDBOX_NAMESPACE: 'sandboxes',
     HECTOR_SANDBOX_IMAGE: 'hector-sandbox:dev',
@@ -120,6 +123,10 @@ test('every value can be overridden', () => {
     brokerPort: 9091,
     egressUrl: 'http://hector-egress:8090',
     egressPort: 9092,
+    egressTestOriginMap: {
+      'https://caldav.fastmail.com': 'http://fake-caldav.smoke.svc:8080',
+      'https://a.example': 'https://b.example',
+    },
     sandbox: { enabled: true, namespace: 'sandboxes', image: 'hector-sandbox:dev', storageClass: 'fast' },
     push: { vapid: undefined, expoAccessToken: undefined },
   });
@@ -206,6 +213,16 @@ const invalidCases: [string, Record<string, string>, string][] = [
   ['HECTOR_BROKER_PORT too big', { ...minimal, HECTOR_BROKER_PORT: '65536' }, 'HECTOR_BROKER_PORT'],
   ['HECTOR_EGRESS_URL with path', { ...minimal, HECTOR_EGRESS_URL: 'http://egress:8090/fetch' }, 'HECTOR_EGRESS_URL'],
   ['HECTOR_EGRESS_PORT zero', { ...minimal, HECTOR_EGRESS_PORT: '0' }, 'HECTOR_EGRESS_PORT'],
+  [
+    'HECTOR_EGRESS_TEST_ORIGIN_MAP without target',
+    { ...minimal, HECTOR_EGRESS_TEST_ORIGIN_MAP: 'https://caldav.fastmail.com' },
+    'HECTOR_EGRESS_TEST_ORIGIN_MAP',
+  ],
+  [
+    'HECTOR_EGRESS_TEST_ORIGIN_MAP with path',
+    { ...minimal, HECTOR_EGRESS_TEST_ORIGIN_MAP: 'https://caldav.fastmail.com=http://fake:8080/dav' },
+    'HECTOR_EGRESS_TEST_ORIGIN_MAP',
+  ],
   [
     'HECTOR_VAPID_PRIVATE_KEY missing',
     { ...minimal, HECTOR_VAPID_PUBLIC_KEY: vapidPublic },

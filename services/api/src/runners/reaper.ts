@@ -2,7 +2,7 @@ import type { Clock, Logger } from '@hector/core';
 import type { Db } from '@hector/db';
 import type { K8sClient, K8sObject } from '../k8s/client';
 import { revokeEgressTokens } from '../vault/egress-tokens';
-import { INTEGRATION_NAME_LABEL, INTEGRATION_ROLE, INTEGRATION_USER_LABEL, ROLE_LABEL } from './integration-pods';
+import { INTEGRATION_ID_LABEL, INTEGRATION_ROLE, INTEGRATION_USER_LABEL, ROLE_LABEL } from './integration-pods';
 import { RUNNER_ID_LABEL, SANDBOX_SELECTOR, sandboxName } from './sandbox';
 import { activeSandboxRunners } from './store';
 
@@ -52,9 +52,9 @@ export function createSandboxReaper(opts: ReaperOptions): SandboxReaper {
     await k8s.delete('pods', namespace, sandboxName(runnerId));
     await k8s.delete('secrets', namespace, sandboxName(runnerId));
     const userId = pod?.metadata.labels?.[INTEGRATION_USER_LABEL];
-    const integration = pod?.metadata.labels?.[INTEGRATION_NAME_LABEL];
-    if (isIntegration(pod) && userId !== undefined && integration !== undefined) {
-      await revokeEgressTokens(db, clock, userId, integration);
+    const integrationId = pod?.metadata.labels?.[INTEGRATION_ID_LABEL];
+    if (isIntegration(pod) && userId !== undefined && integrationId !== undefined) {
+      await revokeEgressTokens(db, clock, userId, integrationId);
     }
   }
 

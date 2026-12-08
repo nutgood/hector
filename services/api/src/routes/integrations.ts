@@ -21,7 +21,7 @@ import type { Deps } from '../deps';
 import type { AppEnv, UserContext } from '../http/env';
 import { readJson, readQuery } from '../http/validate';
 import { diffVersions } from '../integrations/diff';
-import { applyInstall, resolveTarget } from '../integrations/install';
+import { applyInstall, auditPublish, resolveTarget } from '../integrations/install';
 import {
   deleteInstall,
   deleteIntegration,
@@ -243,6 +243,7 @@ export function integrationsRoutes(deps: Deps): Hono<AppEnv> {
         throw new HttpError(404, 'not_found', 'Integration is not installed');
       }
     });
+    if (published !== undefined) await auditPublish(deps, auth, integration.name, published);
     if (enabled === false) {
       await deps.integrationPods?.stop({ userId: auth.userId, integrationId: integration.id, name: integration.name });
     }
@@ -256,11 +257,19 @@ export function integrationsRoutes(deps: Deps): Hono<AppEnv> {
     await deps.integrationPods?.stop({ userId: auth.userId, integrationId: integration.id, name: integration.name });
     const removed = await withUser(deps.db.app, auth, async (tx) => {
       if ((await findOwnIntegration(tx, auth.userId, name)) !== null) {
-        return deleteIntegration(tx, auth.userId, integration.id);
+        return (await deleteIntegration(tx, auth.userId, integration.id)) ? 'deleted' : null;
       }
-      return deleteInstall(tx, auth.userId, integration.id);
+      return (await deleteInstall(tx, auth.userId, integration.id)) ? 'uninstalled' : null;
     });
-    if (!removed) throw new HttpError(404, 'not_found', 'Integration is not installed');
+    if (removed === null) throw new HttpError(404, 'not_found', 'Integration is not installed');
+    await deps.audit.write({
+      action: 'integration.uninstall',
+      actorUserId: auth.userId,
+      subjectUserId: auth.userId,
+      ip: c.var.clientIp,
+      userAgent: c.req.header('User-Agent') ?? null,
+      data: { name, deleted: removed === 'deleted' },
+    });
     return c.body(null, 204);
   });
 

@@ -13,6 +13,8 @@ import { mintEgressToken, revokeEgressTokens } from './egress-tokens';
 
 const TIMEOUT_MS = 60_000;
 const INTEGRATION = 'fastmail-calendar';
+const INTEGRATION_ID = crypto.randomUUID();
+const MAPPED_ORIGIN = 'https://caldav.fastmail.com';
 const LOCAL_HOST = '127.0.0.1';
 const PRIVATE_HOST = 'internal.example.com';
 const MAIL_PASSWORD = 'hunter22-fastmail-app-pass';
@@ -95,7 +97,13 @@ async function insertSecret(
 }
 
 async function tokenFor(userId: string, allowedHosts: string[] = [LOCAL_HOST], ttlMs?: number): Promise<string> {
-  const minted = await mintEgressToken(tdb.auth, clock, { userId, integration: INTEGRATION, allowedHosts, ttlMs });
+  const minted = await mintEgressToken(tdb.auth, clock, {
+    userId,
+    integration: INTEGRATION,
+    integrationId: INTEGRATION_ID,
+    allowedHosts,
+    ttlMs,
+  });
   return minted.token;
 }
 
@@ -151,6 +159,7 @@ beforeAll(async () => {
     hostname: LOCAL_HOST,
     resolver,
     trustedOrigins: [targetOrigin],
+    testOriginMap: { [MAPPED_ORIGIN]: targetOrigin },
     tokenFetch,
   });
   await insertSecret(aliceId, 'mail', 'password', MAIL_PASSWORD);
@@ -245,6 +254,44 @@ test(
 );
 
 test(
+  'basic placeholders send base64 of username:password and redact it, but not the username, from the response',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const before = received.length;
+    const res = await proxyFetch(token, {
+      method: 'POST',
+      headers: { Authorization: 'Basic {{basic:caldav}}' },
+      body: `/dav/principals/user/${CALDAV_USER}/`,
+    });
+    expect(res.status).toBe(200);
+    const encoded = Buffer.from(`${CALDAV_USER}:${CALDAV_PASSWORD}`).toString('base64');
+    expect(received.slice(before).map((request) => request.headers.authorization)).toEqual([`Basic ${encoded}`]);
+    const text = await res.text();
+    expect(text).not.toContain(encoded);
+    expect(JSON.parse(text)).toMatchObject({
+      authorization: 'Basic secret://caldav',
+      body: `/dav/principals/user/${CALDAV_USER}/`,
+    });
+    expect(res.headers.get('x-echo')).toBe('Basic secret://caldav');
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'the test origin map sends an https origin to its mapped origin without the public-address check',
+  async () => {
+    const token = await tokenFor(aliceId, ['caldav.fastmail.com']);
+    const before = received.length;
+    const res = await proxyFetch(token, { url: `${MAPPED_ORIGIN}/dav/principals/?depth=0`, method: 'PROPFIND' });
+    expect(res.status).toBe(207);
+    expect(received.slice(before).map((request) => [request.method, request.path])).toEqual([
+      ['PROPFIND', '/dav/principals/?depth=0'],
+    ]);
+  },
+  TIMEOUT_MS,
+);
+
+test(
   'requests without placeholders pass through and redirects are returned as-is',
   async () => {
     const token = await tokenFor(aliceId);
@@ -329,6 +376,12 @@ const refusals: Record<string, RefusalCase> = {
     status: 403,
     code: 'secret_not_allowed',
   },
+  'basic credentials from a password secret': {
+    token: () => tokenFor(aliceId),
+    input: { headers: { Authorization: 'Basic {{basic:mail}}' } },
+    status: 403,
+    code: 'secret_not_allowed',
+  },
   'oauth refresh token': {
     token: () => tokenFor(aliceId),
     input: { headers: { 'X-Key': '{{secret:google.refresh_token}}' } },
@@ -349,7 +402,8 @@ const refusals: Record<string, RefusalCase> = {
     token: async () => {
       const userId = await seedUser(tdb.auth, { role: 'member' });
       const token = await tokenFor(userId);
-      expect(await revokeEgressTokens(tdb.auth, clock, userId, INTEGRATION)).toBe(1);
+      expect(await revokeEgressTokens(tdb.auth, clock, userId, crypto.randomUUID())).toBe(0);
+      expect(await revokeEgressTokens(tdb.auth, clock, userId, INTEGRATION_ID)).toBe(1);
       return token;
     },
     input: {},
@@ -513,11 +567,13 @@ test(
     const minted = await mintEgressToken(tdb.auth, clock, {
       userId: aliceId,
       integration: INTEGRATION,
+      integrationId: INTEGRATION_ID,
       allowedHosts: ['caldav.fastmail.com'],
     });
     expect(minted.token).toMatch(/^hce_[A-Za-z0-9_-]{43}$/);
     const rows = await tdb.auth.select().from(egressTokens).where(eq(egressTokens.id, minted.id));
     expect(rows[0]?.integration).toBe(INTEGRATION);
+    expect(rows[0]?.integrationId).toBe(INTEGRATION_ID);
     expect(rows[0]?.versionId).toBeNull();
     expect(rows[0]?.allowedHosts).toEqual(['caldav.fastmail.com']);
     expect(Buffer.from(rows[0]?.tokenHash ?? new Uint8Array()).toString('utf8')).not.toContain(minted.token);

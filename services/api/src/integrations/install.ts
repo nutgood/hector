@@ -104,7 +104,22 @@ export async function applyInstall(deps: Deps, auth: UserContext, target: Integr
     await archiveApprovalBlockers(tx, ids, now);
     return ids;
   });
+  await deps.audit.write({
+    action: 'integration.install',
+    actorUserId: auth.userId,
+    subjectUserId: auth.userId,
+    data: { name: target.integration.name, version: target.version.version, versionId: target.version.id },
+  });
   for (const approvalId of resolved) deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId });
+}
+
+export async function auditPublish(deps: Deps, auth: UserContext, name: string, published: boolean): Promise<void> {
+  await deps.audit.write({
+    action: 'integration.publish',
+    actorUserId: auth.userId,
+    subjectUserId: auth.userId,
+    data: { name, published },
+  });
 }
 
 export async function postUpdateNotice(deps: Deps, auth: UserContext, target: IntegrationTarget): Promise<void> {

@@ -25,7 +25,6 @@ import { type EgressGrant, findEgressGrant } from './egress-tokens';
 import { OAuthReconnectRequiredError, OAuthTokenError, type TokenDeps } from './oauth';
 import { placeholderRefs, substitutePlaceholders } from './placeholders';
 import { createRedactor, createStreamRedactor, type RedactionEntry } from './redact';
-import { secretHandle } from './store';
 
 export const MAX_FETCH_BODY_BYTES = 1024 * 1024;
 export const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
@@ -44,6 +43,7 @@ export interface EgressOptions {
   hostname?: string;
   resolver?: HostResolver;
   trustedOrigins?: readonly string[];
+  testOriginMap?: Readonly<Record<string, string>>;
   tokenFetch?: typeof fetch;
 }
 
@@ -148,17 +148,11 @@ function pinnedLookup(pinned: PublicAddress) {
   };
 }
 
-function redactionEntries(resolved: ResolvedPlaceholders | null): RedactionEntry[] {
-  if (resolved === null) return [];
-  return [...resolved.values].map(([key, value]) => ({
-    handle: secretHandle(key.split('.')[0] ?? key),
-    values: [value],
-  }));
-}
-
 export async function startEgress(opts: EgressOptions): Promise<RunningEgress> {
   const { db, clock, logger, secretKey, audit } = opts;
   const trustedOrigins = opts.trustedOrigins ?? [];
+  const testOriginMap = new Map(Object.entries(opts.testOriginMap ?? {}));
+  if (testOriginMap.size > 0) logger.warn({ origins: [...testOriginMap.keys()] }, 'egress test origin map is set');
   const web: WebOverrides = {};
   if (opts.resolver !== undefined) web.resolver = opts.resolver;
   if (opts.tokenFetch !== undefined) web.fetch = opts.tokenFetch;
@@ -271,22 +265,26 @@ export async function startEgress(opts: EgressOptions): Promise<RunningEgress> {
     if (!hostAllowed(host, grant.allowedHosts)) throw new EgressFailure('host_not_allowed');
     const { headers, body, resolved } = await substitute(grant, host, envelope);
     if (!Object.values(headers).every(isSafeHeaderValue)) throw new EgressFailure('invalid_request');
-    const pinned = target.trusted ? await trustedAddress(host) : await pin(host);
+    const mapped = testOriginMap.get(target.url.origin);
+    const destination =
+      mapped === undefined ? target.url : new URL(`${target.url.pathname}${target.url.search}`, mapped);
+    let pinned: PublicAddress | undefined;
+    if (mapped === undefined) pinned = target.trusted ? await trustedAddress(host) : await pin(host);
     const outbound = outboundHeaders(headers);
     if (body !== undefined) outbound.push(['content-length', String(Buffer.byteLength(body))]);
     if (resolved !== null) await recordUse(grant, host, resolved);
-    const entries = redactionEntries(resolved);
+    const entries = resolved?.redactions ?? [];
     const requestOptions: https.RequestOptions = {
       method: envelope.method,
-      hostname: target.url.hostname,
-      port: target.url.port === '' ? undefined : Number(target.url.port),
-      path: `${target.url.pathname}${target.url.search}`,
+      hostname: destination.hostname,
+      port: destination.port === '' ? undefined : Number(destination.port),
+      path: `${destination.pathname}${destination.search}`,
       headers: Object.fromEntries(outbound),
       servername: pinned === undefined || net.isIP(host) !== 0 ? undefined : host,
       lookup: pinned === undefined ? undefined : pinnedLookup(pinned),
       agent: false,
     };
-    const client = target.url.protocol === 'https:' ? https : http;
+    const client = destination.protocol === 'https:' ? https : http;
     await new Promise<void>((resolve) => {
       const upstream = client.request(requestOptions, (response) => {
         relay(response, res, entries, (status) => {

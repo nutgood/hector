@@ -26,3 +26,9 @@ sandbox:
   image:
     repository: hector-sandbox
     tag: dev
+egress:
+  testOriginMap:
+    - from: https://caldav.fastmail.com
+      to: http://fake-caldav.hector-smoke.svc:8080
+      namespace: hector-smoke
+      port: 8080

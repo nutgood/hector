@@ -1,0 +1,1 @@
+ALTER TABLE "egress_tokens" ADD COLUMN "integration_id" uuid;

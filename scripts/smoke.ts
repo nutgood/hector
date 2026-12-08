@@ -391,7 +391,19 @@ function lastAssistant(messages: Message[]): Message {
   return assistant;
 }
 
-async function streamChatTurn(bearer: string, threadId: string, content: string): Promise<StreamEvent[]> {
+type ApprovalRequestEvent = Extract<StreamEvent, { type: 'approval-request' }>;
+
+interface TurnOptions {
+  timeoutMs?: number;
+  onApproval?: (event: ApprovalRequestEvent) => Promise<void>;
+}
+
+async function streamChatTurn(
+  bearer: string,
+  threadId: string,
+  content: string,
+  opts: TurnOptions = {},
+): Promise<StreamEvent[]> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${bearer}`,
     'content-type': 'application/json',
@@ -404,7 +416,7 @@ async function streamChatTurn(bearer: string, threadId: string, content: string)
     headers,
     body: JSON.stringify({ content, attachmentIds: [] }),
     tls: { rejectUnauthorized: false, serverName: transport.serverName },
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 60000),
   });
   if (res.status !== 200) {
     fail(`POST /api/v1/threads/${threadId}/messages: expected 200, got ${res.status} ${await res.text()}`);
@@ -439,6 +451,10 @@ async function streamChatTurn(bearer: string, threadId: string, content: string)
         fail(`SSE data line is not a StreamEvent: ${line}`);
       }
       events.push(parsed.data);
+      if (parsed.data.type === 'approval-request') {
+        if (opts.onApproval === undefined) fail(`unexpected approval request: ${line}`);
+        await opts.onApproval(parsed.data);
+      }
       if (parsed.data.type === 'finish' || parsed.data.type === 'error') {
         await reader.cancel();
         return events;
@@ -490,6 +506,94 @@ async function ensureMockModel(bearer: string, model: string): Promise<string> {
     expectStatus(patched, 'PATCH', `${providersPath}/${provider.id}`, 200);
   }
   return `${provider.id}/${model}`;
+}
+
+async function openModelThread(bearer: string, model: string): Promise<string> {
+  const modelRef = await ensureMockModel(bearer, model);
+  const threadsPath = '/api/v1/threads';
+  const created = await api('POST', threadsPath, { bearer, body: {} });
+  expectStatus(created, 'POST', threadsPath, 201);
+  const threadId = parseBody(`POST ${threadsPath}`, created, ThreadResponse).thread.id;
+  const patched = await api('PATCH', `${threadsPath}/${threadId}`, { bearer, body: { model: modelRef } });
+  expectStatus(patched, 'PATCH', `${threadsPath}/${threadId}`, 200);
+  return threadId;
+}
+
+function toolResults(events: StreamEvent[]) {
+  return events.flatMap((event) => (event.type === 'tool-result' ? [event] : []));
+}
+
+const FAKE_CALDAV_ORIGIN = 'http://fake-caldav.hector-smoke.svc:8080';
+const FASTMAIL_USERNAME = 'smoke@fastmail.test';
+const FASTMAIL_PASSWORD = 'smoke-app-password-2468';
+const FASTMAIL_EVENT_TITLE = 'Smoke standup';
+const INTEGRATION_TURN_MS = 240_000;
+
+function integrationPod(userId: string): string {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const listed = kubectl([
+      '-n',
+      SANDBOX_NAMESPACE,
+      'get',
+      'pods',
+      '-l',
+      `hector.io/role=integration,hector.io/integration=fastmail-calendar,hector.io/user-id=${userId}`,
+      '-o',
+      'jsonpath={.items[0].metadata.name}',
+    ]);
+    const pod = listed.stdout.trim();
+    if (listed.code === 0 && pod !== '') return pod;
+    if (Date.now() > deadline) fail(`no fastmail-calendar integration pod for ${userId}: ${listed.stderr.trim()}`);
+    Bun.sleepSync(1000);
+  }
+}
+
+const PROXY_PROBE = `
+const probe = async (url) => {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: 'manual' });
+    return res.status + ':' + (res.headers.get('x-hector-egress-error') ?? '');
+  } catch (err) {
+    return 'error:' + (err?.code ?? err?.name ?? 'unknown');
+  }
+};
+console.log(JSON.stringify({
+  egress: await probe(process.env.HECTOR_EGRESS_URL + '/healthz'),
+  caldav: await probe('${FAKE_CALDAV_ORIGIN}/healthz'),
+  tunnel: await probe('https://example.com/'),
+}));
+`;
+
+const PROXY_LAUNCHER = `
+const config = JSON.parse(await Bun.file('/etc/hector/runner.json').text());
+const env = config.mcp.integration.env;
+const child = Bun.spawnSync([config.mcp.integration.command, '-e', ${JSON.stringify(PROXY_PROBE)}], {
+  env: { PATH: process.env.PATH, HOME: '/tmp', ...env },
+});
+process.stdout.write(child.stdout);
+process.stderr.write(child.stderr);
+`;
+
+function proxyProbe(pod: string): Record<string, string> {
+  const result = kubectl([
+    '-n',
+    SANDBOX_NAMESPACE,
+    'exec',
+    pod,
+    '--',
+    'env',
+    'BUN_BE_BUN=1',
+    '/usr/local/bin/hector',
+    '-e',
+    PROXY_LAUNCHER,
+  ]);
+  const line = result.stdout.trim().split('\n').at(-1) ?? '';
+  try {
+    return Object.fromEntries(Object.entries(asRecord(JSON.parse(line))).map(([key, value]) => [key, String(value)]));
+  } catch {
+    fail(`the proxy probe in ${pod} failed (${result.code}): ${result.stderr.trim()} ${result.stdout.trim()}`);
+  }
 }
 
 async function openSandboxThread(bearer: string, model: string): Promise<SandboxThread> {
@@ -955,8 +1059,12 @@ async function runAll(): Promise<void> {
     if (broker !== 0) {
       fail(`the broker is not reachable from the sandbox (curl exit ${broker})`);
     }
+    const egress = sandboxCurl(pod, 'http://hector-egress.hector.svc:8090/healthz');
+    if (!CURL_CONNECT_FAILURES.has(egress)) {
+      fail(`the egress proxy is reachable from an ordinary sandbox (curl exit ${egress})`);
+    }
     console.log(
-      `  sandbox network: kubernetes api curl-exit=${apiServer}, postgres curl-exit=${postgres}, broker curl-exit=${broker}`,
+      `  sandbox network: kubernetes api curl-exit=${apiServer}, postgres curl-exit=${postgres}, broker curl-exit=${broker}, egress curl-exit=${egress}`,
     );
 
     await deleteSandboxThread(adminAccess, sandbox);
@@ -985,6 +1093,92 @@ async function runAll(): Promise<void> {
 
     await deleteSandboxThread(adminAccess, sandbox);
   });
+
+  await step(
+    17,
+    'fastmail-calendar lists events from the in-cluster fake CalDAV through the egress proxy',
+    async () => {
+      const userId = requireString(smokeUser?.id, 'smoke user id');
+      const setupThread = await openModelThread(adminAccess, 'mock-fastmail-setup');
+      const answered: string[] = [];
+      const setup = await streamChatTurn(adminAccess, setupThread, 'connect my fastmail calendar', {
+        timeoutMs: INTEGRATION_TURN_MS,
+        onApproval: async (event) => {
+          answered.push(event.kind);
+          if (event.kind === 'secret') {
+            const path = `/api/v1/secrets/requests/${event.approvalId}`;
+            const reply = await api('POST', path, {
+              bearer: adminAccess,
+              body: { fields: { username: FASTMAIL_USERNAME, password: FASTMAIL_PASSWORD } },
+            });
+            expectStatus(reply, 'POST', path, 200);
+            return;
+          }
+          if (event.kind === 'install') {
+            const versionId = requireString(
+              typeof event.payload === 'object' && event.payload !== null && 'versionId' in event.payload
+                ? event.payload.versionId
+                : undefined,
+              'install versionId',
+            );
+            const path = '/api/v1/integrations/fastmail-calendar/install';
+            const reply = await api('POST', path, { bearer: adminAccess, body: { versionId } });
+            expectStatus(reply, 'POST', path, 200);
+            return;
+          }
+          fail(`unexpected ${event.kind} approval for ${event.tool}`);
+        },
+      });
+      if (JSON.stringify(answered) !== JSON.stringify(['secret', 'install'])) {
+        fail(`expected a secret card then an install card, got ${JSON.stringify(answered)}`);
+      }
+      const setupResults = toolResults(setup);
+      if (setupResults.length !== 2 || setupResults.some((event) => event.isError)) {
+        fail(`the setup turn did not store the secret and install: ${JSON.stringify(setupResults)}`);
+      }
+
+      const eventsThread = await openModelThread(adminAccess, 'mock-fastmail-events');
+      const listed = toolResults(
+        await streamChatTurn(adminAccess, eventsThread, 'what is on my calendar', { timeoutMs: INTEGRATION_TURN_MS }),
+      );
+      const events = listed.find((event) => event.name === 'fastmail-calendar__events_list');
+      const text = String(asRecord(events?.output ?? {}).text ?? '');
+      if (events === undefined || events.isError || !text.includes(FASTMAIL_EVENT_TITLE)) {
+        fail(`events_list did not return ${JSON.stringify(FASTMAIL_EVENT_TITLE)}: ${JSON.stringify(listed)}`);
+      }
+      if (text.includes(FASTMAIL_PASSWORD)) {
+        fail('events_list output contains the app password');
+      }
+      console.log(`  events_list returned ${JSON.stringify(FASTMAIL_EVENT_TITLE)} through the egress proxy`);
+
+      const pod = integrationPod(userId);
+      const direct = sandboxCurl(pod, `--noproxy '*' ${FAKE_CALDAV_ORIGIN}/healthz`);
+      if (!CURL_CONNECT_FAILURES.has(direct)) {
+        fail(`the integration pod reached the fake CalDAV server directly (curl exit ${direct})`);
+      }
+      const apiServer = sandboxCurl(pod, "--noproxy '*' -k https://kubernetes.default.svc/version");
+      if (!CURL_CONNECT_FAILURES.has(apiServer)) {
+        fail(`the Kubernetes API is reachable from the integration pod (curl exit ${apiServer})`);
+      }
+      const broker = sandboxCurl(pod, "--noproxy '*' -f http://hector-broker.hector.svc:8081/healthz");
+      if (broker !== 0) {
+        fail(`the broker is not reachable from the integration pod (curl exit ${broker})`);
+      }
+      const proxied = proxyProbe(pod);
+      if (proxied.egress !== '200:') {
+        fail(`a request to the egress URL did not go direct under NO_PROXY: ${JSON.stringify(proxied)}`);
+      }
+      if (proxied.caldav !== '404:not_found') {
+        fail(`a plain-http request did not go through HTTP_PROXY: ${JSON.stringify(proxied)}`);
+      }
+      if (!proxied.tunnel?.startsWith('error:')) {
+        fail(`an https request to a host outside the manifest got through the proxy: ${JSON.stringify(proxied)}`);
+      }
+      console.log(
+        `  integration pod network: fake caldav curl-exit=${direct}, kubernetes api curl-exit=${apiServer}, broker curl-exit=${broker}; under BUN_BE_BUN=1 ${JSON.stringify(proxied)}`,
+      );
+    },
+  );
 }
 
 try {

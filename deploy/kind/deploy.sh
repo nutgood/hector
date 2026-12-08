@@ -49,4 +49,12 @@ kubectl --context "$ctx" apply -n "$ns" -f deploy/kind/mock-provider.yaml
 kubectl --context "$ctx" -n "$ns" rollout restart deployment/mock-provider
 kubectl --context "$ctx" -n "$ns" rollout status deployment/mock-provider --timeout=5m
 
+smoke_ns=hector-smoke
+kubectl --context "$ctx" create namespace "$smoke_ns" --dry-run=client -o yaml | kubectl --context "$ctx" apply -f -
+kubectl --context "$ctx" -n "$smoke_ns" create configmap fake-caldav --from-file=fake-caldav.ts=scripts/fake-caldav.ts \
+  --dry-run=client -o yaml | kubectl --context "$ctx" apply -f -
+kubectl --context "$ctx" apply -f deploy/kind/fake-caldav.yaml
+kubectl --context "$ctx" -n "$smoke_ns" rollout restart deployment/fake-caldav
+kubectl --context "$ctx" -n "$smoke_ns" rollout status deployment/fake-caldav --timeout=5m
+
 echo "deployed release $ns from $image on context $ctx"

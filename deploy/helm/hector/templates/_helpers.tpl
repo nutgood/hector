@@ -159,6 +159,18 @@ app.kubernetes.io/component: api
 {{- include "hector.commonEnv" . }}
 {{ include "hector.secretKeyEnv" . }}
 {{- include "hector.authDbEnv" . }}
+{{- with .Values.egress.testOriginMap }}
+- name: HECTOR_EGRESS_TEST_ORIGIN_MAP
+  value: {{ include "hector.egressTestOriginMap" $ | quote }}
+{{- end }}
+{{- end -}}
+
+{{- define "hector.egressTestOriginMap" -}}
+{{- $pairs := list }}
+{{- range .Values.egress.testOriginMap }}
+{{- $pairs = append $pairs (printf "%s=%s" (required "egress.testOriginMap[].from is required" .from) (required "egress.testOriginMap[].to is required" .to)) }}
+{{- end }}
+{{- join "," $pairs }}
 {{- end -}}
 
 {{- define "hector.pushSecretName" -}}

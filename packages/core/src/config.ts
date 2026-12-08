@@ -33,6 +33,7 @@ export interface Config {
   brokerPort: number;
   egressUrl: string | undefined;
   egressPort: number;
+  egressTestOriginMap: Record<string, string>;
   sandbox: SandboxConfig;
   push: PushConfig;
 }
@@ -113,6 +114,16 @@ function splitProxies(value: string): string[] {
     .filter((item) => item !== '');
 }
 
+function parseOriginMap(value: string): Record<string, string> | null {
+  const map: Record<string, string> = {};
+  for (const pair of splitProxies(value)) {
+    const [from = '', to = '', ...rest] = pair.split('=');
+    if (rest.length > 0 || !isBareOrigin(from) || !isBareOrigin(to)) return null;
+    map[new URL(from).origin] = new URL(to).origin;
+  }
+  return map;
+}
+
 function base64UrlBytes(length: number) {
   const error = `must be unpadded base64url of ${length} bytes`;
   return z
@@ -172,6 +183,12 @@ const envSchema = z
     HECTOR_BROKER_PORT: integerVar(1, 65535, '8081'),
     HECTOR_EGRESS_URL: z.string().refine(isBareOrigin, { error: originIssue }).optional(),
     HECTOR_EGRESS_PORT: integerVar(1, 65535, '8090'),
+    HECTOR_EGRESS_TEST_ORIGIN_MAP: z
+      .string()
+      .default('')
+      .refine((value) => parseOriginMap(value) !== null, {
+        error: 'must be a comma-separated list of origin=origin pairs',
+      }),
     HECTOR_SANDBOX_ENABLED: z.enum(['true', 'false'], { error: 'must be true or false' }).default('false'),
     HECTOR_SANDBOX_NAMESPACE: z
       .string()
@@ -281,6 +298,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     brokerPort: Number(raw.HECTOR_BROKER_PORT),
     egressUrl: raw.HECTOR_EGRESS_URL === undefined ? undefined : new URL(raw.HECTOR_EGRESS_URL).origin,
     egressPort: Number(raw.HECTOR_EGRESS_PORT),
+    egressTestOriginMap: parseOriginMap(raw.HECTOR_EGRESS_TEST_ORIGIN_MAP) ?? {},
     sandbox: {
       enabled: raw.HECTOR_SANDBOX_ENABLED === 'true',
       namespace: raw.HECTOR_SANDBOX_NAMESPACE,

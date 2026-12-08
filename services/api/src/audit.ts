@@ -29,7 +29,10 @@ export type AuditAction =
   | 'secret.rotate'
   | 'secret.update'
   | 'secret.revoke'
-  | 'secret.use';
+  | 'secret.use'
+  | 'integration.install'
+  | 'integration.uninstall'
+  | 'integration.publish';
 
 export interface AuditEventInput {
   action: AuditAction;

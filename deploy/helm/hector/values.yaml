@@ -56,6 +56,14 @@ postgres:
     imageName: ""
   external:
     existingSecret: ""
+egress:
+  # test only, keep empty in production: the egress proxy sends requests for `from` to `to` without the public-address
+  # check, and its NetworkPolicy lets it reach `namespace` on `port`. The kind smoke maps caldav.fastmail.com to a fake.
+  testOriginMap: []
+  # - from: https://caldav.fastmail.com
+  #   to: http://fake-caldav.hector-smoke.svc:8080
+  #   namespace: hector-smoke
+  #   port: 8080
 networkPolicy:
   enabled: true
   ingressNamespaceSelector: {}

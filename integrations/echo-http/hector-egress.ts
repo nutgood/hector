@@ -10,11 +10,13 @@ function required(name: string): string {
   return value;
 }
 
-// Placeholders such as {{secret:name}} in headers or body are filled in by the egress proxy, never here.
+// Placeholders such as {{secret:name}} or {{basic:name}} in headers or body are filled in by the egress proxy, never
+// here. Redirects come back as-is: following one would resolve its Location against the proxy instead of the target.
 export async function egressFetch(url: string, init: EgressRequest = {}): Promise<Response> {
   return fetch(`${required('HECTOR_EGRESS_URL')}/fetch`, {
     method: 'POST',
     headers: { authorization: `Bearer ${required('HECTOR_EGRESS_TOKEN')}`, 'content-type': 'application/json' },
     body: JSON.stringify({ url, method: init.method ?? 'GET', headers: init.headers ?? {}, body: init.body }),
+    redirect: 'manual',
   });
 }

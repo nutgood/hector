@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hector-smoke
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-caldav
+  namespace: hector-smoke
+  labels:
+    app: fake-caldav
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fake-caldav
+  template:
+    metadata:
+      labels:
+        app: fake-caldav
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fake-caldav
+          image: oven/bun:1.4.5
+          imagePullPolicy: Never
+          command: ["bun", "run", "/fake/fake-caldav.ts"]
+          env:
+            - name: PORT
+              value: "8080"
+            - name: CALDAV_USERNAME
+              value: smoke@fastmail.test
+            - name: CALDAV_PASSWORD
+              value: smoke-app-password-2468
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: script
+              mountPath: /fake
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: fake-caldav
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-caldav
+  namespace: hector-smoke
+  labels:
+    app: fake-caldav
+spec:
+  selector:
+    app: fake-caldav
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

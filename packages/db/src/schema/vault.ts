@@ -56,6 +56,8 @@ export const egressTokens = pgTable('egress_tokens', {
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
   integration: text('integration').notNull(),
+  // null only on tokens minted before revocation was keyed by integration id; those expire within a day
+  integrationId: uuid('integration_id'),
   versionId: text('version_id'),
   allowedHosts: text('allowed_hosts').array().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),

@@ -17,20 +17,51 @@ data:
       { name: 'browser_snapshot', arguments: {} },
     ];
 
+    const FASTMAIL_SETUP_MODEL = 'mock-fastmail-setup';
+    const FASTMAIL_EVENTS_MODEL = 'mock-fastmail-events';
+    const FASTMAIL_SETUP_STEPS = [
+      {
+        name: 'secrets_request',
+        arguments: {
+          name: 'fastmail-app-password',
+          kind: 'fields',
+          purpose: 'Fastmail app password for your calendar',
+          allowedHosts: ['caldav.fastmail.com'],
+          fields: [
+            { name: 'username', label: 'Fastmail email', secret: false },
+            { name: 'password', label: 'App password', secret: true },
+          ],
+          integration: 'fastmail-calendar',
+        },
+      },
+      { name: 'integration_install', arguments: { name: 'fastmail-calendar' } },
+    ];
+    const FASTMAIL_EVENTS_STEPS = [
+      { name: 'fastmail-calendar__events_list', arguments: { from: '2026-01-01', to: '2028-01-01' } },
+    ];
+    const STEPS: Record<string, ToolCall[]> = {
+      [BROWSER_MODEL]: BROWSER_STEPS,
+      [FASTMAIL_SETUP_MODEL]: FASTMAIL_SETUP_STEPS,
+      [FASTMAIL_EVENTS_MODEL]: FASTMAIL_EVENTS_STEPS,
+    };
+    const REPLIES: Record<string, string[]> = {
+      [SHELL_MODEL]: ['shell ran'],
+      [BROWSER_MODEL]: ['browser done'],
+      [FASTMAIL_SETUP_MODEL]: ['fastmail connected'],
+      [FASTMAIL_EVENTS_MODEL]: ['events listed'],
+    };
+
     type ToolCall = { name: string; arguments: Record<string, unknown> };
 
     function scriptedCall(model: string, roles: unknown[]): ToolCall | undefined {
       if (model === SHELL_MODEL) {
         return roles.at(-1) === 'tool' ? undefined : { name: 'shell_run', arguments: { command: SHELL_COMMAND } };
       }
-      if (model === BROWSER_MODEL) return BROWSER_STEPS[roles.filter((role) => role === 'tool').length];
-      return undefined;
+      return STEPS[model]?.[roles.filter((role) => role === 'tool').length];
     }
 
     function replyText(model: string): string[] {
-      if (model === SHELL_MODEL) return ['shell ran'];
-      if (model === BROWSER_MODEL) return ['browser done'];
-      return DELTAS;
+      return REPLIES[model] ?? DELTAS;
     }
 
     const port = Number(process.env.PORT ?? '8080');

@@ -1,0 +1,37 @@
+{
+  "name": "fastmail-calendar",
+  "version": "1.0.0",
+  "description": "Reads and creates events in your Fastmail calendars over CalDAV. Needs a Fastmail app password with CalDAV access: create one at https://app.fastmail.com/settings/security (Privacy & Security, App passwords).",
+  "author": "user",
+  "tools": [
+    {
+      "name": "calendars_list",
+      "tier": 1,
+      "description": "List the Fastmail calendars with their name and calendarUrl."
+    },
+    {
+      "name": "events_list",
+      "tier": 1,
+      "description": "List events between from and to (ISO dates), in one calendar or all of them."
+    },
+    {
+      "name": "event_create",
+      "tier": 3,
+      "description": "Create an event with a title, start, end and optional location and description."
+    }
+  ],
+  "allowedHosts": ["caldav.fastmail.com"],
+  "secrets": [
+    {
+      "name": "fastmail-app-password",
+      "kind": "fields",
+      "purpose": "Fastmail login email and an app password with CalDAV access, from https://app.fastmail.com/settings/security",
+      "fields": [
+        { "name": "username", "label": "Fastmail email", "secret": false },
+        { "name": "password", "label": "App password", "secret": true }
+      ]
+    }
+  ],
+  "runtime": { "command": "bun", "entry": "server.ts" },
+  "runsOn": "sandbox"
+}

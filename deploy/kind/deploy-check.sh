@@ -114,6 +114,13 @@ check_broker_available() {
 retry "broker deployment Available" check_broker_available
 echo "ok: broker deployment Available"
 
+check_egress_available() {
+  [ "$(kubectl --context "$ctx" -n "$ns" get deployment "$ns-egress" \
+    -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)" = True ]
+}
+retry "egress deployment Available" check_egress_available
+echo "ok: egress deployment Available"
+
 runner_ws_code=''
 check_runner_ws() {
   runner_ws_code=$(curl_app -m 5 -o /dev/null -w '%{http_code}' "https://$host:$port/runner/ws" 2>/dev/null || true)
@@ -144,11 +151,13 @@ probe=$(kubectl --context "$ctx" -n default run np-probe --rm -i -q --restart=Ne
   --image=postgres:17-alpine --timeout=180s --command -- sh -c \
   'if pg_isready -h hector-db-rw.hector.svc -p 5432 -t 5 >/dev/null 2>&1; then echo db-reachable; else echo db-blocked; fi
 if wget -qO- -T 5 http://hector.hector.svc/healthz >/dev/null 2>&1; then echo api-reachable; else echo api-blocked; fi
-if wget -qO- -T 5 http://hector-broker.hector.svc:8081/healthz >/dev/null 2>&1; then echo broker-reachable; else echo broker-blocked; fi') ||
+if wget -qO- -T 5 http://hector-broker.hector.svc:8081/healthz >/dev/null 2>&1; then echo broker-reachable; else echo broker-blocked; fi
+if wget -qO- -T 5 http://hector-egress.hector.svc:8090/healthz >/dev/null 2>&1; then echo egress-reachable; else echo egress-blocked; fi') ||
   fail "networkpolicy probe pod did not complete"
 db_state=$(printf '%s\n' "$probe" | grep -oE 'db-(reachable|blocked)' | tail -1)
 api_state=$(printf '%s\n' "$probe" | grep -oE 'api-(reachable|blocked)' | tail -1)
 broker_state=$(printf '%s\n' "$probe" | grep -oE 'broker-(reachable|blocked)' | tail -1)
+egress_state=$(printf '%s\n' "$probe" | grep -oE 'egress-(reachable|blocked)' | tail -1)
 if [ "$db_state" = db-reachable ] && [ "$api_state" = api-reachable ]; then
   echo "networkpolicy NOT enforced by CNI"
   echo "  $(kind version)"
@@ -159,6 +168,7 @@ fi
 [ "$db_state" = db-blocked ] || fail "a default-namespace pod reached the db ($db_state)"
 [ "$api_state" = api-blocked ] || fail "a default-namespace pod reached api port 8080 ($api_state)"
 [ "$broker_state" = broker-blocked ] || fail "a default-namespace pod reached broker port 8081 ($broker_state)"
-echo "ok: networkpolicy enforced: db, api and broker unreachable from the default namespace"
+[ "$egress_state" = egress-blocked ] || fail "a default-namespace pod reached egress port 8090 ($egress_state)"
+echo "ok: networkpolicy enforced: db, api, broker and egress unreachable from the default namespace"
 
 echo "deploy-check passed on context $ctx"

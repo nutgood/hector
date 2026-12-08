@@ -94,6 +94,15 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+    {{- range .Values.egress.testOriginMap }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "egress.testOriginMap[].namespace is required" .namespace }}
+      ports:
+        - protocol: TCP
+          port: {{ required "egress.testOriginMap[].port is required" .port }}
+    {{- end }}
     - to:
         {{- if eq .Values.postgres.mode "cnpg" }}
         - podSelector:

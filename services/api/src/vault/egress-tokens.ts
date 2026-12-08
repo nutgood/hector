@@ -7,6 +7,7 @@ export const DEFAULT_EGRESS_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 export interface MintEgressTokenInput {
   userId: string;
   integration: string;
+  integrationId: string;
   allowedHosts: string[];
   versionId?: string;
   ttlMs?: number;
@@ -36,6 +37,7 @@ export async function mintEgressToken(db: Db, clock: Clock, input: MintEgressTok
       tokenHash: hashToken(token),
       userId: input.userId,
       integration: input.integration,
+      integrationId: input.integrationId,
       versionId: input.versionId ?? null,
       allowedHosts: input.allowedHosts,
       createdAt: now,
@@ -47,12 +49,16 @@ export async function mintEgressToken(db: Db, clock: Clock, input: MintEgressTok
   return { id: row.id, token, expiresAt };
 }
 
-export async function revokeEgressTokens(db: Db, clock: Clock, userId: string, integration: string): Promise<number> {
+export async function revokeEgressTokens(db: Db, clock: Clock, userId: string, integrationId: string): Promise<number> {
   const rows = await db
     .update(egressTokens)
     .set({ revokedAt: clock.now() })
     .where(
-      and(eq(egressTokens.userId, userId), eq(egressTokens.integration, integration), isNull(egressTokens.revokedAt)),
+      and(
+        eq(egressTokens.userId, userId),
+        eq(egressTokens.integrationId, integrationId),
+        isNull(egressTokens.revokedAt),
+      ),
     )
     .returning({ id: egressTokens.id });
   return rows.length;
