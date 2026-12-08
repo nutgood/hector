@@ -55,7 +55,7 @@ sections your task names. Plan and task cards: `docs/plan/`. Agents never edit `
 - Logging: the pino logger from deps; camelCase fields; never log tokens, codes, cookies or request bodies of auth routes.
 - DB: user-scoped access only through `withUser` on the app pool. The auth pool (`hector_auth`) may be imported only by
   `services/api/src/auth/store.ts`, `services/api/src/admin/store.ts`, `services/api/src/audit.ts`,
-  `services/api/src/auth/rate-limit.ts`, `services/api/src/chat/sweep.ts`, `services/api/src/cli/*`, and
+  `services/api/src/auth/rate-limit.ts`, `services/api/src/chat/sweep.ts`, `services/api/src/memory/embed-sweep.ts`, `services/api/src/cli/*`, and
   (only to read `providers.api_key_enc`) `services/api/src/chat/providers.ts` and
   `services/api/src/routes/providers.ts`.
 - Drizzle: import operators (`sql`, `eq`, `and`, `isNull`, `desc`, …) from `@hector/db`, never from `drizzle-orm` directly; `services/*` don't depend on it. Bind timestamps in raw `sql` as ISO strings cast `::timestamptz` (a `Date` fails in `db.execute`); query-builder values take `Date`.

@@ -19,6 +19,7 @@ import { requireSession } from '../auth/require-session';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson, readQuery } from '../http/validate';
+import { embeddingModel, embedMemoryFile, embedTexts } from '../memory/embed-sweep';
 import {
   deleteFile,
   getFile,
@@ -229,6 +230,7 @@ export function memoryRoutes(deps: Deps): Hono<AppEnv> {
         deps.clock.now(),
       ),
     );
+    await embedMemoryFile(deps, row.id);
     return c.json(MemoryFileResponse.parse(mapFile(row)));
   });
 
@@ -256,6 +258,7 @@ export function memoryRoutes(deps: Deps): Hono<AppEnv> {
         now: deps.clock.now(),
       }),
     );
+    await embedMemoryFile(deps, row.id);
     return c.json(MemoryFileResponse.parse(mapFile(row)));
   });
 
@@ -271,8 +274,19 @@ export function memoryRoutes(deps: Deps): Hono<AppEnv> {
   routes.get('/api/v1/memory/search', async (c) => {
     const actor = auth(c);
     const { q } = readQuery(c, MemorySearchQuery);
+    let queryEmbedding: { model: string; vector: number[] } | undefined;
+    try {
+      const model = await embeddingModel(deps);
+      if (model !== null) {
+        const vectors = await embedTexts(deps, model, [q]);
+        const vector = vectors[0];
+        if (vector !== undefined) queryEmbedding = { model, vector };
+      }
+    } catch (err) {
+      deps.logger.warn({ err }, 'query embedding failed');
+    }
     const items = await withUser(deps.db.app, { userId: actor.userId, role: actor.role }, (tx: Tx) =>
-      searchMemory(tx, q, SEARCH_LIMIT),
+      searchMemory(tx, q, SEARCH_LIMIT, queryEmbedding),
     );
     return c.json(MemorySearchResults.parse({ items }));
   });

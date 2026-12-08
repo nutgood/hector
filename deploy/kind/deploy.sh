@@ -17,6 +17,10 @@ fi
 mise run image:build
 kind load docker-image "$image" --name "$cluster"
 
+if [ "$existed" = 1 ]; then
+  kubectl --context "$ctx" -n "$ns" exec "$ns-db-1" -c postgres -- psql -U postgres -d hector -c 'create extension if not exists vector'
+fi
+
 helm upgrade --install "$ns" deploy/helm/hector \
   --kube-context "$ctx" -n "$ns" --create-namespace \
   -f deploy/kind/values.yaml --wait --timeout 10m

@@ -16,6 +16,7 @@ import { sweepInterruptedTurns } from './chat/sweep';
 import { runAdminCommand } from './cli/admin';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
+import { sweepEmbeddings } from './memory/embed-sweep';
 import { createWsRuntime, startServer } from './server';
 
 const usage = 'usage: hector-server [serve|migrate|admin]';
@@ -64,6 +65,11 @@ async function serve(config: Config): Promise<void> {
   };
   sweepTurns();
   const sweepTimer = setInterval(sweepTurns, TURN_SWEEP_INTERVAL_MS);
+  const sweepMemory = (): void => {
+    void sweepEmbeddings(deps).catch((err: unknown) => logger.warn({ err }, 'embedding sweep failed'));
+  };
+  sweepMemory();
+  const embeddingTimer = setInterval(sweepMemory, 10 * 60 * 1000);
   let closing = false;
   const shutdown = (): void => {
     if (closing) {
@@ -71,6 +77,7 @@ async function serve(config: Config): Promise<void> {
     }
     closing = true;
     clearInterval(sweepTimer);
+    clearInterval(embeddingTimer);
     void (async () => {
       logger.info('shutting down');
       await running.shutdown();

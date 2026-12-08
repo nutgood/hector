@@ -5,3 +5,5 @@ Public URL: {{ .Values.publicUrl }}
 Create the first admin:
 
   kubectl exec deploy/{{ include "hector.fullname" . }} -c api -- /app/hector-server admin invite --role admin --name "<name>"
+
+For upgrades from versions without pgvector, create the vector extension as a PostgreSQL superuser before applying migrations.

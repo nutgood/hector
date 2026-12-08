@@ -20,6 +20,7 @@ type ModelLog = { count: number; bodies: Record<string, unknown>[]; disconnects:
 export type MockModelServer = {
   baseUrl: string;
   setScript(model: string, script: MockScript): void;
+  setEmbeddings(model: string, vectors: Record<string, number[]>): void;
   requestCount(model: string): number;
   requestBody(model: string, index: number): Record<string, unknown>;
   disconnectCount(model: string): number;
@@ -28,6 +29,7 @@ export type MockModelServer = {
 
 export function startMockModelServer(): MockModelServer {
   const scripts = new Map<string, MockScript>();
+  const embeddings = new Map<string, Record<string, number[]>>();
   const logs = new Map<string, ModelLog>();
   const logFor = (model: string): ModelLog => {
     const existing = logs.get(model);
@@ -45,6 +47,20 @@ export function startMockModelServer(): MockModelServer {
       const log = logFor(model);
       log.count += 1;
       log.bodies.push(body);
+      if (new URL(request.url).pathname === '/v1/embeddings') {
+        const values = Array.isArray(body.input) ? body.input : [body.input];
+        const vectors = embeddings.get(model) ?? {};
+        return Response.json({
+          object: 'list',
+          model,
+          data: values.map((value, index) => ({
+            object: 'embedding',
+            index,
+            embedding: vectors[String(value)] ?? [1, 0],
+          })),
+          usage: { prompt_tokens: 1, total_tokens: 1 },
+        });
+      }
       const script = scripts.get(model) ?? { deltas: [] };
       if (script.status !== undefined) {
         return Response.json(
@@ -127,6 +143,9 @@ export function startMockModelServer(): MockModelServer {
     baseUrl: `http://127.0.0.1:${server.port}`,
     setScript: (model, script) => {
       scripts.set(model, script);
+    },
+    setEmbeddings: (model, vectors) => {
+      embeddings.set(model, vectors);
     },
     requestCount: (model) => logs.get(model)?.count ?? 0,
     requestBody: (model, index) => {

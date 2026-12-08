@@ -2,6 +2,7 @@ import { HttpError } from '@hector/core';
 import { and, asc, desc, eq, isNull, memoryChunks, memoryFiles, memoryVersions, sql, type Tx } from '@hector/db';
 import { MemoryPath, type MemoryScope, type MemoryVia } from '@hector/protocol';
 import { chunkMarkdown } from './chunk';
+import { reciprocalRankFusion } from './fusion';
 
 const MAX_CONTENT_BYTES = 65_536;
 
@@ -254,10 +255,16 @@ export async function restoreVersion(
   });
 }
 
-export async function searchMemory(tx: Tx, query: string, limit: number): Promise<MemorySearchItem[]> {
+export async function searchMemory(
+  tx: Tx,
+  query: string,
+  limit: number,
+  embedding?: { model: string; vector: number[] },
+): Promise<MemorySearchItem[]> {
   const tsQuery = sql`websearch_to_tsquery('simple', ${query})`;
   const rows = await tx
     .select({
+      id: memoryChunks.id,
       scope: memoryFiles.scope,
       path: memoryFiles.path,
       snippet: sql<string>`ts_headline('simple', ${memoryChunks.text}, ${tsQuery}, 'MaxFragments=2,MinWords=10,MaxWords=25')`,
@@ -266,8 +273,28 @@ export async function searchMemory(tx: Tx, query: string, limit: number): Promis
     .innerJoin(memoryFiles, eq(memoryFiles.id, memoryChunks.fileId))
     .where(sql`${memoryChunks.tsv} @@ ${tsQuery}`)
     .orderBy(sql`ts_rank(${memoryChunks.tsv}, ${tsQuery}) desc`, asc(memoryFiles.path), asc(memoryChunks.ord))
-    .limit(limit);
-  return rows.map((row) => ({
+    .limit(embedding === undefined ? limit : 20);
+  const vectorRows =
+    embedding === undefined
+      ? []
+      : await tx
+          .select({
+            id: memoryChunks.id,
+            scope: memoryFiles.scope,
+            path: memoryFiles.path,
+            snippet: memoryChunks.text,
+          })
+          .from(memoryChunks)
+          .innerJoin(memoryFiles, eq(memoryFiles.id, memoryChunks.fileId))
+          .where(and(eq(memoryChunks.embeddingModel, embedding.model), sql`${memoryChunks.embedding} is not null`))
+          .orderBy(
+            sql`${memoryChunks.embedding} <=> ${`[${embedding.vector.join(',')}]`}::vector`,
+            asc(memoryFiles.path),
+            asc(memoryChunks.ord),
+          )
+          .limit(20);
+  const result = embedding === undefined ? rows : reciprocalRankFusion([rows, vectorRows], (row) => row.id, limit);
+  return result.map((row) => ({
     scope: row.scope === 'household' ? 'household' : 'personal',
     path: row.path,
     snippet: row.snippet.replaceAll('<b>', '').replaceAll('</b>', ''),
