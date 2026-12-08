@@ -36,6 +36,7 @@ export type StreamEvent =
   | { type: 'start'; model: string }
   | { type: 'delta'; text: string }
   | { type: 'tool-call'; id: string; name: string; input: unknown }
+  | { type: 'tool-error'; id: string }
   | { type: 'step-finish'; reason: StepFinishReason; usage: TokenUsage }
   | { type: 'finish'; model: string; usage: TokenUsage }
   | { type: 'error'; message: string };

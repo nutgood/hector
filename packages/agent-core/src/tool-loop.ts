@@ -50,8 +50,9 @@ export async function runToolLoop(input: {
   });
   for (let step = 1; step <= input.maxSteps; step += 1) {
     if (input.signal.aborted) return done('aborted');
-    let text = '';
+    const parts: AssistantPart[] = [];
     const calls: ToolCallRequest[] = [];
+    const invalidCalls = new Set<string>();
     let failed = false;
     let finished = false;
     for await (const event of streamChat({
@@ -70,9 +71,14 @@ export async function runToolLoop(input: {
         const chosen = input.chain.find((ref) => `${ref.providerId}/${ref.modelId}` === event.model);
         if (chosen !== undefined) chain = [chosen];
       } else if (event.type === 'delta') {
-        text += event.text;
+        const previous = parts.at(-1);
+        if (previous?.type === 'text') previous.text += event.text;
+        else parts.push({ type: 'text', text: event.text });
       } else if (event.type === 'tool-call') {
         calls.push({ id: event.id, name: event.name, input: event.input });
+        parts.push(event);
+      } else if (event.type === 'tool-error') {
+        invalidCalls.add(event.id);
       } else if (event.type === 'finish') {
         finished = true;
         finalModel = event.model;
@@ -84,16 +90,13 @@ export async function runToolLoop(input: {
     if (input.signal.aborted) return done('aborted');
     if (failed) return done('error');
     if (!finished) return done('aborted');
-    const parts: AssistantPart[] = [];
-    if (text !== '') parts.push({ type: 'text', text });
-    for (const call of calls) {
-      parts.push({ type: 'tool-call', id: call.id, name: call.name, input: call.input });
-    }
     if (parts.length > 0) messages.push({ role: 'assistant', parts });
     if (calls.length === 0) return done('stop');
     const results: ChatToolResult[] = [];
     for (const call of calls) {
-      const result = await input.executeTool(call);
+      const result = invalidCalls.has(call.id)
+        ? { output: { error: 'Invalid tool input' }, isError: true }
+        : await input.executeTool(call);
       results.push({ id: call.id, name: call.name, output: result.output, isError: result.isError });
       input.onEvent({
         type: 'tool-result',

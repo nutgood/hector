@@ -26,6 +26,7 @@ export interface Config {
   migrationsDir: string | undefined;
   secretKey: string | undefined;
   webDir: string | undefined;
+  maxToolSteps: number;
 }
 
 export type Command = 'serve' | 'migrate' | 'admin';
@@ -99,6 +100,7 @@ const envSchema = z
       .default('production'),
     HECTOR_PUBLIC_URL: z.string({ error: 'is required' }).refine(isBareOrigin, { error: publicUrlIssue }),
     HECTOR_HTTP_PORT: integerVar(1, 65535, '8080'),
+    HECTOR_MAX_TOOL_STEPS: integerVar(1, 200, '25'),
     HECTOR_DATABASE_URL_APP: postgresUrl.optional(),
     HECTOR_DATABASE_URL_AUTH: postgresUrl.optional(),
     HECTOR_DATABASE_URL_MIGRATE: postgresUrl.optional(),
@@ -192,6 +194,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     migrationsDir: raw.HECTOR_MIGRATIONS_DIR,
     secretKey: raw.HECTOR_SECRET_KEY,
     webDir: raw.HECTOR_WEB_DIR,
+    maxToolSteps: Number(raw.HECTOR_MAX_TOOL_STEPS),
   };
 }
 

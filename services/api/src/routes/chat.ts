@@ -1,24 +1,27 @@
 import {
-  type StreamEvent as AgentStreamEvent,
   type ChatAttachment,
   type ChatMessage,
   type ModelRef,
   type ProviderConfig,
-  streamChat,
+  runToolLoop,
   type TokenUsage,
+  type ToolLoopEvent,
 } from '@hector/agent-core';
 import { HttpError } from '@hector/core';
 import { and, asc, attachments, desc, eq, inArray, messages, type Tx, threads, users, withUser } from '@hector/db';
-import { IdParam, MessageRole, SendMessageRequest, StreamEvent } from '@hector/protocol';
+import { IdParam, MessagePart, MessageRole, SendMessageRequest, StreamEvent } from '@hector/protocol';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { requireSession } from '../auth/require-session';
 import { loadProviderConfigs, type ProviderRuntimeConfig } from '../chat/providers';
+import { buildSystemPrompt } from '../chat/recall';
 import { beginTurn, cancelTurn, type TurnSlot } from '../chat/turns';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
+import { memoryTools } from '../tools/memory';
+import { executeTool } from '../tools/registry';
 import { chainFromSettings, splitModelId } from './models';
 
 export const chatRouteSpecs = defineRoutes([
@@ -52,7 +55,6 @@ export const chatRouteSpecs = defineRoutes([
   },
 ]);
 
-const SYSTEM_PROMPT = 'You are Hector, a helpful personal assistant.';
 const NEW_THREAD_TITLE = 'New chat';
 const TITLE_MAX_LENGTH = 60;
 const PROGRESS_WRITE_INTERVAL_MS = 1000;
@@ -71,12 +73,14 @@ const historyColumns = {
   role: messages.role,
   content: messages.content,
   attachmentIds: messages.attachmentIds,
+  parts: messages.parts,
 };
 
 interface HistoryRow {
   role: string;
   content: string;
   attachmentIds: string[];
+  parts: unknown[];
 }
 
 function dbCtx(auth: AuthContext): { userId: string; role: 'admin' | 'member' } {
@@ -84,13 +88,13 @@ function dbCtx(auth: AuthContext): { userId: string; role: 'admin' | 'member' } 
 }
 
 interface EventQueue {
-  push(event: AgentStreamEvent): void;
+  push(event: StreamEvent): void;
   close(): void;
-  next(): Promise<AgentStreamEvent | null>;
+  next(): Promise<StreamEvent | null>;
 }
 
 function createEventQueue(): EventQueue {
-  const pending: AgentStreamEvent[] = [];
+  const pending: StreamEvent[] = [];
   let closed = false;
   let wake: (() => void) | null = null;
   return {
@@ -104,7 +108,7 @@ function createEventQueue(): EventQueue {
       wake?.();
       wake = null;
     },
-    async next(): Promise<AgentStreamEvent | null> {
+    async next(): Promise<StreamEvent | null> {
       for (;;) {
         const event = pending.shift();
         if (event !== undefined) {
@@ -201,19 +205,46 @@ async function toChatHistory(tx: Tx, rows: HistoryRow[]): Promise<ChatMessage[]>
           .from(attachments)
           .where(inArray(attachments.id, ids));
   const byId = new Map(found.map((row) => [row.id, row]));
-  return rows.map((row) => ({
-    role: MessageRole.parse(row.role),
-    content: row.content,
-    attachments:
-      row.role === 'user'
-        ? row.attachmentIds.flatMap<ChatAttachment>((attachmentId) => {
-            const attachment = byId.get(attachmentId);
-            return attachment === undefined
-              ? []
-              : [{ mediaType: attachment.mediaType, data: attachment.data, name: attachment.name }];
-          })
-        : [],
-  }));
+  const history: ChatMessage[] = [];
+  for (const row of rows) {
+    if (row.role === 'assistant' && row.parts.length > 0) {
+      const parts = MessagePart.array().parse(row.parts);
+      let assistant: Extract<ChatMessage, { role: 'assistant'; parts: unknown }>['parts'] = [];
+      let results: Extract<ChatMessage, { role: 'tool' }>['results'] = [];
+      for (const part of parts) {
+        if (part.type === 'tool-result') {
+          if (assistant.length > 0) {
+            history.push({ role: 'assistant', parts: assistant });
+            assistant = [];
+          }
+          results.push(part);
+        } else {
+          if (results.length > 0) {
+            history.push({ role: 'tool', results });
+            results = [];
+          }
+          assistant.push(part);
+        }
+      }
+      if (assistant.length > 0) history.push({ role: 'assistant', parts: assistant });
+      if (results.length > 0) history.push({ role: 'tool', results });
+    } else {
+      history.push({
+        role: MessageRole.parse(row.role),
+        content: row.content,
+        attachments:
+          row.role === 'user'
+            ? row.attachmentIds.flatMap<ChatAttachment>((id) => {
+                const attachment = byId.get(id);
+                return attachment === undefined
+                  ? []
+                  : [{ mediaType: attachment.mediaType, data: attachment.data, name: attachment.name }];
+              })
+            : [],
+      });
+    }
+  }
+  return history;
 }
 
 interface TurnStart {
@@ -270,6 +301,7 @@ export interface TurnOutcome {
   usage: TokenUsage | null;
   status: MessageStatusValue;
   error: string | null;
+  parts?: MessagePart[];
 }
 
 interface FinalizeArgs {
@@ -293,6 +325,7 @@ async function writeTerminalTurn(
       .update(messages)
       .set({
         content: outcome.content,
+        parts: outcome.parts ?? [],
         model: outcome.model,
         status: outcome.status,
         error: outcome.error,
@@ -355,6 +388,20 @@ export async function markTurnCrashed(args: {
   }
 }
 
+function clientToolOutput(output: unknown): unknown {
+  const json = JSON.stringify(output) ?? 'null';
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(json);
+  if (bytes.length <= 4096) return output;
+  let end = 4093;
+  let truncated = new TextDecoder().decode(bytes.slice(0, end));
+  while (encoder.encode(JSON.stringify(truncated)).length > 4096) {
+    end -= 1;
+    truncated = new TextDecoder().decode(bytes.slice(0, end));
+  }
+  return truncated;
+}
+
 interface RunTurnArgs {
   deps: Deps;
   auth: AuthContext;
@@ -363,6 +410,7 @@ interface RunTurnArgs {
   chain: ModelRef[];
   providers: Map<string, ProviderRuntimeConfig>;
   history: ChatMessage[];
+  query: string;
   setTitle: string | null;
   slot: TurnSlot;
   queue: EventQueue;
@@ -376,35 +424,63 @@ async function runTurn(args: RunTurnArgs): Promise<void> {
   let status: MessageStatusValue = 'cancelled';
   let error: string | null = null;
   let lastWriteMs = 0;
+  let progress = Promise.resolve();
+  const parts: MessagePart[] = [];
+  let started = false;
   try {
-    for await (const event of streamChat({
+    const system = await buildSystemPrompt(deps, auth, args.query);
+    const result = await runToolLoop({
       chain: args.chain,
       providers: modelConfigs(args.providers),
-      system: SYSTEM_PROMPT,
+      system,
       messages: args.history,
+      tools: memoryTools.map((tool) => tool.spec),
+      executeTool: (call) => executeTool(memoryTools, { deps, auth }, call),
+      maxSteps: deps.config.maxToolSteps,
       signal: slot.controller.signal,
       onProviderError: (info) =>
         deps.logger.warn({ model: info.model, status: info.status, name: info.name }, 'chat provider error'),
-    })) {
-      queue.push(event);
-      if (event.type === 'delta') {
-        content += event.text;
-        const nowMs = deps.clock.now().getTime();
-        if (nowMs - lastWriteMs >= PROGRESS_WRITE_INTERVAL_MS) {
-          lastWriteMs = nowMs;
-          await writeProgress(deps, auth, args.assistantId, content);
+      onEvent: (event: ToolLoopEvent) => {
+        if (event.type === 'start') {
+          model = event.model;
+          if (!started) {
+            queue.push(event);
+            started = true;
+          }
+        } else if (event.type === 'delta') {
+          content += event.text;
+          const previous = parts.at(-1);
+          if (previous?.type === 'text') previous.text += event.text;
+          else parts.push({ type: 'text', text: event.text });
+          queue.push(event);
+          const nowMs = deps.clock.now().getTime();
+          if (nowMs - lastWriteMs >= PROGRESS_WRITE_INTERVAL_MS) {
+            lastWriteMs = nowMs;
+            const snapshot = content;
+            progress = progress.then(() => writeProgress(deps, auth, args.assistantId, snapshot));
+          }
+        } else if (event.type === 'tool-call') {
+          parts.push(event);
+          queue.push(event);
+        } else if (event.type === 'tool-result') {
+          parts.push(event);
+          queue.push({ ...event, output: clientToolOutput(event.output) });
+        } else if (event.type === 'error') {
+          error = event.message;
+          queue.push(event);
         }
-      } else if (event.type === 'start') {
-        model = event.model;
-      } else if (event.type === 'finish') {
-        status = 'complete';
-        model = event.model;
-        usage = event.usage;
-      } else if (event.type === 'error') {
-        status = 'error';
-        error = event.message;
-      }
+      },
+    });
+    model = result.finalModel;
+    usage = result.stopReason === 'stop' || result.stopReason === 'max-steps' ? result.usage : null;
+    status = result.stopReason === 'error' ? 'error' : result.stopReason === 'aborted' ? 'cancelled' : 'complete';
+    if (result.stopReason === 'max-steps') {
+      const note = `Stopped after ${deps.config.maxToolSteps} tool steps. Say "continue" to keep going.`;
+      content += note;
+      parts.push({ type: 'text', text: note });
+      queue.push({ type: 'delta', text: note });
     }
+    if (status === 'complete' && model !== null) queue.push({ type: 'finish', model, usage: result.usage });
   } catch {
     status = 'error';
     error = GENERIC_TURN_ERROR;
@@ -412,7 +488,8 @@ async function runTurn(args: RunTurnArgs): Promise<void> {
     queue.push({ type: 'error', message: GENERIC_TURN_ERROR });
   }
   try {
-    await finalizeTurn(deps, auth, args, { content, model, usage, status, error });
+    await progress;
+    await finalizeTurn(deps, auth, args, { content, model, usage, status, error, parts });
   } catch {
     deps.logger.error({ threadId: args.threadId, userId: auth.userId }, 'chat turn finalize failed');
   }
@@ -454,6 +531,7 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
         chain,
         providers,
         history: started.history,
+        query: body.content,
         setTitle: plan.setTitle,
         slot,
         queue,

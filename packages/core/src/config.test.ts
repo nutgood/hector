@@ -41,6 +41,7 @@ test('minimal production config applies every default', () => {
     migrationsDir: undefined,
     secretKey: undefined,
     webDir: undefined,
+    maxToolSteps: 25,
   });
 });
 
@@ -49,6 +50,7 @@ test('every value can be overridden', () => {
     HECTOR_ENV: 'development',
     HECTOR_PUBLIC_URL: 'https://dev.example.com:8443',
     HECTOR_HTTP_PORT: '9090',
+    HECTOR_MAX_TOOL_STEPS: '200',
     HECTOR_DATABASE_URL_APP: 'postgres://app@localhost/hector',
     HECTOR_DATABASE_URL_AUTH: 'postgresql://auth@localhost/hector',
     HECTOR_DATABASE_URL_MIGRATE: 'postgres://owner@localhost/hector',
@@ -89,6 +91,7 @@ test('every value can be overridden', () => {
     migrationsDir: './migrations',
     secretKey,
     webDir: './web',
+    maxToolSteps: 200,
   });
 });
 
@@ -102,6 +105,9 @@ const invalidCases: [string, Record<string, string>, string][] = [
   ['HECTOR_PUBLIC_URL not a url', { HECTOR_PUBLIC_URL: 'example.com' }, 'HECTOR_PUBLIC_URL'],
   ['HECTOR_PUBLIC_URL wrong scheme', { HECTOR_PUBLIC_URL: 'ftp://example.com' }, 'HECTOR_PUBLIC_URL'],
   ['HECTOR_PUBLIC_URL http in production', { HECTOR_PUBLIC_URL: 'http://example.com' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_MAX_TOOL_STEPS zero', { ...minimal, HECTOR_MAX_TOOL_STEPS: '0' }, 'HECTOR_MAX_TOOL_STEPS'],
+  ['HECTOR_MAX_TOOL_STEPS too big', { ...minimal, HECTOR_MAX_TOOL_STEPS: '201' }, 'HECTOR_MAX_TOOL_STEPS'],
+  ['HECTOR_MAX_TOOL_STEPS float', { ...minimal, HECTOR_MAX_TOOL_STEPS: '1.5' }, 'HECTOR_MAX_TOOL_STEPS'],
   ['HECTOR_HTTP_PORT zero', { ...minimal, HECTOR_HTTP_PORT: '0' }, 'HECTOR_HTTP_PORT'],
   ['HECTOR_HTTP_PORT too big', { ...minimal, HECTOR_HTTP_PORT: '65536' }, 'HECTOR_HTTP_PORT'],
   ['HECTOR_HTTP_PORT text', { ...minimal, HECTOR_HTTP_PORT: '12abc' }, 'HECTOR_HTTP_PORT'],

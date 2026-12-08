@@ -5,6 +5,7 @@ import {
   CreateThreadRequest,
   IdParam,
   type Message,
+  MessagePart,
   MessageRole,
   MessageStatus,
   type Thread,
@@ -91,6 +92,7 @@ const messageColumns = {
   id: messages.id,
   role: messages.role,
   content: messages.content,
+  parts: messages.parts,
   attachmentIds: messages.attachmentIds,
   model: messages.model,
   status: messages.status,
@@ -111,6 +113,7 @@ type MessageRow = {
   id: string;
   role: string;
   content: string;
+  parts: unknown[];
   attachmentIds: string[];
   model: string | null;
   status: string;
@@ -135,6 +138,7 @@ function mapMessage(row: MessageRow, attachmentsById: Map<string, AttachmentInfo
     id: row.id,
     role: MessageRole.parse(row.role),
     content: row.content,
+    parts: MessagePart.array().parse(row.parts),
     attachments: row.attachmentIds.flatMap((attachmentId) => {
       const info = attachmentsById.get(attachmentId);
       return info === undefined ? [] : [info];

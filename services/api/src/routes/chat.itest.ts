@@ -5,6 +5,7 @@ import { eq, messages, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http/env';
+import { getFile, putFile } from '../memory/store';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
 import { finalizeTurn, markTurnCrashed } from './chat';
@@ -21,6 +22,11 @@ const MOCK_MODELS = [
   'slow',
   'vision-model',
   'secret-401',
+  'memory-write',
+  'memory-read',
+  'memory-limit',
+  'memory-invalid',
+  'memory-recall',
 ];
 
 let tdb: TestDatabase;
@@ -122,6 +128,7 @@ interface MessageJson {
   role: string;
   content: string;
   attachments: unknown[];
+  parts: { type: string; [key: string]: unknown }[];
   model: string | null;
   status: string;
   error: string | null;
@@ -687,6 +694,158 @@ test(
     const assistant = lastAssistant(await getThread(actor, threadId));
     expect(assistant.status).toBe('complete');
     expect(assistant.content).toBe('retried');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'memory write streams and persists tool history for the next turn',
+  async () => {
+    mock.setScript('memory-write', {
+      deltas: [],
+      steps: [
+        {
+          toolCalls: [
+            {
+              id: 'write-1',
+              name: 'memory_write',
+              args: ['{"scope":"personal","path":"personal/preferences.md","content":"likes tea","mode":"replace"}'],
+            },
+          ],
+        },
+        { deltas: ['Saved.'] },
+        { deltas: ['Again.'] },
+      ],
+    });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('memory-write')]);
+    const threadId = await createThreadOk(actor);
+    const events = await readEvents(await send(actor, threadId, { content: 'Remember this' }));
+    expect(events.map((event) => event.type)).toEqual(['start', 'tool-call', 'tool-result', 'delta', 'finish']);
+    const file = await withUser(tdb.app, memberAuth(actor), (tx) =>
+      getFile(tx, { scope: 'personal', path: 'personal/preferences.md', userId: actor.userId }, actor.ctx.clock.now()),
+    );
+    expect(file.content).toBe('likes tea');
+    expect(file.updatedVia).toBe('agent');
+    expect(lastAssistant(await getThread(actor, threadId)).parts.map((part) => part.type)).toEqual([
+      'tool-call',
+      'tool-result',
+      'text',
+    ]);
+    await readEvents(await send(actor, threadId, { content: 'What now?' }));
+    const wire = mock.requestBody('memory-write', 2).messages as { role: string; tool_calls?: unknown[] }[];
+    expect(wire.some((message) => message.role === 'assistant' && message.tool_calls?.length)).toBe(true);
+    expect(wire.some((message) => message.role === 'tool')).toBe(true);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'memory read cannot see another user personal file',
+  async () => {
+    const owner = await makeActor('member');
+    await withUser(tdb.app, memberAuth(owner), (tx) =>
+      putFile(tx, {
+        scope: 'personal',
+        path: 'secret.md',
+        content: 'private',
+        baseVersion: 0,
+        userId: owner.userId,
+        via: 'user',
+        now: owner.ctx.clock.now(),
+      }),
+    );
+    mock.setScript('memory-read', {
+      deltas: [],
+      steps: [
+        { toolCalls: [{ id: 'read-1', name: 'memory_read', args: ['{"scope":"personal","path":"secret.md"}'] }] },
+        { deltas: ['Not found.'] },
+      ],
+    });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('memory-read')]);
+    const threadId = await createThreadOk(actor);
+    await readEvents(await send(actor, threadId, { content: 'Read secret' }));
+    const result = lastAssistant(await getThread(actor, threadId)).parts.find((part) => part.type === 'tool-result');
+    expect(result?.output).toEqual({ error: 'not_found' });
+    expect(result?.isError).toBe(true);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'tool step limit completes with a note',
+  async () => {
+    mock.setScript('memory-limit', {
+      deltas: [],
+      steps: [{ toolCalls: [{ id: 'limit-1', name: 'memory_list', args: ['{}'] }] }],
+    });
+    const actor = await makeActor('member');
+    actor.ctx.config.maxToolSteps = 1;
+    await putChain(actor, [modelRef('memory-limit')]);
+    const threadId = await createThreadOk(actor);
+    const events = await readEvents(await send(actor, threadId, { content: 'List' }));
+    expect(events.at(-1)?.type).toBe('finish');
+    const message = lastAssistant(await getThread(actor, threadId));
+    expect(message.status).toBe('complete');
+    expect(message.content).toBe('Stopped after 1 tool steps. Say "continue" to keep going.');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'invalid tool input is returned to the model and the loop continues',
+  async () => {
+    mock.setScript('memory-invalid', {
+      deltas: [],
+      steps: [
+        { toolCalls: [{ id: 'invalid-1', name: 'memory_read', args: ['{"scope":"invalid","path":"a.md"}'] }] },
+        { deltas: ['Corrected.'] },
+      ],
+    });
+    const actor = await makeActor('member');
+    await putChain(actor, [modelRef('memory-invalid')]);
+    const threadId = await createThreadOk(actor);
+    await readEvents(await send(actor, threadId, { content: 'Read' }));
+    const message = lastAssistant(await getThread(actor, threadId));
+    expect(message.content).toBe('Corrected.');
+    expect(message.parts.find((part) => part.type === 'tool-result')?.isError).toBe(true);
+    expect(mock.requestCount('memory-invalid')).toBe(2);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'recall includes always loaded files and relevant chunks',
+  async () => {
+    mock.setScript('memory-recall', { deltas: ['Done'] });
+    const actor = await makeActor('member');
+    await withUser(tdb.app, memberAuth(actor), async (tx) => {
+      await putFile(tx, {
+        scope: 'personal',
+        path: 'about.md',
+        content: 'My name is Ada',
+        baseVersion: 0,
+        userId: actor.userId,
+        via: 'user',
+        now: actor.ctx.clock.now(),
+      });
+      await putFile(tx, {
+        scope: 'personal',
+        path: 'notes.md',
+        content: 'Aardvark favorite animal',
+        baseVersion: 0,
+        userId: actor.userId,
+        via: 'user',
+        now: actor.ctx.clock.now(),
+      });
+    });
+    await putChain(actor, [modelRef('memory-recall')]);
+    const threadId = await createThreadOk(actor);
+    await readEvents(await send(actor, threadId, { content: 'aardvark' }));
+    const wire = JSON.stringify(mock.requestBody('memory-recall', 0).messages);
+    expect(wire).toContain('My name is Ada');
+    expect(wire).toContain('Aardvark favorite animal');
   },
   TEST_TIMEOUT_MS,
 );

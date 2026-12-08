@@ -300,3 +300,16 @@ export async function searchMemory(
     snippet: row.snippet.replaceAll('<b>', '').replaceAll('</b>', ''),
   }));
 }
+
+export async function writeAgentFile(
+  tx: Tx,
+  input: FileLocator & { content: string; mode: 'replace' | 'append'; now: Date },
+): Promise<MemoryFileRow> {
+  const existing = await selectFile(tx, input);
+  return putFile(tx, {
+    ...input,
+    content: input.mode === 'append' ? (existing?.content ?? '') + input.content : input.content,
+    baseVersion: existing?.version ?? 0,
+    via: 'agent',
+  });
+}

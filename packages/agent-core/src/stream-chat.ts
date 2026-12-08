@@ -82,6 +82,8 @@ export async function* streamChat(input: {
           yield { type: 'delta', text: part.text };
         } else if (part.type === 'tool-call') {
           yield { type: 'tool-call', id: part.toolCallId, name: part.toolName, input: part.input };
+        } else if (part.type === 'tool-error') {
+          yield { type: 'tool-error', id: part.toolCallId };
         } else if (part.type === 'finish-step') {
           if (tools !== undefined) {
             yield { type: 'step-finish', reason: toStepFinishReason(part.finishReason), usage: toUsage(part.usage) };

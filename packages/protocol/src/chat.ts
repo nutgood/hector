@@ -129,10 +129,24 @@ export const AttachmentInfo = z.object({
 });
 export type AttachmentInfo = z.infer<typeof AttachmentInfo>;
 
+export const MessagePart = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string() }),
+  z.object({ type: z.literal('tool-call'), id: z.string(), name: z.string(), input: z.unknown() }),
+  z.object({
+    type: z.literal('tool-result'),
+    id: z.string(),
+    name: z.string(),
+    output: z.unknown(),
+    isError: z.boolean(),
+  }),
+]);
+export type MessagePart = z.infer<typeof MessagePart>;
+
 export const Message = z.object({
   id: z.uuid(),
   role: MessageRole,
   content: z.string(),
+  parts: z.array(MessagePart),
   attachments: z.array(AttachmentInfo),
   model: z.string().nullable(),
   status: MessageStatus,
@@ -176,6 +190,14 @@ export type AttachmentResponse = z.infer<typeof AttachmentResponse>;
 export const StreamEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start'), model: z.string() }),
   z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({ type: z.literal('tool-call'), id: z.string(), name: z.string(), input: z.unknown() }),
+  z.object({
+    type: z.literal('tool-result'),
+    id: z.string(),
+    name: z.string(),
+    output: z.unknown(),
+    isError: z.boolean(),
+  }),
   z.object({ type: z.literal('finish'), model: z.string(), usage: TokenUsage }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);
