@@ -161,6 +161,28 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+// Every run redeems several invites against a 10-per-hour limit, so back-to-back runs on the shared kind cluster
+// would trip it; the buckets are cleared here rather than loosening the production limits.
+function resetRateBuckets(): void {
+  const result = kubectl([
+    '-n',
+    'hector',
+    'exec',
+    'hector-db-1',
+    '-c',
+    'postgres',
+    '--',
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    'hector',
+    '-c',
+    'delete from rate_buckets',
+  ]);
+  if (result.code !== 0) fail(`resetting rate buckets failed: ${result.stderr.trim()}`);
+}
+
 function kubectl(args: string[]): { code: number; stdout: string; stderr: string } {
   const proc = Bun.spawnSync({
     cmd: ['kubectl', '--context', 'kind-hector', '--request-timeout=60s', ...args],
@@ -832,6 +854,7 @@ async function runAll(): Promise<void> {
     };
   }
   console.log(`certificate: ${await withTimeout(peerCertificateInfo(), 20000, 'TLS handshake')}`);
+  resetRateBuckets();
 
   await step(1, 'admin invite via CLI', async () => {
     inviteToken = cliInviteToken();
