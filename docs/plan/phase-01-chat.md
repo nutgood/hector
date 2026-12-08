@@ -36,7 +36,7 @@ Design: `docs/design/06-chat.md`. Decisions D20, D21, D23–D26. Larger tasks, o
 ### M1 review
 One codex pass, then a fix task.
 
-## UI redesign (user: house style of opdns/opwan/opero; "must be ≥ 9/10 from both Claude and codex")
+## UI redesign ✅ (done 2026-12-08: codex 9.0 with every screen ≥ 9, Claude ≥ 9) (user: house style of opdns/opwan/opero; "must be ≥ 9/10 from both Claude and codex")
 Design: `docs/design/07-ui.md`, with tokens in `apps/mobile/src/ui/theme.ts`. Fonts are already swapped in `package.json`.
 - **UI-1b:** rework every primitive and the gallery to the house style.
 - **UI-2:** auth screens. **UI-3:** shell and chat. **UI-4:** settings and providers. All three depend on UI-1b.
