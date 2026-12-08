@@ -14,7 +14,6 @@
 | B-02 review | later | live view only re-resolves the page when the watched target closes (switching tabs keeps the old one); no max duration for a live session; no modifier key combos. |
 | B-04 review | release | the sandbox image's `playwright-mcp` stage installs without a lockfile (exact pins only); sandbox image is +508 MB (arm64, amd64 unmeasured); no CJK/emoji fonts in sandbox screenshots. |
 | I-05 review | later | native push needs an EAS `projectId` in app config; add `GET /inbox/:id` (detail currently fetches via `PATCH {read:true}`); inbox items should carry the approval kind instead of the app inferring takeovers from the title. |
-| I-05 polish | UI pass | memory "Create" sheet and chat rename/delete sheets still put the primary first and Cancel second; move primary to the trailing edge. |
 | B-03 review | later | screenshots sent to a text-only model fail the turn (needs a per-model vision flag); assistant parts persist only at turn end, so reloading during a pending takeover hides the tool rows above it; native bearer-header live WebSocket unverified on iOS. |
 | B-03 polish | later | phone live view: no pinch or double-tap zoom; at 1:1 you switch to fit to scroll the page; on phone web a pan stops when the finger leaves the frame. |
 | M3.5 fix | later | browser URL guard checks only the requested URL (a public page redirecting to loopback gets through); `browser_tabs new` accepts an unguarded `isolatedContext`; the 2-live-view cap is per pod; the app shows a generic error for close code 4429; Linux personal runners run Playwright Chromium with `--no-sandbox`. |
@@ -29,3 +28,4 @@
 | M4.5 fix | later | DB check `integrations_name_check` still allows a trailing `-`/`_` (protocol is stricter); by-name integration routes can't target one specific household integration on a name collision; the OAuth callback page doesn't return to the app scheme on native; an adopted catalog entry doesn't pick up newer catalog versions; non-secret `fields` (usernames) are still redacted from tool results. |
 | P5-05 | kind | agents deploying different branches to the shared kind cluster can leave its migrations out of order; `deploy.sh` could flag a mismatch. |
 | D-03 review | later | `hector runner browser enable` doesn't restart the installed service; the sandbox Dockerfile's `playwright-mcp` stage still hard-codes pins (could reuse `scripts/package-cli.ts`); release archives aren't versioned yet. |
+| D-04 review | later | native push needs `expo.extra.eas.projectId` in `app.json` (`eas init`) before iOS can get a push token. |
