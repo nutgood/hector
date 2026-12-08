@@ -48,7 +48,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reloadModels = useCallback(async (): Promise<void> => {
-    setModels(await fetchModels(api));
+    setModels((await fetchModels(api)).models);
   }, []);
 
   const reloadRunners = useCallback(async (): Promise<void> => {
