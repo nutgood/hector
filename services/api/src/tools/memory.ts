@@ -1,6 +1,7 @@
 import { withUser } from '@hector/db';
 import { MemoryPath, MemoryScope } from '@hector/protocol';
 import { z } from 'zod';
+import { embedMemoryFile } from '../memory/embed-sweep';
 import { getFile, listFiles, searchMemory, writeAgentFile } from '../memory/store';
 import type { ToolDefinition } from './registry';
 
@@ -38,6 +39,7 @@ export const memoryTools: ToolDefinition[] = [
       const file = await withUser(deps.db.app, auth, (tx) =>
         writeAgentFile(tx, { ...value, userId: auth.userId, now: deps.clock.now() }),
       );
+      await embedMemoryFile(deps, file.id);
       return { output: { version: file.version }, isError: false };
     },
   },
