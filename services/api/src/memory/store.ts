@@ -160,6 +160,34 @@ export async function listFiles(tx: Tx, scope?: MemoryScope): Promise<MemoryFile
   return tx.select().from(memoryFiles).where(where).orderBy(asc(memoryFiles.path), asc(memoryFiles.scope));
 }
 
+export interface SkillHeadRow {
+  scope: MemoryScope;
+  path: string;
+  updatedAt: Date;
+  head: string;
+}
+
+export async function listSkillHeads(
+  tx: Tx,
+  scope: MemoryScope,
+  userId: string,
+  limit: number,
+  headChars: number,
+): Promise<SkillHeadRow[]> {
+  const owner = scope === 'household' ? isNull(memoryFiles.ownerId) : eq(memoryFiles.ownerId, userId);
+  return tx
+    .select({
+      scope: sql<MemoryScope>`${memoryFiles.scope}`,
+      path: memoryFiles.path,
+      updatedAt: memoryFiles.updatedAt,
+      head: sql<string>`left(${memoryFiles.content}, ${headChars})`,
+    })
+    .from(memoryFiles)
+    .where(and(eq(memoryFiles.scope, scope), owner, sql`${memoryFiles.path} like 'skills/%'`))
+    .orderBy(desc(memoryFiles.updatedAt), asc(memoryFiles.path))
+    .limit(limit);
+}
+
 export async function getFile(tx: Tx, loc: FileLocator, now: Date): Promise<MemoryFileRow> {
   const existing = await selectFile(tx, loc);
   if (existing !== undefined) {

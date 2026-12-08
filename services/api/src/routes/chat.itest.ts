@@ -849,3 +849,31 @@ test(
   },
   TEST_TIMEOUT_MS,
 );
+
+test(
+  'the system prompt sent to the provider indexes personal skills',
+  async () => {
+    mock.setScript('memory-recall', { deltas: ['Done'] });
+    const actor = await makeActor('member');
+    await withUser(tdb.app, memberAuth(actor), (tx) =>
+      putFile(tx, {
+        scope: 'personal',
+        path: 'skills/tea.md',
+        content: '\nBrew green tea at 80 degrees\nthen steep for two minutes',
+        baseVersion: 0,
+        userId: actor.userId,
+        via: 'user',
+        now: actor.ctx.clock.now(),
+      }),
+    );
+    await putChain(actor, [modelRef('memory-recall')]);
+    const threadId = await createThreadOk(actor);
+    const before = mock.requestCount('memory-recall');
+    await readEvents(await send(actor, threadId, { content: 'hello' }));
+    const wire = JSON.stringify(mock.requestBody('memory-recall', before).messages);
+    expect(wire).toContain('## Skills');
+    expect(wire).toContain('[personal/skills/tea.md] Brew green tea at 80 degrees');
+    expect(wire).not.toContain('then steep for two minutes');
+  },
+  TEST_TIMEOUT_MS,
+);
