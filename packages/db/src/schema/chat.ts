@@ -48,6 +48,7 @@ export const messages = pgTable(
     status: text('status').notNull(),
     error: text('error'),
     usage: jsonb('usage').$type<Record<string, unknown>>(),
+    parts: jsonb('parts').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (t) => [
@@ -87,3 +88,9 @@ export const nativeCodes = pgTable(
   },
   (t) => [index('native_codes_user_id_idx').on(t.userId)],
 );
+
+export const instanceSettings = pgTable('instance_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').$type<unknown>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+});

@@ -102,6 +102,7 @@ test('every table in public has row level security enabled', async () => {
     'attachments',
     'audit_events',
     'devices',
+    'instance_settings',
     'invites',
     'memory_chunks',
     'memory_files',
