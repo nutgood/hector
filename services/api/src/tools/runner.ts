@@ -169,7 +169,7 @@ export async function loadRunnerTools(
 ): Promise<ToolDefinition[]> {
   if (binding.runnerId === null) return [];
   const runner = await findUsableRunner(deps, auth, binding.runnerId);
-  if (runner === null) return [];
+  if (runner === null || runner.integrationId !== null) return [];
   const base = binding.cwd ?? runner.allowedDirs[0] ?? null;
   const tools: ToolDefinition[] = [];
   if (runner.capabilities.includes('shell') && mayUseShell(runner, auth)) tools.push(shellTool(runner, base));

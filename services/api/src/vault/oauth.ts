@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { open, seal } from '@hector/core';
+import { type Clock, open, seal } from '@hector/core';
 import { and, approvals, type Db, eq, gt, inArray, isNull, lt, oauthStates, secrets, sql, type Tx } from '@hector/db';
 import {
   isOAuthEndpointUrl,
@@ -9,7 +9,7 @@ import {
   SecretRequest,
 } from '@hector/protocol';
 import { z } from 'zod';
-import type { Deps } from '../deps';
+import type { Deps, WebOverrides } from '../deps';
 import { archiveApprovalBlockers } from '../inbox/approvals';
 import { assertPublicUrl, readCappedBody, SsrfError } from '../web';
 import { answerSecretRequest, type StoredSecret } from './store';
@@ -32,6 +32,13 @@ export class OAuthTokenError extends Error {
     super(message);
     this.name = 'OAuthTokenError';
   }
+}
+
+export interface TokenDeps {
+  db: { auth: Db };
+  clock: Clock;
+  secretKey: CryptoKey;
+  web?: WebOverrides | undefined;
 }
 
 export interface Pkce {
@@ -141,7 +148,11 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function postTokenRequest(deps: Deps, client: TokenClient, params: Record<string, string>): Promise<TokenResult> {
+async function postTokenRequest(
+  deps: TokenDeps,
+  client: TokenClient,
+  params: Record<string, string>,
+): Promise<TokenResult> {
   if (!isOAuthEndpointUrl(client.tokenUrl)) return { ok: false, error: null };
   try {
     await assertPublicUrl(client.tokenUrl, deps.web?.resolver);
@@ -197,7 +208,7 @@ function tokenMaterial(
 }
 
 async function tokenClient(
-  deps: Deps,
+  deps: TokenDeps,
   db: Db | Tx,
   ownerId: string,
   config: ClientConfig,
@@ -330,7 +341,7 @@ interface OAuthSecret {
   material: OAuthMaterial;
 }
 
-async function loadOAuthSecret(deps: Deps, db: Db | Tx, secretId: string): Promise<OAuthSecret> {
+async function loadOAuthSecret(deps: TokenDeps, db: Db | Tx, secretId: string): Promise<OAuthSecret> {
   const rows = await db
     .select({
       ownerId: secrets.ownerId,
@@ -359,7 +370,7 @@ function isFresh(material: OAuthMaterial, now: Date): boolean {
 
 type RefreshOutcome = { token: string } | { reconnect: true } | { failed: true };
 
-async function refreshLocked(deps: Deps, tx: Tx, secretId: string): Promise<RefreshOutcome> {
+async function refreshLocked(deps: TokenDeps, tx: Tx, secretId: string): Promise<RefreshOutcome> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`oauth-refresh:${secretId}`}, 0))`);
   const { ownerId, material } = await loadOAuthSecret(deps, tx, secretId);
   if (isFresh(material, deps.clock.now())) return { token: material.access_token };
@@ -387,7 +398,7 @@ async function refreshLocked(deps: Deps, tx: Tx, secretId: string): Promise<Refr
   return { token: next.access_token };
 }
 
-export async function accessToken(deps: Deps, secretId: string): Promise<string> {
+export async function accessToken(deps: TokenDeps, secretId: string): Promise<string> {
   const current = await loadOAuthSecret(deps, deps.db.auth, secretId);
   if (isFresh(current.material, deps.clock.now())) return current.material.access_token;
   const outcome = await deps.db.auth.transaction((tx) => refreshLocked(deps, tx, secretId));

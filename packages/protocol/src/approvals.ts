@@ -1,9 +1,7 @@
 import { z } from 'zod';
-import { list, NameString, Timestamp } from './common';
+import { list, NameString, Timestamp, ToolTier } from './common';
+import { IntegrationInstallPayload } from './integrations';
 import { SecretRequest } from './vault';
-
-export const ToolTier = z.number().int().min(1).max(4);
-export type ToolTier = z.infer<typeof ToolTier>;
 
 export const ApprovalStatus = z.enum(['pending', 'approved', 'denied', 'expired']);
 export type ApprovalStatus = z.infer<typeof ApprovalStatus>;
@@ -16,7 +14,7 @@ export type ApprovalKind = z.infer<typeof ApprovalKind>;
 
 export const ApprovalReason = z.string().trim().min(1).max(200);
 
-export const ApprovalPayload = SecretRequest;
+export const ApprovalPayload = z.union([IntegrationInstallPayload, SecretRequest]);
 export type ApprovalPayload = z.infer<typeof ApprovalPayload>;
 
 export const ApprovalRunner = z.object({ id: z.uuid(), name: NameString, kind: z.enum(['personal', 'sandbox']) });

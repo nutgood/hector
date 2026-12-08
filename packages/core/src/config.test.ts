@@ -45,6 +45,7 @@ test('minimal production config applies every default', () => {
     migrationsDir: undefined,
     secretKey: undefined,
     webDir: undefined,
+    integrationsDir: undefined,
     maxToolSteps: 25,
     internalToken: undefined,
     brokerUrl: undefined,
@@ -86,6 +87,7 @@ test('every value can be overridden', () => {
     HECTOR_SANDBOX_NAMESPACE: 'sandboxes',
     HECTOR_SANDBOX_IMAGE: 'hector-sandbox:dev',
     HECTOR_SANDBOX_STORAGE_CLASS: 'fast',
+    HECTOR_INTEGRATIONS_DIR: './integrations',
   });
   expect(config).toEqual({
     env: 'development',
@@ -111,6 +113,7 @@ test('every value can be overridden', () => {
     migrationsDir: './migrations',
     secretKey,
     webDir: './web',
+    integrationsDir: './integrations',
     maxToolSteps: 200,
     internalToken,
     brokerUrl: 'http://hector-broker:8081',

@@ -4,7 +4,9 @@ import type { AuditWriter } from './audit';
 import type { PgRateLimiter } from './auth/rate-limit';
 import type { Readiness } from './http/readiness';
 import type { PushTransports } from './inbox/push';
+import type { CatalogEntry } from './integrations/catalog';
 import type { BrokerClient } from './runners/broker-client';
+import type { IntegrationPods } from './runners/integration-pods';
 import type { SandboxManager } from './runners/sandbox';
 import type { HostResolver } from './web';
 import type { WsHub } from './ws/hub';
@@ -33,5 +35,7 @@ export interface Deps {
   approvalTiming?: ApprovalTiming;
   web?: WebOverrides;
   sandbox?: SandboxManager;
+  integrationPods?: IntegrationPods;
+  catalog?: CatalogEntry[];
   push?: PushTransports;
 }

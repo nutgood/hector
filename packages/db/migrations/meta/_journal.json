@@ -190,6 +190,20 @@
       "when": 1796703948899,
       "tag": "0026_egress_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796704502515,
+      "tag": "0027_luxuriant_energizer",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796704510000,
+      "tag": "0028_integrations_rls",
+      "breakpoints": true
     }
   ]
 }

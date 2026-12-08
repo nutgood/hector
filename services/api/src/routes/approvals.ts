@@ -1,5 +1,5 @@
 import { HttpError } from '@hector/core';
-import { and, approvals, desc, eq, gt, ne, type SQL, withUser } from '@hector/db';
+import { and, approvals, desc, eq, gt, notInArray, type SQL, withUser } from '@hector/db';
 import {
   type Approval,
   ApprovalDecisionRequest,
@@ -46,6 +46,8 @@ export const approvalsRouteSpecs = defineRoutes([
 ]);
 
 const LIST_LIMIT = 100;
+// these approvals carry work the generic route can't do: storing a secret value, or installing a version
+const RESOLVED_ELSEWHERE = ['secret', 'install'];
 
 function mapApproval(row: typeof approvals.$inferSelect): Approval {
   return {
@@ -100,7 +102,7 @@ export function approvalsRoutes(deps: Deps): Hono<AppEnv> {
       const updated = await tx
         .update(approvals)
         .set({ status: decision === 'approve' ? 'approved' : 'denied', decidedAt: now })
-        .where(decision === 'approve' ? and(open, ne(approvals.kind, 'secret')) : open)
+        .where(decision === 'approve' ? and(open, notInArray(approvals.kind, RESOLVED_ELSEWHERE)) : open)
         .returning();
       if (updated[0] !== undefined) {
         await archiveApprovalBlockers(tx, [id], now);
@@ -115,6 +117,9 @@ export function approvalsRoutes(deps: Deps): Hono<AppEnv> {
       if (found === undefined) throw new HttpError(404, 'not_found', 'Approval not found');
       if (found.kind === 'secret' && found.status === 'pending') {
         throw new HttpError(409, 'conflict', 'Answer credential requests through the secrets endpoint');
+      }
+      if (found.kind === 'install' && found.status === 'pending') {
+        throw new HttpError(409, 'conflict', 'Approve installs through the integrations endpoint');
       }
       throw new HttpError(409, 'conflict', 'Approval is already decided');
     });

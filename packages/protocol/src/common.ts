@@ -15,6 +15,9 @@ export type NameString = z.infer<typeof NameString>;
 export const Timestamp = z.iso.datetime({ offset: false });
 export type Timestamp = z.infer<typeof Timestamp>;
 
+export const ToolTier = z.number().int().min(1).max(4);
+export type ToolTier = z.infer<typeof ToolTier>;
+
 export const EmailString = z.email().max(254);
 export type EmailString = z.infer<typeof EmailString>;
 

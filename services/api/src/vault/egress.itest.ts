@@ -21,7 +21,29 @@ const CALDAV_PASSWORD = 'caldav-field-pass-777';
 const OAUTH_ACCESS = 'ya29.oauth-access-token-abc';
 const OAUTH_REFRESH = 'oauth-refresh-token-never-sent';
 const OTHER_USER_VALUE = 'bob-only-password-424242';
+const STALE_ACCESS = 'ya29.stale-access-token-old';
+const STALE_REFRESH = 'stale-refresh-token-never-sent';
+const REFRESHED_ACCESS = 'ya29.refreshed-access-token-new';
+const TOKEN_URL = 'https://oauth.example.com/token';
 const ALL_VALUES = [MAIL_PASSWORD, CALDAV_USER, CALDAV_PASSWORD, OAUTH_ACCESS, OAUTH_REFRESH, OTHER_USER_VALUE];
+const tokenRequests: URLSearchParams[] = [];
+
+function oauthMaterial(access: string, refresh: string | undefined, expiresAt: string | null): string {
+  return JSON.stringify({
+    access_token: access,
+    ...(refresh === undefined ? {} : { refresh_token: refresh }),
+    expires_at: expiresAt,
+    token_type: 'Bearer',
+    token_url: TOKEN_URL,
+    client_id: 'hector-test',
+  });
+}
+
+const tokenFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  expect(String(input)).toBe(TOKEN_URL);
+  tokenRequests.push(new URLSearchParams(String(init?.body ?? '')));
+  return Response.json({ access_token: REFRESHED_ACCESS, token_type: 'Bearer', expires_in: 3600 });
+}) as typeof fetch;
 
 interface ReceivedRequest {
   method: string;
@@ -129,15 +151,14 @@ beforeAll(async () => {
     hostname: LOCAL_HOST,
     resolver,
     trustedOrigins: [targetOrigin],
+    tokenFetch,
   });
   await insertSecret(aliceId, 'mail', 'password', MAIL_PASSWORD);
   await insertSecret(aliceId, 'caldav', 'fields', JSON.stringify({ username: CALDAV_USER, password: CALDAV_PASSWORD }));
-  await insertSecret(
-    aliceId,
-    'google',
-    'oauth',
-    JSON.stringify({ access_token: OAUTH_ACCESS, refresh_token: OAUTH_REFRESH, token_type: 'Bearer' }),
-  );
+  await insertSecret(aliceId, 'google', 'oauth', oauthMaterial(OAUTH_ACCESS, OAUTH_REFRESH, null));
+  const expired = new Date(clock.now().getTime() - 60_000).toISOString();
+  await insertSecret(aliceId, 'google-stale', 'oauth', oauthMaterial(STALE_ACCESS, STALE_REFRESH, expired));
+  await insertSecret(aliceId, 'google-dead', 'oauth', oauthMaterial(STALE_ACCESS, undefined, expired));
   await insertSecret(aliceId, 'wronghost', 'password', 'wrong-host-password-1', {
     allowedHosts: ['caldav.fastmail.com'],
   });
@@ -513,6 +534,48 @@ test(
     expect(joined).not.toContain('query-secret');
     expect(joined).not.toContain('hce_');
     expect(joined).not.toContain('propfind');
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'an OAuth placeholder refreshes an expiring access token before it is sent, then reuses it',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const send = async () => {
+      const before = received.length;
+      const res = await proxyFetch(token, {
+        headers: { Authorization: 'Bearer {{secret:google-stale.access_token}}' },
+      });
+      expect(res.status).toBe(200);
+      const body = await res.text();
+      expect(body).not.toContain(REFRESHED_ACCESS);
+      return received[before]?.headers.authorization;
+    };
+    expect(await send()).toBe(`Bearer ${REFRESHED_ACCESS}`);
+    expect(tokenRequests).toHaveLength(1);
+    expect(tokenRequests[0]?.get('grant_type')).toBe('refresh_token');
+    expect(tokenRequests[0]?.get('refresh_token')).toBe(STALE_REFRESH);
+    expect(await send()).toBe(`Bearer ${REFRESHED_ACCESS}`);
+    expect(tokenRequests).toHaveLength(1);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'an OAuth secret that cannot refresh answers secret_needs_reconnect without reaching the target',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const before = received.length;
+    const res = await proxyFetch(token, { headers: { Authorization: 'Bearer {{secret:google-dead.access_token}}' } });
+    expect(res.status).toBe(403);
+    expect(res.headers.get(EGRESS_ERROR_HEADER)).toBe('secret_needs_reconnect');
+    expect(received.length).toBe(before);
+    const rows = await tdb.auth
+      .select({ needsReconnect: secrets.needsReconnect })
+      .from(secrets)
+      .where(eq(secrets.name, 'google-dead'));
+    expect(rows[0]?.needsReconnect).toBe(true);
   },
   TIMEOUT_MS,
 );

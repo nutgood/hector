@@ -2157,114 +2157,221 @@
                             "default": null,
                             "anyOf": [
                               {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string",
-                                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
-                                  },
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "password",
-                                      "api_key",
-                                      "fields",
-                                      "oauth"
-                                    ]
-                                  },
-                                  "purpose": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 200
-                                  },
-                                  "allowedHosts": {
-                                    "minItems": 1,
-                                    "maxItems": 20,
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "fields": {
-                                    "minItems": 1,
-                                    "maxItems": 20,
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "name": {
-                                          "type": "string",
-                                          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
-                                        },
-                                        "label": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 80
-                                        },
-                                        "secret": {
-                                          "type": "boolean"
-                                        }
-                                      },
-                                      "required": [
-                                        "name",
-                                        "label",
-                                        "secret"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  },
-                                  "helpUrl": {
-                                    "type": "string",
-                                    "maxLength": 2048
-                                  },
-                                  "integration": {
-                                    "type": "string",
-                                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
-                                  },
-                                  "oauth": {
+                                "anyOf": [
+                                  {
                                     "type": "object",
                                     "properties": {
-                                      "authorizeUrl": {
+                                      "integrationId": {
                                         "type": "string",
-                                        "maxLength": 2048
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                       },
-                                      "tokenUrl": {
+                                      "versionId": {
                                         "type": "string",
-                                        "maxLength": 2048
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                       },
-                                      "scopes": {
-                                        "maxItems": 50,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,200}$"
-                                        }
-                                      },
-                                      "clientId": {
-                                        "type": "string",
-                                        "pattern": "^[\\x20-\\x7E]{1,512}$"
-                                      },
-                                      "clientSecretName": {
+                                      "name": {
                                         "type": "string",
                                         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                      },
+                                      "version": {
+                                        "type": "string",
+                                        "maxLength": 64,
+                                        "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+                                      },
+                                      "summary": {
+                                        "type": "string"
+                                      },
+                                      "permissions": {
+                                        "type": "object",
+                                        "properties": {
+                                          "tools": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "tier": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 4
+                                                }
+                                              },
+                                              "required": [
+                                                "name",
+                                                "tier"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "allowedHosts": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "secrets": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "password",
+                                                    "api_key",
+                                                    "fields",
+                                                    "oauth"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "name",
+                                                "kind"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "tools",
+                                          "allowedHosts",
+                                          "secrets"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "addsPermissions": {
+                                        "type": "boolean"
                                       }
                                     },
                                     "required": [
-                                      "authorizeUrl",
-                                      "tokenUrl",
-                                      "scopes",
-                                      "clientId"
+                                      "integrationId",
+                                      "versionId",
+                                      "name",
+                                      "version",
+                                      "summary",
+                                      "permissions",
+                                      "addsPermissions"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "password",
+                                          "api_key",
+                                          "fields",
+                                          "oauth"
+                                        ]
+                                      },
+                                      "purpose": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "allowedHosts": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "fields": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+                                            },
+                                            "label": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80
+                                            },
+                                            "secret": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "label",
+                                            "secret"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "helpUrl": {
+                                        "type": "string",
+                                        "maxLength": 2048
+                                      },
+                                      "integration": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                      },
+                                      "oauth": {
+                                        "type": "object",
+                                        "properties": {
+                                          "authorizeUrl": {
+                                            "type": "string",
+                                            "maxLength": 2048
+                                          },
+                                          "tokenUrl": {
+                                            "type": "string",
+                                            "maxLength": 2048
+                                          },
+                                          "scopes": {
+                                            "maxItems": 50,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,200}$"
+                                            }
+                                          },
+                                          "clientId": {
+                                            "type": "string",
+                                            "pattern": "^[\\x20-\\x7E]{1,512}$"
+                                          },
+                                          "clientSecretName": {
+                                            "type": "string",
+                                            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "authorizeUrl",
+                                          "tokenUrl",
+                                          "scopes",
+                                          "clientId"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "kind",
+                                      "purpose",
+                                      "allowedHosts"
                                     ],
                                     "additionalProperties": false
                                   }
-                                },
-                                "required": [
-                                  "name",
-                                  "kind",
-                                  "purpose",
-                                  "allowedHosts"
-                                ],
-                                "additionalProperties": false
+                                ]
                               },
                               {
                                 "type": "null"
@@ -2470,114 +2577,221 @@
                           "default": null,
                           "anyOf": [
                             {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
-                                },
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "password",
-                                    "api_key",
-                                    "fields",
-                                    "oauth"
-                                  ]
-                                },
-                                "purpose": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
-                                },
-                                "allowedHosts": {
-                                  "minItems": 1,
-                                  "maxItems": 20,
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                },
-                                "fields": {
-                                  "minItems": 1,
-                                  "maxItems": 20,
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "name": {
-                                        "type": "string",
-                                        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
-                                      },
-                                      "label": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 80
-                                      },
-                                      "secret": {
-                                        "type": "boolean"
-                                      }
-                                    },
-                                    "required": [
-                                      "name",
-                                      "label",
-                                      "secret"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "helpUrl": {
-                                  "type": "string",
-                                  "maxLength": 2048
-                                },
-                                "integration": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
-                                },
-                                "oauth": {
+                              "anyOf": [
+                                {
                                   "type": "object",
                                   "properties": {
-                                    "authorizeUrl": {
+                                    "integrationId": {
                                       "type": "string",
-                                      "maxLength": 2048
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                     },
-                                    "tokenUrl": {
+                                    "versionId": {
                                       "type": "string",
-                                      "maxLength": 2048
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                     },
-                                    "scopes": {
-                                      "maxItems": 50,
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string",
-                                        "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,200}$"
-                                      }
-                                    },
-                                    "clientId": {
-                                      "type": "string",
-                                      "pattern": "^[\\x20-\\x7E]{1,512}$"
-                                    },
-                                    "clientSecretName": {
+                                    "name": {
                                       "type": "string",
                                       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                    },
+                                    "version": {
+                                      "type": "string",
+                                      "maxLength": 64,
+                                      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+                                    },
+                                    "summary": {
+                                      "type": "string"
+                                    },
+                                    "permissions": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tools": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "tier": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 4
+                                              }
+                                            },
+                                            "required": [
+                                              "name",
+                                              "tier"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "allowedHosts": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "secrets": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "password",
+                                                  "api_key",
+                                                  "fields",
+                                                  "oauth"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "name",
+                                              "kind"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "tools",
+                                        "allowedHosts",
+                                        "secrets"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "addsPermissions": {
+                                      "type": "boolean"
                                     }
                                   },
                                   "required": [
-                                    "authorizeUrl",
-                                    "tokenUrl",
-                                    "scopes",
-                                    "clientId"
+                                    "integrationId",
+                                    "versionId",
+                                    "name",
+                                    "version",
+                                    "summary",
+                                    "permissions",
+                                    "addsPermissions"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "password",
+                                        "api_key",
+                                        "fields",
+                                        "oauth"
+                                      ]
+                                    },
+                                    "purpose": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "allowedHosts": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "fields": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+                                          },
+                                          "label": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "secret": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "label",
+                                          "secret"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "helpUrl": {
+                                      "type": "string",
+                                      "maxLength": 2048
+                                    },
+                                    "integration": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                    },
+                                    "oauth": {
+                                      "type": "object",
+                                      "properties": {
+                                        "authorizeUrl": {
+                                          "type": "string",
+                                          "maxLength": 2048
+                                        },
+                                        "tokenUrl": {
+                                          "type": "string",
+                                          "maxLength": 2048
+                                        },
+                                        "scopes": {
+                                          "maxItems": 50,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,200}$"
+                                          }
+                                        },
+                                        "clientId": {
+                                          "type": "string",
+                                          "pattern": "^[\\x20-\\x7E]{1,512}$"
+                                        },
+                                        "clientSecretName": {
+                                          "type": "string",
+                                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "authorizeUrl",
+                                        "tokenUrl",
+                                        "scopes",
+                                        "clientId"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "kind",
+                                    "purpose",
+                                    "allowedHosts"
                                   ],
                                   "additionalProperties": false
                                 }
-                              },
-                              "required": [
-                                "name",
-                                "kind",
-                                "purpose",
-                                "allowedHosts"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             {
                               "type": "null"
@@ -4791,6 +5005,1158 @@
                   },
                   "required": [
                     "item"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations": {
+      "get": {
+        "operationId": "integrationsList",
+        "summary": "List own, household-published and catalog integrations with installed state",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Integrations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "own",
+                              "household",
+                              "catalog"
+                            ]
+                          },
+                          "ownerId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "published": {
+                            "type": "boolean"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "latest": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "version": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "type": "object",
+                            "properties": {
+                              "tools": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "tier": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "tier"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "allowedHosts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "secrets": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "password",
+                                        "api_key",
+                                        "fields",
+                                        "oauth"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "tools",
+                              "allowedHosts",
+                              "secrets"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "installed": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "versionId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "versionId",
+                                  "version",
+                                  "enabled"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "source",
+                          "ownerId",
+                          "published",
+                          "description",
+                          "latest",
+                          "summary",
+                          "permissions",
+                          "installed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{name}": {
+      "patch": {
+        "operationId": "integrationsUpdate",
+        "summary": "Publish to the household or enable and disable an install",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "published": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated integration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "integration": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "own",
+                            "household",
+                            "catalog"
+                          ]
+                        },
+                        "ownerId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "published": {
+                          "type": "boolean"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "latest": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "permissions": {
+                          "type": "object",
+                          "properties": {
+                            "tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "tier"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "allowedHosts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "secrets": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "password",
+                                      "api_key",
+                                      "fields",
+                                      "oauth"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "tools",
+                            "allowedHosts",
+                            "secrets"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "installed": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "versionId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "versionId",
+                                "version",
+                                "enabled"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "source",
+                        "ownerId",
+                        "published",
+                        "description",
+                        "latest",
+                        "summary",
+                        "permissions",
+                        "installed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "integration"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "403 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "integrationsDelete",
+        "summary": "Uninstall an integration; deletes it entirely when it is your own",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Uninstalled or deleted"
+          },
+          "400": {
+            "description": "400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{name}/install": {
+      "post": {
+        "operationId": "integrationsInstall",
+        "summary": "Install or roll back to a version, resolving a pending install card for it",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The installed integration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "integration": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "own",
+                            "household",
+                            "catalog"
+                          ]
+                        },
+                        "ownerId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "published": {
+                          "type": "boolean"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "latest": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "permissions": {
+                          "type": "object",
+                          "properties": {
+                            "tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "tier"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "allowedHosts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "secrets": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "password",
+                                      "api_key",
+                                      "fields",
+                                      "oauth"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "tools",
+                            "allowedHosts",
+                            "secrets"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "installed": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "versionId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "versionId",
+                                "version",
+                                "enabled"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "source",
+                        "ownerId",
+                        "published",
+                        "description",
+                        "latest",
+                        "summary",
+                        "permissions",
+                        "installed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "integration"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{name}/versions": {
+      "get": {
+        "operationId": "integrationsVersions",
+        "summary": "List the versions of an integration, newest first",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "enum": [
+                              "user",
+                              "agent"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "type": "object",
+                            "properties": {
+                              "tools": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "tier": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "tier"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "allowedHosts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "secrets": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "password",
+                                        "api_key",
+                                        "fields",
+                                        "oauth"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "tools",
+                              "allowedHosts",
+                              "secrets"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version",
+                          "createdBy",
+                          "createdAt",
+                          "summary",
+                          "permissions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{name}/versions/{id}/diff": {
+      "get": {
+        "operationId": "integrationsDiff",
+        "summary": "Line diff of a version against another (default: the previous version)",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Diff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fromVersionId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "toVersionId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "added",
+                              "removed",
+                              "changed"
+                            ]
+                          },
+                          "lines": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "same",
+                                    "add",
+                                    "del"
+                                  ]
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "op",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "status",
+                          "lines"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "fromVersionId",
+                    "toVersionId",
+                    "files"
                   ],
                   "additionalProperties": false
                 }
@@ -11230,114 +12596,221 @@
                           "default": null,
                           "anyOf": [
                             {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
-                                },
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "password",
-                                    "api_key",
-                                    "fields",
-                                    "oauth"
-                                  ]
-                                },
-                                "purpose": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
-                                },
-                                "allowedHosts": {
-                                  "minItems": 1,
-                                  "maxItems": 20,
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                },
-                                "fields": {
-                                  "minItems": 1,
-                                  "maxItems": 20,
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "name": {
-                                        "type": "string",
-                                        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
-                                      },
-                                      "label": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 80
-                                      },
-                                      "secret": {
-                                        "type": "boolean"
-                                      }
-                                    },
-                                    "required": [
-                                      "name",
-                                      "label",
-                                      "secret"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "helpUrl": {
-                                  "type": "string",
-                                  "maxLength": 2048
-                                },
-                                "integration": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
-                                },
-                                "oauth": {
+                              "anyOf": [
+                                {
                                   "type": "object",
                                   "properties": {
-                                    "authorizeUrl": {
+                                    "integrationId": {
                                       "type": "string",
-                                      "maxLength": 2048
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                     },
-                                    "tokenUrl": {
+                                    "versionId": {
                                       "type": "string",
-                                      "maxLength": 2048
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                     },
-                                    "scopes": {
-                                      "maxItems": 50,
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string",
-                                        "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,200}$"
-                                      }
-                                    },
-                                    "clientId": {
-                                      "type": "string",
-                                      "pattern": "^[\\x20-\\x7E]{1,512}$"
-                                    },
-                                    "clientSecretName": {
+                                    "name": {
                                       "type": "string",
                                       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                    },
+                                    "version": {
+                                      "type": "string",
+                                      "maxLength": 64,
+                                      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+                                    },
+                                    "summary": {
+                                      "type": "string"
+                                    },
+                                    "permissions": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tools": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "tier": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 4
+                                              }
+                                            },
+                                            "required": [
+                                              "name",
+                                              "tier"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "allowedHosts": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "secrets": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "password",
+                                                  "api_key",
+                                                  "fields",
+                                                  "oauth"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "name",
+                                              "kind"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "tools",
+                                        "allowedHosts",
+                                        "secrets"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "addsPermissions": {
+                                      "type": "boolean"
                                     }
                                   },
                                   "required": [
-                                    "authorizeUrl",
-                                    "tokenUrl",
-                                    "scopes",
-                                    "clientId"
+                                    "integrationId",
+                                    "versionId",
+                                    "name",
+                                    "version",
+                                    "summary",
+                                    "permissions",
+                                    "addsPermissions"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "password",
+                                        "api_key",
+                                        "fields",
+                                        "oauth"
+                                      ]
+                                    },
+                                    "purpose": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "allowedHosts": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "fields": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+                                          },
+                                          "label": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                          },
+                                          "secret": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "label",
+                                          "secret"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "helpUrl": {
+                                      "type": "string",
+                                      "maxLength": 2048
+                                    },
+                                    "integration": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                    },
+                                    "oauth": {
+                                      "type": "object",
+                                      "properties": {
+                                        "authorizeUrl": {
+                                          "type": "string",
+                                          "maxLength": 2048
+                                        },
+                                        "tokenUrl": {
+                                          "type": "string",
+                                          "maxLength": 2048
+                                        },
+                                        "scopes": {
+                                          "maxItems": 50,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,200}$"
+                                          }
+                                        },
+                                        "clientId": {
+                                          "type": "string",
+                                          "pattern": "^[\\x20-\\x7E]{1,512}$"
+                                        },
+                                        "clientSecretName": {
+                                          "type": "string",
+                                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "authorizeUrl",
+                                        "tokenUrl",
+                                        "scopes",
+                                        "clientId"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "kind",
+                                    "purpose",
+                                    "allowedHosts"
                                   ],
                                   "additionalProperties": false
                                 }
-                              },
-                              "required": [
-                                "name",
-                                "kind",
-                                "purpose",
-                                "allowedHosts"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             {
                               "type": "null"

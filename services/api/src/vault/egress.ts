@@ -7,6 +7,7 @@ import type { Clock, Logger } from '@hector/core';
 import { type Db, ping } from '@hector/db';
 import { z } from 'zod';
 import type { AuditWriter } from '../audit';
+import type { WebOverrides } from '../deps';
 import { type HostResolver, type PublicAddress, resolvePublicAddress, SsrfError } from '../web';
 import {
   checkFetchTarget,
@@ -21,6 +22,7 @@ import {
 } from './egress-policy';
 import { markSecretsUsed, type ResolvedPlaceholders, resolvePlaceholders } from './egress-secrets';
 import { type EgressGrant, findEgressGrant } from './egress-tokens';
+import { OAuthReconnectRequiredError, OAuthTokenError, type TokenDeps } from './oauth';
 import { placeholderRefs, substitutePlaceholders } from './placeholders';
 import { createRedactor, createStreamRedactor, type RedactionEntry } from './redact';
 import { secretHandle } from './store';
@@ -42,6 +44,7 @@ export interface EgressOptions {
   hostname?: string;
   resolver?: HostResolver;
   trustedOrigins?: readonly string[];
+  tokenFetch?: typeof fetch;
 }
 
 export interface RunningEgress {
@@ -68,6 +71,8 @@ const failures = {
   url_not_allowed: [403, 'URL is not allowed'],
   host_not_allowed: [403, 'Host is not allowed'],
   secret_not_allowed: [403, 'Secret is not available for this request'],
+  secret_needs_reconnect: [403, 'Secret needs to be reconnected'],
+  secret_refresh_failed: [502, 'Secret could not be refreshed'],
   address_not_allowed: [403, 'Address is not allowed'],
   upstream_unreachable: [502, 'Upstream is unreachable'],
   upstream_timeout: [504, 'Upstream timed out'],
@@ -154,6 +159,10 @@ function redactionEntries(resolved: ResolvedPlaceholders | null): RedactionEntry
 export async function startEgress(opts: EgressOptions): Promise<RunningEgress> {
   const { db, clock, logger, secretKey, audit } = opts;
   const trustedOrigins = opts.trustedOrigins ?? [];
+  const web: WebOverrides = {};
+  if (opts.resolver !== undefined) web.resolver = opts.resolver;
+  if (opts.tokenFetch !== undefined) web.fetch = opts.tokenFetch;
+  const tokenDeps: TokenDeps = { db: { auth: db }, clock, secretKey, web };
   let stopping = false;
   const tunnels = new Set<Duplex>();
 
@@ -168,6 +177,13 @@ export async function startEgress(opts: EgressOptions): Promise<RunningEgress> {
     } catch (err) {
       throw new EgressFailure(err instanceof SsrfError ? 'address_not_allowed' : 'upstream_unreachable');
     }
+  }
+
+  // test-only trusted origins may name a hostname that the test resolver maps to a loopback target
+  async function trustedAddress(host: string): Promise<PublicAddress | undefined> {
+    if (net.isIP(host) !== 0 || opts.resolver === undefined) return undefined;
+    const first = (await opts.resolver(host))[0];
+    return first === undefined ? undefined : { address: first.address, family: first.family === 6 ? 6 : 4 };
   }
 
   async function recordUse(grant: EgressGrant, host: string, resolved: ResolvedPlaceholders): Promise<void> {
@@ -192,11 +208,14 @@ export async function startEgress(opts: EgressOptions): Promise<RunningEgress> {
     const refs = placeholderRefs(envelope.body === undefined ? headerValues : [...headerValues, envelope.body]);
     if (refs.length === 0) return { headers: envelope.headers, body: envelope.body, resolved: null };
     const resolved = await resolvePlaceholders(
-      db,
-      secretKey,
+      tokenDeps,
       { userId: grant.userId, integration: grant.integration, host },
       refs,
-    );
+    ).catch((err: unknown) => {
+      if (err instanceof OAuthReconnectRequiredError) throw new EgressFailure('secret_needs_reconnect');
+      if (err instanceof OAuthTokenError) throw new EgressFailure('secret_refresh_failed');
+      throw err;
+    });
     if (resolved === null) throw new EgressFailure('secret_not_allowed');
     const headers = Object.fromEntries(
       Object.entries(envelope.headers).map(([name, value]) => [name, substitutePlaceholders(value, resolved.values)]),
@@ -252,7 +271,7 @@ export async function startEgress(opts: EgressOptions): Promise<RunningEgress> {
     if (!hostAllowed(host, grant.allowedHosts)) throw new EgressFailure('host_not_allowed');
     const { headers, body, resolved } = await substitute(grant, host, envelope);
     if (!Object.values(headers).every(isSafeHeaderValue)) throw new EgressFailure('invalid_request');
-    const pinned = target.trusted ? undefined : await pin(host);
+    const pinned = target.trusted ? await trustedAddress(host) : await pin(host);
     const outbound = outboundHeaders(headers);
     if (body !== undefined) outbound.push(['content-length', String(Buffer.byteLength(body))]);
     if (resolved !== null) await recordUse(grant, host, resolved);

@@ -32,6 +32,7 @@ export interface ToolDefinition {
   tier: Tier;
   taints: boolean;
   runner?: ApprovalRunner;
+  approvesItself?: boolean;
   execute(ctx: ToolContext, input: unknown): Promise<ToolResult>;
 }
 
@@ -78,7 +79,7 @@ export function createToolExecutor(
       adminOverride: turn.toolPolicy[call.name] ?? null,
     });
     if (decision === 'deny') return toolError('denied by policy');
-    if (decision === 'ask') {
+    if (decision === 'ask' && definition.approvesItself !== true) {
       const outcome = await requestApproval(
         deps,
         auth,

@@ -5,6 +5,7 @@ export * from './chat';
 export * from './common';
 export * from './health';
 export * from './inbox';
+export * from './integrations';
 export * from './jobs';
 export * from './me';
 export * from './memory';

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { integrations } from './integrations';
 import { bytea } from './types';
 import { users } from './users';
 
@@ -23,8 +24,12 @@ export const runners = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
     threadId: uuid('thread_id'),
+    integrationId: uuid('integration_id').references(() => integrations.id, { onDelete: 'cascade' }),
   },
-  (t) => [check('runners_kind_check', sql`${t.kind} in ('personal', 'sandbox')`)],
+  (t) => [
+    check('runners_kind_check', sql`${t.kind} in ('personal', 'sandbox')`),
+    uniqueIndex('runners_owner_integration_unique').on(t.ownerId, t.integrationId),
+  ],
 );
 
 export const runnerPairings = pgTable('runner_pairings', {

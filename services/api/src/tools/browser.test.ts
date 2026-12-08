@@ -16,6 +16,7 @@ function runner(overrides: Partial<UsableRunner> = {}): UsableRunner {
     kind: 'personal',
     ownerId: '3f1c2b7a-8d4e-4f6a-9b1c-2d3e4f5a6b70',
     threadId: null,
+    integrationId: null,
     capabilities: ['shell', 'browser'],
     allowedDirs: ['/w'],
     mcpTools: [

@@ -17,6 +17,8 @@ import { splitModelId } from '../routes/models';
 import { runnerFetch } from '../runners/runner-fetch';
 import { loadToolSettings } from '../settings/instance';
 import { withBrowserGuidance } from '../tools/browser';
+import { loadInstalledTools } from '../tools/installed-integrations';
+import { integrationTools } from '../tools/integrations';
 import { backgroundTools, jobToolsFor } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
 import { type BackgroundTurn, createToolExecutor, type ToolDefinition, type TurnToolSetup } from '../tools/registry';
@@ -209,11 +211,13 @@ export async function loadTurnTools(deps: Deps, auth: UserContext, options: Turn
   const definitions: ToolDefinition[] = [
     ...memoryTools,
     secretsRequestTool,
+    ...integrationTools,
     ...jobToolsFor(options.background),
     ...(options.background === null ? [] : backgroundTools),
     ...webTools(deps, settings.webSearch),
     ...(await loadRunnerTools(deps, auth, options.runner, mcp)),
     ...(await loadRemoteMcpTools(deps, settings.mcpServers, mcp)),
+    ...(await loadInstalledTools(deps, auth)),
   ];
   return {
     definitions,

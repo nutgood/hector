@@ -12,6 +12,7 @@ export const RUNNER_ACCESS_DENIED = 'runner_access_denied';
 export interface UsableRunner extends ApprovalRunner {
   ownerId: string;
   threadId: string | null;
+  integrationId: string | null;
   capabilities: string[];
   allowedDirs: string[];
   mcpTools: RunnerMcpServer[];
@@ -27,6 +28,7 @@ export async function findUsableRunner(deps: Deps, auth: UserContext, runnerId: 
         id: runners.id,
         ownerId: runners.ownerId,
         threadId: runners.threadId,
+        integrationId: runners.integrationId,
         name: runners.name,
         kind: runners.kind,
         capabilities: runners.capabilities,

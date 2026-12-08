@@ -244,3 +244,42 @@ export async function activeSandboxRunners(db: Db, ids: string[]): Promise<Set<s
     .where(and(inArray(runners.id, ids), eq(runners.kind, 'sandbox'), isNull(runners.revokedAt)));
   return new Set(rows.map((row) => row.id));
 }
+
+export async function findOrCreateIntegrationRunner(
+  db: Db,
+  input: { ownerId: string; integrationId: string; token: string; now: Date },
+): Promise<string> {
+  await db
+    .insert(runners)
+    .values({
+      ownerId: input.ownerId,
+      integrationId: input.integrationId,
+      name: 'integration',
+      kind: 'sandbox',
+      platform: 'linux',
+      capabilities: [],
+      allowedDirs: [SANDBOX_WORKSPACE],
+      tokenHash: hashToken(input.token),
+      createdAt: input.now,
+    })
+    .onConflictDoNothing({ target: [runners.ownerId, runners.integrationId] });
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(and(eq(runners.ownerId, input.ownerId), eq(runners.integrationId, input.integrationId)))
+    .limit(1);
+  const row = rows[0];
+  if (row === undefined) throw new Error('integration runner was not created');
+  return row.id;
+}
+
+export async function deleteIntegrationRunner(
+  db: Db,
+  input: { ownerId: string; integrationId: string },
+): Promise<string | null> {
+  const rows = await db
+    .delete(runners)
+    .where(and(eq(runners.ownerId, input.ownerId), eq(runners.integrationId, input.integrationId)))
+    .returning({ id: runners.id });
+  return rows[0]?.id ?? null;
+}

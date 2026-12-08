@@ -1,0 +1,23 @@
+{
+  "name": "echo-http",
+  "version": "1.0.0",
+  "description": "Fetches a URL from httpbin.org with a token header, to try the integration runtime.",
+  "author": "user",
+  "tools": [
+    {
+      "name": "get",
+      "tier": 1,
+      "description": "GET a URL on httpbin.org and return the status and body."
+    }
+  ],
+  "allowedHosts": ["httpbin.org"],
+  "secrets": [
+    {
+      "name": "echo-http-token",
+      "kind": "api_key",
+      "purpose": "Token sent as the x-echo-token header to httpbin.org"
+    }
+  ],
+  "runtime": { "command": "bun", "entry": "server.ts" },
+  "runsOn": "sandbox"
+}

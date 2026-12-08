@@ -265,7 +265,9 @@ export function threadsRoutes(deps: Deps): Hono<AppEnv> {
     }
     const runner = await findUsableRunner(deps, actor, requested);
     const boundElsewhere = runner?.threadId !== null && runner?.threadId !== threadId;
-    const foreignSandbox = runner?.kind === 'sandbox' && (runner.ownerId !== actor.userId || boundElsewhere);
+    const foreignSandbox =
+      runner?.kind === 'sandbox' &&
+      (runner.ownerId !== actor.userId || boundElsewhere || runner.integrationId !== null);
     if (runner === null || foreignSandbox) throw new HttpError(400, 'validation_failed', 'Runner is not available');
     return requested;
   }

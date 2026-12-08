@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ApprovalKind, ApprovalOutcome, ApprovalPayload, ApprovalRunner, ToolTier } from './approvals';
-import { list, NameString, Timestamp } from './common';
+import { ApprovalKind, ApprovalOutcome, ApprovalPayload, ApprovalRunner } from './approvals';
+import { list, NameString, Timestamp, ToolTier } from './common';
 
 export const ProviderKind = z.enum(['openai_compatible', 'openai', 'anthropic']);
 export type ProviderKind = z.infer<typeof ProviderKind>;

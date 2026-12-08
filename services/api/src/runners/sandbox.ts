@@ -55,7 +55,7 @@ function labels(runnerId: string): Record<string, string> {
   };
 }
 
-function metadata(spec: SandboxSpec, runnerId: string) {
+function metadata(spec: Pick<SandboxSpec, 'namespace'>, runnerId: string) {
   return { name: sandboxName(runnerId), namespace: spec.namespace, labels: labels(runnerId) };
 }
 
@@ -67,13 +67,7 @@ export function sandboxSecret(spec: SandboxSpec, runnerId: string, token: string
     capabilities: SANDBOX_CAPABILITIES,
     browser: { enabled: true, executable: SANDBOX_BROWSER },
   };
-  return {
-    apiVersion: 'v1',
-    kind: 'Secret',
-    metadata: metadata(spec, runnerId),
-    type: 'Opaque',
-    stringData: { [CONFIG_FILE]: JSON.stringify(config) },
-  };
+  return runnerConfigSecret(spec, runnerId, labels(runnerId), stringifyRunnerConfig(config));
 }
 
 export function sandboxPvc(spec: SandboxSpec, runnerId: string): K8sObject {
@@ -89,12 +83,20 @@ export function sandboxPvc(spec: SandboxSpec, runnerId: string): K8sObject {
   };
 }
 
-export function sandboxPod(spec: SandboxSpec, runnerId: string): K8sObject {
+export interface RunnerPodShape {
+  labels: Record<string, string>;
+  workspace: Record<string, unknown>;
+  extraMounts?: Record<string, unknown>[];
+  extraVolumes?: Record<string, unknown>[];
+  resources: { requests: Record<string, string>; limits: Record<string, string> };
+}
+
+export function runnerPod(spec: Pick<SandboxSpec, 'namespace' | 'image'>, runnerId: string, shape: RunnerPodShape) {
   const name = sandboxName(runnerId);
   return {
     apiVersion: 'v1',
     kind: 'Pod',
-    metadata: metadata(spec, runnerId),
+    metadata: { name, namespace: spec.namespace, labels: shape.labels },
     spec: {
       enableServiceLinks: false,
       automountServiceAccountToken: false,
@@ -120,27 +122,79 @@ export function sandboxPod(spec: SandboxSpec, runnerId: string): K8sObject {
             readOnlyRootFilesystem: true,
             capabilities: { drop: ['ALL'] },
           },
-          resources: {
-            requests: { cpu: '100m', memory: '256Mi' },
-            limits: { cpu: '2', memory: '2Gi' },
-          },
+          resources: shape.resources,
           volumeMounts: [
             { name: 'workspace', mountPath: SANDBOX_WORKSPACE },
             { name: 'tmp', mountPath: '/tmp' },
             { name: 'config', mountPath: CONFIG_DIR, readOnly: true },
+            ...(shape.extraMounts ?? []),
           ],
         },
       ],
       volumes: [
-        { name: 'workspace', persistentVolumeClaim: { claimName: name } },
+        { name: 'workspace', ...shape.workspace },
         { name: 'tmp', emptyDir: {} },
-        { name: 'config', secret: { secretName: name, defaultMode: 0o440 } },
+        {
+          name: 'config',
+          secret: { secretName: name, defaultMode: 0o440, items: [{ key: CONFIG_FILE, path: CONFIG_FILE }] },
+        },
+        ...(shape.extraVolumes ?? []),
       ],
     },
+  } satisfies K8sObject;
+}
+
+export function sandboxPod(spec: SandboxSpec, runnerId: string): K8sObject {
+  return runnerPod(spec, runnerId, {
+    labels: labels(runnerId),
+    workspace: { persistentVolumeClaim: { claimName: sandboxName(runnerId) } },
+    resources: { requests: { cpu: '100m', memory: '256Mi' }, limits: { cpu: '2', memory: '2Gi' } },
+  });
+}
+
+export function runnerConfigSecret(
+  spec: Pick<SandboxSpec, 'namespace'>,
+  runnerId: string,
+  labels: Record<string, string>,
+  data: Record<string, string>,
+): K8sObject {
+  return {
+    apiVersion: 'v1',
+    kind: 'Secret',
+    metadata: { name: sandboxName(runnerId), namespace: spec.namespace, labels },
+    type: 'Opaque',
+    stringData: data,
   };
 }
 
-async function ignoreConflict(create: Promise<K8sObject>): Promise<void> {
+export function stringifyRunnerConfig(config: Record<string, unknown>): Record<string, string> {
+  return { [CONFIG_FILE]: JSON.stringify(config) };
+}
+
+export async function pollUntil(
+  check: () => Promise<boolean>,
+  timing: { timeoutMs: number; pollMs: number },
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const attempts = Math.max(1, Math.ceil(timing.timeoutMs / timing.pollMs));
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    signal?.throwIfAborted();
+    if (await check()) return true;
+    await Bun.sleep(timing.pollMs);
+  }
+  return false;
+}
+
+export function isPodLive(pod: K8sObject | null): boolean {
+  return pod !== null && pod.metadata.deletionTimestamp === undefined && !FAILED_PHASES.has(pod.status?.phase ?? '');
+}
+
+export async function isRunnerOnline(broker: BrokerClient, runnerId: string): Promise<boolean> {
+  const online = await broker.online().catch(() => new Set<string>());
+  return online.has(runnerId);
+}
+
+export async function ignoreConflict(create: Promise<K8sObject>): Promise<void> {
   try {
     await create;
   } catch (err) {
@@ -148,7 +202,7 @@ async function ignoreConflict(create: Promise<K8sObject>): Promise<void> {
   }
 }
 
-function unavailable(): HttpError {
+export function unavailable(): HttpError {
   return new HttpError(503, 'unavailable', 'The sandbox could not be started');
 }
 
@@ -168,22 +222,18 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     await ignoreConflict(k8s.create('pods', namespace, sandboxPod(opts, runnerId)));
   }
 
+  const timing = { timeoutMs: connectTimeoutMs, pollMs };
+
   async function waitPodGone(name: string): Promise<void> {
-    const attempts = Math.max(1, Math.ceil(connectTimeoutMs / pollMs));
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      if ((await k8s.get('pods', namespace, name)) === null) return;
-      await Bun.sleep(pollMs);
-    }
-    throw unavailable();
+    if (!(await pollUntil(async () => (await k8s.get('pods', namespace, name)) === null, timing))) throw unavailable();
   }
 
   async function startPod(runnerId: string): Promise<void> {
     const name = sandboxName(runnerId);
     const pod = await k8s.get('pods', namespace, name);
-    const terminating = pod?.metadata.deletionTimestamp !== undefined;
-    if (pod !== null && !terminating && !FAILED_PHASES.has(pod.status?.phase ?? '')) return;
+    if (isPodLive(pod)) return;
     if (pod !== null) {
-      if (!terminating) await k8s.delete('pods', namespace, name);
+      if (pod.metadata.deletionTimestamp === undefined) await k8s.delete('pods', namespace, name);
       await waitPodGone(name);
     }
     const token = generateToken('runner');
@@ -192,20 +242,9 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     logger.info({ runnerId }, 'sandbox pod created');
   }
 
-  async function waitOnline(runnerId: string, signal: AbortSignal | undefined): Promise<boolean> {
-    const attempts = Math.max(1, Math.ceil(connectTimeoutMs / pollMs));
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      signal?.throwIfAborted();
-      const online = await broker.online().catch(() => new Set<string>());
-      if (online.has(runnerId)) return true;
-      await Bun.sleep(pollMs);
-    }
-    return false;
-  }
-
   async function ensure(runnerId: string, signal: AbortSignal | undefined): Promise<void> {
     await startPod(runnerId);
-    if (await waitOnline(runnerId, signal)) return;
+    if (await pollUntil(() => isRunnerOnline(broker, runnerId), timing, signal)) return;
     logger.warn({ runnerId }, 'sandbox runner did not connect in time; deleting its pod');
     await k8s.delete('pods', namespace, sandboxName(runnerId));
     throw unavailable();

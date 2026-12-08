@@ -46,6 +46,13 @@ spec:
             matchLabels:
               app.kubernetes.io/part-of: hector
               app.kubernetes.io/component: sandbox
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.sandbox.namespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: hector
+              hector.io/role: integration
         {{- end }}
       ports:
         - protocol: TCP

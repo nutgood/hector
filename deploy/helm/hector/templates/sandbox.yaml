@@ -62,7 +62,12 @@ metadata:
   labels:
     {{- include "hector.commonLabels" . | nindent 4 }}
 spec:
-  podSelector: {}
+  # integration pods get their own, narrower policy; policies add up, so this one must not select them
+  podSelector:
+    matchExpressions:
+      - key: hector.io/role
+        operator: NotIn
+        values: [integration]
   policyTypes:
     - Ingress
     - Egress
@@ -72,6 +77,54 @@ spec:
             cidr: 0.0.0.0/0
             except:
               {{- toYaml .Values.sandbox.blockedCidrs | nindent 14 }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "hector.brokerSelectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8081
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hector.fullname" . }}-integrations
+  namespace: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      hector.io/role: integration
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "hector.egressSelectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8090
     - to:
         - namespaceSelector:
             matchLabels:

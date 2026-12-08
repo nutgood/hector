@@ -13,6 +13,7 @@ import { browserLiveRouteSpecs, browserLiveRoutes } from './browser-live';
 import { chatRouteSpecs, chatRoutes } from './chat';
 import { healthRouteSpecs, healthRoutes } from './health';
 import { inboxRouteSpecs, inboxRoutes } from './inbox';
+import { integrationsRouteSpecs, integrationsRoutes } from './integrations';
 import { jobsRouteSpecs, jobsRoutes } from './jobs';
 import { meRouteSpecs, meRoutes } from './me';
 import { meCredentialRouteSpecs, meCredentialRoutes } from './me-credentials';
@@ -55,6 +56,7 @@ export const routeSpecs: RouteSpec[] = [
   ...jobsRouteSpecs,
   ...secretsRouteSpecs,
   ...oauthRouteSpecs,
+  ...integrationsRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -85,4 +87,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', jobsRoutes(deps));
   app.route('/', secretsRoutes(deps));
   app.route('/', oauthRoutes(deps));
+  app.route('/', integrationsRoutes(deps));
 }

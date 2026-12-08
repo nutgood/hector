@@ -92,6 +92,8 @@ COPY --from=build /out/migrations /app/migrations
 ENV HECTOR_MIGRATIONS_DIR=/app/migrations
 COPY --from=web /out/web /app/web
 ENV HECTOR_WEB_DIR=/app/web
+COPY integrations/ /app/integrations/
+ENV HECTOR_INTEGRATIONS_DIR=/app/integrations
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/app/hector-server"]

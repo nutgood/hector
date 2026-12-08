@@ -1,4 +1,8 @@
 export type Tier = 1 | 2 | 3 | 4;
+
+export function asTier(value: number): Tier {
+  return value === 1 || value === 2 || value === 3 ? value : 4;
+}
 export type RunnerKind = 'personal' | 'sandbox' | 'none';
 export type AdminOverride = 'allow' | 'deny' | null;
 export type Decision = 'allow' | 'ask' | 'deny';

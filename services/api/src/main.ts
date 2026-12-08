@@ -19,10 +19,12 @@ import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
 import { startScheduler } from './inbox/scheduler';
 import { createPushTransports } from './inbox/transports';
+import { defaultCatalogDir, loadCatalog } from './integrations/catalog';
 import { createInClusterK8sClient } from './k8s/client';
 import { sweepEmbeddings } from './memory/embed-sweep';
 import { startBroker } from './runners/broker';
 import { createBrokerClient } from './runners/broker-client';
+import { createIntegrationPods } from './runners/integration-pods';
 import { createSandboxReaper, REAP_INTERVAL_MS } from './runners/reaper';
 import { createSandboxManager } from './runners/sandbox';
 import { createWsRuntime, startServer } from './server';
@@ -68,19 +70,25 @@ async function serve(config: Config): Promise<void> {
     broker,
     wsHub: hub,
     push: createPushTransports(config.push),
+    catalog: await loadCatalog(config.integrationsDir ?? defaultCatalogDir(), logger),
   };
   if (config.sandbox.enabled && config.sandbox.image !== undefined) {
+    const k8s = createInClusterK8sClient();
+    const cluster = { db: pools.auth, k8s, broker, clock: systemClock, logger, namespace: config.sandbox.namespace };
     deps.sandbox = createSandboxManager({
-      db: pools.auth,
-      k8s: createInClusterK8sClient(),
-      broker,
-      clock: systemClock,
-      logger,
-      namespace: config.sandbox.namespace,
+      ...cluster,
       image: config.sandbox.image,
       storageClass: config.sandbox.storageClass,
       serverUrl: config.brokerUrl,
     });
+    if (config.egressUrl !== undefined) {
+      deps.integrationPods = createIntegrationPods({
+        ...cluster,
+        image: config.sandbox.image,
+        serverUrl: config.brokerUrl,
+        egressUrl: config.egressUrl,
+      });
+    }
   }
   const ws = createWsRuntime({ hub });
   const app = createApp(deps, {

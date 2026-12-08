@@ -1,7 +1,7 @@
 import { open } from '@hector/core';
 import { and, type Db, eq, inArray, isNull, secrets } from '@hector/db';
-import { accessTokenFor } from './access-token';
 import { hostAllowed } from './egress-policy';
+import { accessToken, type TokenDeps } from './oauth';
 import type { PlaceholderRef } from './placeholders';
 import { decodeMaterial, type SecretMaterial } from './store';
 
@@ -22,20 +22,23 @@ interface UsableSecret {
   material: SecretMaterial;
 }
 
-async function placeholderValue(secret: UsableSecret, field: string | undefined): Promise<string | null> {
+async function placeholderValue(
+  deps: TokenDeps,
+  secret: UsableSecret,
+  field: string | undefined,
+): Promise<string | null> {
   const { material } = secret;
   if ('value' in material) return field === undefined ? material.value : null;
   if (field === undefined) return null;
   if (secret.kind === 'oauth') {
-    return field === 'access_token' ? accessTokenFor({ id: secret.id, fields: material.fields }) : null;
+    return field === 'access_token' ? accessToken(deps, secret.id) : null;
   }
   const value = material.fields[field];
   return typeof value === 'string' ? value : null;
 }
 
 async function usableSecrets(
-  db: Db,
-  secretKey: CryptoKey,
+  { db: { auth: db }, secretKey }: TokenDeps,
   scope: SecretUseScope,
   names: string[],
 ): Promise<Map<string, UsableSecret> | null> {
@@ -64,18 +67,17 @@ async function usableSecrets(
 }
 
 export async function resolvePlaceholders(
-  db: Db,
-  secretKey: CryptoKey,
+  deps: TokenDeps,
   scope: SecretUseScope,
   refs: readonly PlaceholderRef[],
 ): Promise<ResolvedPlaceholders | null> {
   const names = [...new Set(refs.map((ref) => ref.name))];
-  const usable = await usableSecrets(db, secretKey, scope, names);
+  const usable = await usableSecrets(deps, scope, names);
   if (usable === null) return null;
   const values = new Map<string, string>();
   for (const ref of refs) {
     const secret = usable.get(ref.name);
-    const value = secret === undefined ? null : await placeholderValue(secret, ref.field);
+    const value = secret === undefined ? null : await placeholderValue(deps, secret, ref.field);
     if (value === null) return null;
     values.set(ref.key, value);
   }
