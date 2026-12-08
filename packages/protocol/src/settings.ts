@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ModelId } from './chat';
 import { NotificationSettings, NotificationSettingsInput } from './inbox';
+import { PursuitMaxMinutes, PursuitMaxSteps, PursuitSettings, PursuitSettingsInput } from './pursuits';
 
 export const WebSearchProvider = z.enum(['exa', 'brave', 'searxng']);
 export type WebSearchProvider = z.infer<typeof WebSearchProvider>;
@@ -49,6 +50,9 @@ export const AdminSettings = z.object({
   toolPolicy: ToolPolicy,
   mcpServers: z.array(McpServerSettings),
   trustedMcpServers: z.array(McpServerName),
+  pursuitsPaused: z.boolean(),
+  maxSteps: PursuitMaxSteps,
+  maxMinutes: PursuitMaxMinutes,
 });
 export type AdminSettings = z.infer<typeof AdminSettings>;
 
@@ -65,14 +69,22 @@ export const UpdateAdminSettingsRequest = z.strictObject({
   toolPolicy: ToolPolicy.optional(),
   mcpServers: McpServerInputList.optional(),
   trustedMcpServers: z.array(McpServerName).max(100).optional(),
+  pursuitsPaused: z.boolean().optional(),
+  maxSteps: PursuitMaxSteps.optional(),
+  maxMinutes: PursuitMaxMinutes.optional(),
 });
 export type UpdateAdminSettingsRequest = z.infer<typeof UpdateAdminSettingsRequest>;
 
-export const UserSettings = z.object({ bypassApprovals: z.boolean(), notifications: NotificationSettings });
+export const UserSettings = z.object({
+  bypassApprovals: z.boolean(),
+  notifications: NotificationSettings,
+  pursuits: PursuitSettings,
+});
 export type UserSettings = z.infer<typeof UserSettings>;
 
 export const UpdateUserSettingsRequest = z.strictObject({
   bypassApprovals: z.boolean().optional(),
   notifications: NotificationSettingsInput.optional(),
+  pursuits: PursuitSettingsInput.optional(),
 });
 export type UpdateUserSettingsRequest = z.infer<typeof UpdateUserSettingsRequest>;

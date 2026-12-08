@@ -3,14 +3,17 @@ import { eq, instanceSettings, providers, sql, type Tx, users, withUser } from '
 import {
   AdminSettings,
   type McpServerInput,
+  type PursuitSettings,
+  type PursuitSettingsInput,
   ToolPolicy,
   UpdateAdminSettingsRequest,
   UpdateUserSettingsRequest,
   UserSettings,
   type WebSearchSettingsInput,
 } from '@hector/protocol';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { stopAllPursuits } from '../admin/store';
 import { requireAdmin, requireSession } from '../auth/require-session';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
@@ -20,6 +23,13 @@ import { mergeNotificationSettings, notificationSettingsFrom } from '../inbox/se
 import { clearEmbeddings } from '../memory/embed-sweep';
 import { defineRoutes } from '../openapi/route-spec';
 import {
+  assertOwnPersonalRunner,
+  mergePursuitSettings,
+  pursuitSettingKeys,
+  pursuitSettingsFrom,
+  readPursuitInstanceSettings,
+} from '../pursuits/settings';
+import {
   readSetting,
   type StoredMcpServer,
   StoredMcpServers,
@@ -28,7 +38,7 @@ import {
   TrustedMcpServers,
   writeSetting,
 } from '../settings/instance';
-import { splitModelId } from './models';
+import { assertChainEnabled, splitModelId } from './models';
 
 export const settingsRouteSpecs = defineRoutes([
   {
@@ -105,6 +115,7 @@ async function readAdminSettings(tx: Tx): Promise<AdminSettings> {
       hasHeaders: server.headersEnc !== undefined,
     })),
     trustedMcpServers: (await readSetting(tx, 'trustedMcpServers', TrustedMcpServers)) ?? [],
+    ...(await readPursuitInstanceSettings(tx)),
   });
 }
 
@@ -174,7 +185,9 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
   routes.put('/api/v1/admin/settings', async (c) => {
     const auth = requireAuth(c);
     const body = await readJson(c, UpdateAdminSettingsRequest);
+    let wasPaused = false;
     const settings = await withUser(deps.db.app, auth, async (tx) => {
+      wasPaused = (await readPursuitInstanceSettings(tx)).pursuitsPaused;
       if (body.embeddingModel !== undefined) await applyEmbeddingModel(deps, tx, body.embeddingModel);
       if (body.webSearch === null) {
         await tx.delete(instanceSettings).where(eq(instanceSettings.key, 'webSearch'));
@@ -188,8 +201,13 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
       if (body.trustedMcpServers !== undefined) {
         await writeSetting(tx, 'trustedMcpServers', [...new Set(body.trustedMcpServers)], deps.clock.now());
       }
+      for (const field of ['pursuitsPaused', 'maxSteps', 'maxMinutes'] as const) {
+        const value = body[field];
+        if (value !== undefined) await writeSetting(tx, pursuitSettingKeys[field], value, deps.clock.now());
+      }
       return readAdminSettings(tx);
     });
+    if (settings.pursuitsPaused !== wasPaused) await applyPursuitsPause(deps, c, auth, settings.pursuitsPaused);
     return c.json(settings);
   });
 
@@ -206,6 +224,8 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
       const current = await readUserSettings(tx, auth.userId);
       const next = { ...current };
       if (body.bypassApprovals !== undefined) next.bypassApprovals = body.bypassApprovals;
+      if (body.pursuits !== undefined)
+        next.pursuits = await validPursuitSettings(tx, auth.userId, current, body.pursuits);
       if (body.notifications !== undefined) {
         const previous = notificationSettingsFrom(current);
         const notifications = mergeNotificationSettings(previous, body.notifications);
@@ -227,6 +247,31 @@ function toUserSettings(settings: Record<string, unknown>): UserSettings {
   return UserSettings.parse({
     bypassApprovals: settings.bypassApprovals === true,
     notifications: notificationSettingsFrom(settings),
+    pursuits: pursuitSettingsFrom(settings),
+  });
+}
+
+async function validPursuitSettings(
+  tx: Tx,
+  userId: string,
+  current: Record<string, unknown>,
+  input: PursuitSettingsInput,
+): Promise<PursuitSettings> {
+  if (input.pursuitRunner !== undefined && input.pursuitRunner !== 'sandbox') {
+    await assertOwnPersonalRunner(tx, userId, input.pursuitRunner);
+  }
+  if (input.pursuitModel !== undefined && input.pursuitModel !== null) await assertChainEnabled(tx, input.pursuitModel);
+  return mergePursuitSettings(pursuitSettingsFrom(current), input);
+}
+
+async function applyPursuitsPause(deps: Deps, c: Context<AppEnv>, auth: AuthContext, paused: boolean): Promise<void> {
+  const stops = paused ? await stopAllPursuits(deps.db.auth, deps.clock.now()) : undefined;
+  await deps.audit.write({
+    action: paused ? 'pursuits.pause' : 'pursuits.resume',
+    actorUserId: auth.userId,
+    ip: c.var.clientIp,
+    userAgent: c.req.header('User-Agent') ?? null,
+    ...(stops === undefined ? {} : { data: stops }),
   });
 }
 

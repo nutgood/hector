@@ -7,6 +7,7 @@ import type { Hono } from 'hono';
 import { sweepInterruptedTurns } from '../chat/sweep';
 import type { AppEnv } from '../http/env';
 import { defaultNotificationSettings } from '../inbox/settings';
+import { defaultPursuitSettings } from '../pursuits/settings';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
 import { requestApproval } from '../tools/approvals';
@@ -366,7 +367,11 @@ describe('notification settings', () => {
       const actor = await makeActor();
       const read = async (): Promise<UserSettings> =>
         (await (await call(actor, '/api/v1/me/settings')).json()) as UserSettings;
-      expect(await read()).toEqual({ bypassApprovals: false, notifications: defaultNotificationSettings });
+      expect(await read()).toEqual({
+        bypassApprovals: false,
+        notifications: defaultNotificationSettings,
+        pursuits: defaultPursuitSettings,
+      });
 
       const put = await call(actor, '/api/v1/me/settings', {
         method: 'PUT',
@@ -376,6 +381,7 @@ describe('notification settings', () => {
       const expected = {
         bypassApprovals: true,
         notifications: { ...defaultNotificationSettings, timezone: 'America/Toronto', quietHours: null },
+        pursuits: defaultPursuitSettings,
       };
       expect(await put.json()).toEqual(expected);
 
@@ -387,6 +393,7 @@ describe('notification settings', () => {
       const merged = {
         bypassApprovals: true,
         notifications: { ...expected.notifications, digestTimes: ['07:30'], pushBudget: 0, heartbeatHours: 0 },
+        pursuits: defaultPursuitSettings,
       };
       expect(await second.json()).toEqual(merged);
       expect(await read()).toEqual(merged);

@@ -128,7 +128,7 @@ export function modelsRoutes(deps: Deps): Hono<AppEnv> {
   return routes;
 }
 
-async function assertChainEnabled(tx: Tx, chain: string[]): Promise<void> {
+export async function assertChainEnabled(tx: Tx, chain: string[]): Promise<void> {
   const enabled = await tx
     .select({ id: providers.id, models: providers.models })
     .from(providers)

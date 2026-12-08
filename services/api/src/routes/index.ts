@@ -21,6 +21,7 @@ import { memoryRouteSpecs, memoryRoutes } from './memory';
 import { modelsRouteSpecs, modelsRoutes } from './models';
 import { oauthRouteSpecs, oauthRoutes } from './oauth';
 import { providersRouteSpecs, providersRoutes } from './providers';
+import { pursuitsRouteSpecs, pursuitsRoutes } from './pursuits';
 import { runnersRouteSpecs, runnersRoutes } from './runners';
 import { secretsRouteSpecs, secretsRoutes } from './secrets';
 import { settingsRouteSpecs, settingsRoutes } from './settings';
@@ -57,6 +58,7 @@ export const routeSpecs: RouteSpec[] = [
   ...secretsRouteSpecs,
   ...oauthRouteSpecs,
   ...integrationsRouteSpecs,
+  ...pursuitsRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -88,4 +90,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', secretsRoutes(deps));
   app.route('/', oauthRoutes(deps));
   app.route('/', integrationsRoutes(deps));
+  app.route('/', pursuitsRoutes(deps));
 }

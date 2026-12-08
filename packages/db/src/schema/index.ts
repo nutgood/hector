@@ -4,6 +4,7 @@ export * from './chat';
 export * from './inbox';
 export * from './integrations';
 export * from './memory';
+export * from './pursuits';
 export * from './runner';
 export * from './types';
 export * from './users';

@@ -32,7 +32,9 @@ export type AuditAction =
   | 'secret.use'
   | 'integration.install'
   | 'integration.uninstall'
-  | 'integration.publish';
+  | 'integration.publish'
+  | 'pursuits.pause'
+  | 'pursuits.resume';
 
 export interface AuditEventInput {
   action: AuditAction;

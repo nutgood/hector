@@ -211,6 +211,20 @@
       "when": 1796706070459,
       "tag": "0029_daily_nekra",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796707976987,
+      "tag": "0030_tidy_beyonder",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796707982095,
+      "tag": "0031_pursuits_rls",
+      "breakpoints": true
     }
   ]
 }
