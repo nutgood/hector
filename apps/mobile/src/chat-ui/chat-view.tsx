@@ -712,8 +712,8 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         title="Rename chat"
         footer={
           <>
-            <Button label="Save" onPress={() => void saveRename()} />
             <Button label="Cancel" variant="ghost" onPress={() => setRenameValue(null)} />
+            <Button label="Save" onPress={() => void saveRename()} />
           </>
         }
       >
@@ -731,8 +731,8 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         title="Delete chat"
         footer={
           <>
-            <Button label="Delete chat" variant="danger" onPress={() => void remove()} />
             <Button label="Cancel" variant="ghost" onPress={() => setConfirmDelete(false)} />
+            <Button label="Delete chat" variant="danger" onPress={() => void remove()} />
           </>
         }
       >

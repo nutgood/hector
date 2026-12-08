@@ -44,7 +44,7 @@ const PUSH_STATUS: Record<PushState, string> = {
   on: `on · ${pushTransportLabel}`,
   off: 'off',
   denied: isWeb ? 'blocked in browser settings' : 'blocked in iOS settings',
-  unconfigured: 'not configured on this server',
+  unconfigured: isWeb ? 'not configured on this server' : 'not configured in this build',
   unsupported: 'not supported here',
 };
 
@@ -52,7 +52,9 @@ const PUSH_NOTES: Partial<Record<PushState, string>> = {
   denied: isWeb
     ? 'Notifications are blocked for this site. Allow them in the browser’s site settings, then come back.'
     : 'Notifications are off for Hector. Turn them on in Settings › Notifications › Hector.',
-  unconfigured: 'Web Push needs VAPID keys on the server · ask the admin to set them in the chart',
+  unconfigured: isWeb
+    ? 'Web Push needs VAPID keys on the server · ask the admin to set them in the chart'
+    : 'push needs an EAS project id in app.json · set expo.extra.eas.projectId and rebuild',
   unsupported:
     'This browser can’t receive push notifications. Install Hector to the home screen or use another browser.',
 };

@@ -207,38 +207,20 @@ function ProviderSheetFooter({
   onSave: () => void;
   onDelete: () => void;
 }) {
-  const wide = useIsWide();
-  const { space } = useTheme();
-  const save = (
-    <Button
-      label="Save"
-      loading={busy && !confirming}
-      onPress={onSave}
-      fill={!wide}
-      style={wide ? styles.saveWide : undefined}
-    />
-  );
+  const save = <Button label="Save" loading={busy && !confirming} onPress={onSave} style={styles.save} />;
   const remove = canDelete ? (
     <Button
       label={confirming ? 'Confirm delete' : 'Delete provider'}
       variant="ghost-danger"
       loading={busy && confirming}
       onPress={onDelete}
-      style={wide ? undefined : styles.deleteNarrow}
     />
-  ) : null;
-  if (!wide) {
-    return (
-      <View style={[styles.footerStack, { gap: space.sm }]}>
-        {save}
-        {remove}
-      </View>
-    );
-  }
+  ) : (
+    <View style={styles.flex} />
+  );
   return (
     <>
       {remove}
-      <View style={styles.flex} />
       {save}
     </>
   );
@@ -451,9 +433,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   rowTrailing: { flexDirection: 'row', alignItems: 'flex-start' },
   rowStatus: { alignItems: 'flex-end' },
-  saveWide: { minWidth: 160 },
-  deleteNarrow: { alignSelf: 'center' },
-  footerStack: { flex: 1, alignItems: 'stretch' },
+  save: { minWidth: 160 },
   keyBox: { flexDirection: 'row', alignItems: 'center' },
   keyActions: { flexDirection: 'row', alignItems: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center' },

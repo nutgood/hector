@@ -212,8 +212,8 @@ export function MemoryFileScreen({ scope, path, startEditing }: MemoryFileScreen
         title="Delete file"
         footer={
           <>
-            <Button label="Delete file" variant="danger" loading={deleting} onPress={() => void remove()} />
             <Button label="Cancel" variant="ghost" onPress={() => setConfirmDelete(false)} />
+            <Button label="Delete file" variant="danger" loading={deleting} onPress={() => void remove()} />
           </>
         }
       >

@@ -70,7 +70,6 @@ export interface RunnerDetailSheetProps {
 
 export function RunnerDetailSheet({ runner, mine, onDismiss, onChanged }: RunnerDetailSheetProps) {
   const { space } = useTheme();
-  const wide = useIsWide();
   const [name, setName] = useState('');
   const [shared, setShared] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -129,13 +128,7 @@ export function RunnerDetailSheet({ runner, mine, onDismiss, onChanged }: Runner
   }
 
   const saveButton = (
-    <Button
-      label="Save"
-      loading={busy === 'save'}
-      onPress={() => void save()}
-      fill={!wide}
-      style={wide ? styles.saveWide : undefined}
-    />
+    <Button label="Save" loading={busy === 'save'} onPress={() => void save()} style={styles.saveWide} />
   );
   const revokeButton = (
     <Button
@@ -143,7 +136,6 @@ export function RunnerDetailSheet({ runner, mine, onDismiss, onChanged }: Runner
       variant={confirming ? 'danger' : 'ghost-danger'}
       loading={busy === 'revoke'}
       onPress={() => void revoke()}
-      style={wide ? undefined : styles.centered}
     />
   );
 
@@ -154,18 +146,10 @@ export function RunnerDetailSheet({ runner, mine, onDismiss, onChanged }: Runner
       title={runner === null ? 'Runner' : `${runnerCode(runner)} · ${runner.name}`}
       footer={
         mine ? (
-          wide ? (
-            <>
-              {revokeButton}
-              <View style={styles.flex} />
-              {saveButton}
-            </>
-          ) : (
-            <View style={[styles.flex, { gap: space.sm }]}>
-              {saveButton}
-              {revokeButton}
-            </View>
-          )
+          <>
+            {revokeButton}
+            {saveButton}
+          </>
         ) : undefined
       }
     >
@@ -387,5 +371,4 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', alignItems: 'flex-start' },
   detailLabel: { width: 120, paddingTop: 4 },
   saveWide: { minWidth: 160 },
-  centered: { alignSelf: 'center' },
 });

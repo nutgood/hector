@@ -180,7 +180,6 @@ export function IntegrationScreen({ name }: { name: string }) {
   const { space } = useTheme();
   const router = useRouter();
   const toast = useToast();
-  const wide = useIsWide();
   const [item, setItem] = useState<IntegrationListItem | null>(null);
   const [missing, setMissing] = useState(false);
   const [versions, setVersions] = useState<IntegrationVersion[] | null>(null);
@@ -482,31 +481,16 @@ export function IntegrationScreen({ name }: { name: string }) {
         onDismiss={() => setConfirming(false)}
         title={copy.title}
         footer={
-          wide ? (
-            <>
-              <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
-              <View style={styles.flex} />
-              <Button
-                label={copy.action}
-                variant="danger"
-                loading={busy === 'remove'}
-                disabled={busy !== null}
-                onPress={() => void remove()}
-              />
-            </>
-          ) : (
-            <View style={[styles.flex, { gap: space.sm }]}>
-              <Button
-                label={copy.action}
-                variant="danger"
-                fill
-                loading={busy === 'remove'}
-                disabled={busy !== null}
-                onPress={() => void remove()}
-              />
-              <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} style={styles.centered} />
-            </View>
-          )
+          <>
+            <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
+            <Button
+              label={copy.action}
+              variant="danger"
+              loading={busy === 'remove'}
+              disabled={busy !== null}
+              onPress={() => void remove()}
+            />
+          </>
         }
       >
         <Text variant="body" tone="ink2">
@@ -521,5 +505,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   start: { alignItems: 'flex-start' },
-  centered: { alignSelf: 'center' },
 });

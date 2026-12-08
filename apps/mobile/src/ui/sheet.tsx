@@ -142,5 +142,5 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { flex: 1 },
   shrink: { flexShrink: 1 },
-  footer: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
 });

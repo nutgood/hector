@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import type { Api } from '../api';
 import { registerPushTarget, removePushTargets } from '../inbox-api';
 import { inboxHref } from '../inbox-ui/inbox-format';
+import { easProjectId } from './push-project';
 
 export type PushState = 'unsupported' | 'unconfigured' | 'denied' | 'off' | 'on';
 
@@ -21,19 +22,10 @@ Notifications.setNotificationHandler({
   }),
 });
 
-function projectId(): string | undefined {
-  const extra: unknown = Constants.expoConfig?.extra;
-  const fromExtra =
-    typeof extra === 'object' && extra !== null
-      ? (extra as { eas?: { projectId?: unknown } }).eas?.projectId
-      : undefined;
-  if (typeof fromExtra === 'string') {
-    return fromExtra;
-  }
-  return Constants.easConfig?.projectId ?? undefined;
-}
-
 export async function pushState(_client: Api): Promise<PushState> {
+  if (easProjectId(Constants) === undefined) {
+    return 'unconfigured';
+  }
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && !permission.canAskAgain) {
     return 'denied';
@@ -42,12 +34,15 @@ export async function pushState(_client: Api): Promise<PushState> {
 }
 
 export async function enablePush(client: Api): Promise<PushState> {
+  const projectId = easProjectId(Constants);
+  if (projectId === undefined) {
+    return 'unconfigured';
+  }
   const permission = await Notifications.requestPermissionsAsync();
   if (!permission.granted) {
     return 'denied';
   }
-  const id = projectId();
-  const token = await Notifications.getExpoPushTokenAsync(id === undefined ? undefined : { projectId: id });
+  const token = await Notifications.getExpoPushTokenAsync({ projectId });
   await registerPushTarget(client, { kind: 'expo', token: token.data });
   await setItemAsync(ENABLED_KEY, '1');
   return 'on';

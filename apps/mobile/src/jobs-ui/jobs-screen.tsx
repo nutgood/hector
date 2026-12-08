@@ -227,6 +227,7 @@ export function JobsScreen() {
         title="Delete job"
         footer={
           <>
+            <Button label="Cancel" variant="ghost" onPress={() => setConfirming(null)} />
             <Button
               label="Delete job"
               variant="danger"
@@ -237,7 +238,6 @@ export function JobsScreen() {
                 }
               }}
             />
-            <Button label="Cancel" variant="ghost" onPress={() => setConfirming(null)} />
           </>
         }
       >

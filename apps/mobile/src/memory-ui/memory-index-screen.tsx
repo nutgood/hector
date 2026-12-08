@@ -123,8 +123,8 @@ function NewFileSheet({
       title="New file"
       footer={
         <>
-          <Button label="Create" arrow loading={busy} onPress={() => void create()} />
           <Button label="Cancel" variant="ghost" onPress={onDismiss} />
+          <Button label="Create" arrow loading={busy} onPress={() => void create()} />
         </>
       }
     >

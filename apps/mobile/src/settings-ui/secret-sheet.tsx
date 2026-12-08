@@ -13,7 +13,7 @@ import {
   updateSecret,
   valueFields,
 } from '../secrets-api';
-import { Badge, Button, IconButton, Sheet, Text, TextField, useIsWide, useTheme } from '../ui';
+import { Badge, Button, IconButton, Sheet, Text, TextField, useTheme } from '../ui';
 import { Detail } from './runner-sheets';
 
 function valueNote(secret: Secret): string | null {
@@ -34,7 +34,6 @@ export interface SecretSheetProps {
 
 export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) {
   const { space } = useTheme();
-  const wide = useIsWide();
   const [value, setValue] = useState('');
   const [revealed, setRevealed] = useState(false);
   const [hosts, setHosts] = useState('');
@@ -99,8 +98,7 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
       loading={busy === 'save'}
       disabled={busy !== null}
       onPress={() => void save()}
-      fill={!wide}
-      style={wide ? styles.saveWide : undefined}
+      style={styles.save}
     />
   );
   const revokeButton = (
@@ -110,11 +108,10 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
       loading={busy === 'revoke'}
       disabled={busy !== null}
       onPress={() => void revoke()}
-      style={wide || confirming ? undefined : styles.centered}
     />
   );
   const cancelButton = (
-    <Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => setConfirming(false)} />
+    <Button label="Cancel" variant="ghost" disabled={busy !== null} onPress={() => setConfirming(false)} />
   );
   const valueField = secret === null ? undefined : valueFields(secret.kind)[0];
   const note = secret === null ? null : valueNote(secret);
@@ -128,20 +125,13 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
         confirming ? (
           <>
             {cancelButton}
-            <View style={styles.flex} />
             {revokeButton}
-          </>
-        ) : wide ? (
-          <>
-            {revokeButton}
-            <View style={styles.flex} />
-            {saveButton}
           </>
         ) : (
-          <View style={[styles.flex, { gap: space.sm }]}>
-            {saveButton}
+          <>
             {revokeButton}
-          </View>
+            {saveButton}
+          </>
         )
       }
     >
@@ -250,6 +240,5 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  saveWide: { minWidth: 160 },
-  centered: { alignSelf: 'center' },
+  save: { minWidth: 160 },
 });

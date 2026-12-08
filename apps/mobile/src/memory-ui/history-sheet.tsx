@@ -1,6 +1,6 @@
 import type { MemoryFile, MemoryVersionEntry } from '@hector/protocol';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
 import { dateTime, errorText } from '../chat-ui/format';
 import { Markdown } from '../chat-ui/markdown';
@@ -78,6 +78,7 @@ export function HistorySheet({ visible, file, onDismiss, onRestored }: HistorySh
       footer={
         selected === null ? undefined : (
           <>
+            <View style={styles.spacer} />
             <Button
               label={selected.version === current ? 'Current version' : `Restore v${selected.version}`}
               disabled={selected.version === current || preview === null}
@@ -158,3 +159,7 @@ export function HistorySheet({ visible, file, onDismiss, onRestored }: HistorySh
     </Sheet>
   );
 }
+
+const styles = StyleSheet.create({
+  spacer: { flex: 1 },
+});

@@ -48,6 +48,7 @@ export function useStopPursuit(onStopped: (pursuit: Pursuit) => void): StopPursu
       title="Stop pursuit"
       footer={
         <>
+          <Button label="Keep running" variant="ghost" onPress={() => setConfirming(null)} />
           <Button
             label="Stop pursuit"
             variant="danger"
@@ -58,7 +59,6 @@ export function useStopPursuit(onStopped: (pursuit: Pursuit) => void): StopPursu
               }
             }}
           />
-          <Button label="Keep running" variant="ghost" onPress={() => setConfirming(null)} />
         </>
       }
     >
