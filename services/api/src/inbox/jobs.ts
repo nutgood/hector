@@ -153,15 +153,21 @@ export async function markJobDue(tx: Tx, id: string, now: Date): Promise<void> {
   await tx.update(jobs).set({ nextRunAt: now, updatedAt: now }).where(eq(jobs.id, id));
 }
 
-export async function postJobConfirmation(tx: Tx, userId: string, job: Job, threadId: string | null): Promise<void> {
-  await tx.insert(inboxItems).values({
-    userId,
-    kind: 'system',
-    title: `I set up '${job.title}' (${describeJobSchedule(job)})`,
-    jobId: job.id,
-    threadId,
-    priority: 'normal',
-  });
+export async function postJobConfirmation(tx: Tx, userId: string, job: Job, threadId: string | null): Promise<string> {
+  const rows = await tx
+    .insert(inboxItems)
+    .values({
+      userId,
+      kind: 'system',
+      title: `I set up '${job.title}' (${describeJobSchedule(job)})`,
+      jobId: job.id,
+      threadId,
+      priority: 'normal',
+    })
+    .returning({ id: inboxItems.id });
+  const row = rows[0];
+  if (row === undefined) throw new HttpError(500, 'internal', 'Inbox insert returned no row');
+  return row.id;
 }
 
 export function heartbeatJobValues(userId: string, hours: number, now: Date): typeof jobs.$inferInsert {

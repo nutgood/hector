@@ -7,6 +7,7 @@ import {
   InboxPage,
   InboxPatch,
   PushTargetRegister,
+  VapidPublicKey,
 } from '@hector/protocol';
 import { type Context, Hono } from 'hono';
 import { requireSession } from '../auth/require-session';
@@ -14,6 +15,7 @@ import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson, readQuery } from '../http/validate';
 import { listInbox, markAllRead, patchInboxItem } from '../inbox/store';
+import { embedMemoryFile } from '../memory/embed-sweep';
 import { defineRoutes } from '../openapi/route-spec';
 
 export const inboxRouteSpecs = defineRoutes([
@@ -42,7 +44,7 @@ export const inboxRouteSpecs = defineRoutes([
     method: 'patch',
     path: '/api/v1/inbox/:id',
     operationId: 'inboxPatch',
-    summary: 'Mark an inbox item read or archived, or set its feedback',
+    summary: 'Mark an inbox item read or archived, or set its feedback; new feedback is noted in preferences.md',
     tag: 'inbox',
     auth: 'session',
     request: { params: IdParam, body: InboxPatch },
@@ -70,6 +72,16 @@ export const inboxRouteSpecs = defineRoutes([
     responses: { 204: { description: 'Push targets removed' } },
     errors: [401],
   },
+  {
+    method: 'get',
+    path: '/api/v1/push/vapid-public-key',
+    operationId: 'pushVapidPublicKey',
+    summary: 'Get the VAPID public key for Web Push subscriptions; 404 when Web Push is not configured',
+    tag: 'me',
+    auth: 'session',
+    responses: { 200: { description: 'The VAPID public key', schema: VapidPublicKey } },
+    errors: [401, 404],
+  },
 ]);
 
 function requireAuth(c: Context<AppEnv>): AuthContext {
@@ -83,6 +95,7 @@ export function inboxRoutes(deps: Deps): Hono<AppEnv> {
   routes.use('/api/v1/inbox', requireSession(deps));
   routes.use('/api/v1/inbox/*', requireSession(deps));
   routes.use('/api/v1/me/push-targets', requireSession(deps));
+  routes.use('/api/v1/push/*', requireSession(deps));
 
   routes.get('/api/v1/inbox', async (c) => {
     const auth = requireAuth(c);
@@ -100,8 +113,11 @@ export function inboxRoutes(deps: Deps): Hono<AppEnv> {
     const auth = requireAuth(c);
     const { id } = IdParam.parse(c.req.param());
     const patch = await readJson(c, InboxPatch);
-    const item = await withUser(deps.db.app, auth, (tx) => patchInboxItem(tx, id, patch, deps.clock.now()));
-    return c.json(InboxItemResponse.parse({ item }));
+    const patched = await withUser(deps.db.app, auth, (tx) =>
+      patchInboxItem(tx, auth.userId, id, patch, deps.clock.now()),
+    );
+    if (patched.preferencesFileId !== null) await embedMemoryFile(deps, patched.preferencesFileId);
+    return c.json(InboxItemResponse.parse({ item: patched.item }));
   });
 
   routes.post('/api/v1/me/push-targets', async (c) => {
@@ -127,6 +143,13 @@ export function inboxRoutes(deps: Deps): Hono<AppEnv> {
     const auth = requireAuth(c);
     await withUser(deps.db.app, auth, (tx) => tx.delete(pushTargets).where(eq(pushTargets.deviceId, auth.deviceId)));
     return c.body(null, 204);
+  });
+
+  routes.get('/api/v1/push/vapid-public-key', (c) => {
+    requireAuth(c);
+    const vapid = deps.config.push.vapid;
+    if (vapid === undefined) throw new HttpError(404, 'not_found', 'Web Push is not configured');
+    return c.json(VapidPublicKey.parse({ publicKey: vapid.publicKey }));
   });
 
   return routes;

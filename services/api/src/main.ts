@@ -14,9 +14,11 @@ import { createAuditWriter } from './audit';
 import { createPgRateLimiter } from './auth/rate-limit';
 import { sweepInterruptedTurns } from './chat/sweep';
 import { runAdminCommand } from './cli/admin';
+import { runPushCommand } from './cli/push';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
 import { startScheduler } from './inbox/scheduler';
+import { createPushTransports } from './inbox/transports';
 import { createInClusterK8sClient } from './k8s/client';
 import { sweepEmbeddings } from './memory/embed-sweep';
 import { startBroker } from './runners/broker';
@@ -26,7 +28,7 @@ import { createSandboxManager } from './runners/sandbox';
 import { createWsRuntime, startServer } from './server';
 import { createWsHub } from './ws/hub';
 
-const usage = 'usage: hector-server [serve|broker|migrate|admin]';
+const usage = 'usage: hector-server [serve|broker|migrate|admin|push]';
 const TURN_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 function reportConfigError(err: ConfigError): void {
@@ -64,6 +66,7 @@ async function serve(config: Config): Promise<void> {
     secretKey,
     broker,
     wsHub: hub,
+    push: createPushTransports(config.push),
   };
   if (config.sandbox.enabled && config.sandbox.image !== undefined) {
     deps.sandbox = createSandboxManager({
@@ -185,6 +188,14 @@ async function runMigrate(config: Config): Promise<number> {
 
 async function main(): Promise<void> {
   const command = process.argv[2] ?? 'serve';
+  if (command === 'push') {
+    process.exit(
+      runPushCommand(process.argv.slice(3), {
+        out: (line) => process.stdout.write(`${line}\n`),
+        err: (line) => process.stderr.write(`${line}\n`),
+      }),
+    );
+  }
   let config: Config;
   try {
     config = loadConfig(process.env);

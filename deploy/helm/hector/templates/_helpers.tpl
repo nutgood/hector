@@ -136,6 +136,33 @@ app.kubernetes.io/component: api
 {{ include "hector.sandboxEnv" . }}
 {{- end -}}
 
+{{- define "hector.pushSecretName" -}}
+{{- $push := .Values.push }}
+{{- if $push.existingSecret }}
+{{- $push.existingSecret }}
+{{- else if or $push.vapidPublicKey $push.vapidPrivateKey $push.expoAccessToken }}
+{{- printf "%s-push" (include "hector.fullname" .) }}
+{{- end }}
+{{- end -}}
+
+{{- define "hector.pushEnv" -}}
+{{- $secret := include "hector.pushSecretName" . }}
+{{- if $secret }}
+{{- range $name, $key := dict "HECTOR_VAPID_PUBLIC_KEY" "vapidPublicKey" "HECTOR_VAPID_PRIVATE_KEY" "vapidPrivateKey" "HECTOR_EXPO_ACCESS_TOKEN" "expoAccessToken" }}
+- name: {{ $name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret | quote }}
+      key: {{ $key }}
+      optional: true
+{{- end }}
+{{- end }}
+{{- with .Values.push.vapidSubject }}
+- name: HECTOR_VAPID_SUBJECT
+  value: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
 {{- define "hector.apiEnv" -}}
 {{- include "hector.commonEnv" . }}
 {{ include "hector.internalTokenEnv" . }}
@@ -143,6 +170,7 @@ app.kubernetes.io/component: api
 - name: HECTOR_BROKER_URL
   value: "http://{{ include "hector.fullname" . }}-broker.{{ .Release.Namespace }}.svc:8081"
 {{ include "hector.sandboxEnv" . }}
+{{- include "hector.pushEnv" . }}
 - name: HECTOR_SECRET_KEY
   valueFrom:
     secretKeyRef:

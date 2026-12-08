@@ -100,3 +100,6 @@ export const PushTargetRegister = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('webpush'), subscription: WebPushSubscription }),
 ]);
 export type PushTargetRegister = z.infer<typeof PushTargetRegister>;
+
+export const VapidPublicKey = z.object({ publicKey: z.string() });
+export type VapidPublicKey = z.infer<typeof VapidPublicKey>;

@@ -10,6 +10,7 @@ import {
   InboxPriority,
 } from '@hector/protocol';
 import { z } from 'zod';
+import { appendFeedbackPreference } from './feedback';
 
 type InboxRow = typeof inboxItems.$inferSelect;
 
@@ -97,7 +98,26 @@ function stampOnce(
   return on ? sql`coalesce(${column}, ${now.toISOString()}::timestamptz)` : null;
 }
 
-export async function patchInboxItem(tx: Tx, id: string, patch: InboxPatch, now: Date): Promise<InboxItem> {
+export interface PatchedInboxItem {
+  item: InboxItem;
+  preferencesFileId: string | null;
+}
+
+export async function patchInboxItem(
+  tx: Tx,
+  userId: string,
+  id: string,
+  patch: InboxPatch,
+  now: Date,
+): Promise<PatchedInboxItem> {
+  const previousRows = await tx
+    .select({ feedback: inboxItems.feedback, title: inboxItems.title })
+    .from(inboxItems)
+    .where(eq(inboxItems.id, id))
+    .limit(1)
+    .for('update');
+  const previous = previousRows[0];
+  if (previous === undefined) throw new HttpError(404, 'not_found', 'Inbox item not found');
   const changes: Partial<Record<'readAt' | 'archivedAt', SQL | null>> & { feedback?: string | null } = {};
   if (patch.read !== undefined) changes.readAt = stampOnce(inboxItems.readAt, patch.read, now);
   if (patch.archived !== undefined) changes.archivedAt = stampOnce(inboxItems.archivedAt, patch.archived, now);
@@ -108,7 +128,12 @@ export async function patchInboxItem(tx: Tx, id: string, patch: InboxPatch, now:
       : await tx.update(inboxItems).set(changes).where(eq(inboxItems.id, id)).returning();
   const row = rows[0];
   if (row === undefined) throw new HttpError(404, 'not_found', 'Inbox item not found');
-  return toInboxItem(row);
+  const feedback = patch.feedback;
+  if (feedback === undefined || feedback === null || feedback === previous.feedback) {
+    return { item: toInboxItem(row), preferencesFileId: null };
+  }
+  const file = await appendFeedbackPreference(tx, { userId, feedback, title: previous.title, now });
+  return { item: toInboxItem(row), preferencesFileId: file.id };
 }
 
 export async function markAllRead(tx: Tx, now: Date): Promise<void> {

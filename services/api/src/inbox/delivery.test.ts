@@ -3,6 +3,7 @@ import {
   type Decision,
   decideDelivery,
   isQuietTime,
+  latestDigestTime,
   localDayKey,
   type NotificationSettings,
   nextDigestTime,
@@ -17,6 +18,7 @@ function settings(overrides: Partial<NotificationSettings> = {}): NotificationSe
     quietHours: { start: '22:00', end: '07:00' },
     digestTimes: ['08:00', '18:00'],
     pushBudget: 3,
+    heartbeatHours: 6,
     ...overrides,
   };
 }
@@ -324,5 +326,39 @@ for (const [name, tc] of Object.entries(digestTimeCases)) {
     } else {
       expect(next).toEqual(tc.expected);
     }
+  });
+}
+
+const latestDigestCases: Record<string, { settings: NotificationSettings; now: Date; expected: Date | null }> = {
+  'before the morning time returns last evening': {
+    settings: settings(),
+    now: new Date('2026-12-07T10:00:00.000Z'),
+    expected: new Date('2026-12-06T23:00:00.000Z'),
+  },
+  'exactly at a time returns that time': {
+    settings: settings(),
+    now: new Date('2026-12-07T13:00:00.000Z'),
+    expected: new Date('2026-12-07T13:00:00.000Z'),
+  },
+  'between the times returns the morning time': {
+    settings: settings(),
+    now: new Date('2026-12-07T14:00:00.000Z'),
+    expected: new Date('2026-12-07T13:00:00.000Z'),
+  },
+  'follows the spring-forward offset': {
+    settings: settings(),
+    now: new Date('2026-03-08T12:30:00.000Z'),
+    expected: new Date('2026-03-08T12:00:00.000Z'),
+  },
+  'without digest times there is none': {
+    settings: settings({ digestTimes: [] }),
+    now: new Date('2026-12-07T10:00:00.000Z'),
+    expected: null,
+  },
+};
+
+for (const [name, tc] of Object.entries(latestDigestCases)) {
+  test(`latestDigestTime ${name}`, () => {
+    expect(latestDigestTime(tc.settings, tc.now)).toEqual(tc.expected);
   });
 }

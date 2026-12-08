@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { type Command, ConfigError, loadConfig, requireFor } from './config';
+import { type Command, ConfigError, loadConfig, type PushConfig, requireFor } from './config';
 
 function capture(fn: () => unknown): unknown {
   try {
@@ -19,6 +19,9 @@ function captureConfigError(fn: () => unknown): ConfigError {
 const minimal = { HECTOR_PUBLIC_URL: 'https://example.com' };
 const secretKey = 'QEb0qMe4/eyM+9uAoJICUwa23GwTft4N8y1dAmK/OjA=';
 const internalToken = 'x'.repeat(32);
+const vapidPublic = Buffer.alloc(65, 4).toString('base64url');
+const vapidPrivate = Buffer.alloc(32, 9).toString('base64url');
+const vapidKeys = { HECTOR_VAPID_PUBLIC_KEY: vapidPublic, HECTOR_VAPID_PRIVATE_KEY: vapidPrivate };
 
 test('minimal production config applies every default', () => {
   expect(loadConfig(minimal)).toEqual({
@@ -47,6 +50,7 @@ test('minimal production config applies every default', () => {
     brokerUrl: undefined,
     brokerPort: 8081,
     sandbox: { enabled: false, namespace: 'hector-sandbox', image: undefined, storageClass: undefined },
+    push: { vapid: undefined, expoAccessToken: undefined },
   });
 });
 
@@ -108,6 +112,7 @@ test('every value can be overridden', () => {
     brokerUrl: 'http://hector-broker:8081',
     brokerPort: 9091,
     sandbox: { enabled: true, namespace: 'sandboxes', image: 'hector-sandbox:dev', storageClass: 'fast' },
+    push: { vapid: undefined, expoAccessToken: undefined },
   });
 });
 
@@ -190,6 +195,36 @@ const invalidCases: [string, Record<string, string>, string][] = [
   ['HECTOR_BROKER_URL wrong scheme', { ...minimal, HECTOR_BROKER_URL: 'ws://broker:8081' }, 'HECTOR_BROKER_URL'],
   ['HECTOR_BROKER_PORT zero', { ...minimal, HECTOR_BROKER_PORT: '0' }, 'HECTOR_BROKER_PORT'],
   ['HECTOR_BROKER_PORT too big', { ...minimal, HECTOR_BROKER_PORT: '65536' }, 'HECTOR_BROKER_PORT'],
+  [
+    'HECTOR_VAPID_PRIVATE_KEY missing',
+    { ...minimal, HECTOR_VAPID_PUBLIC_KEY: vapidPublic },
+    'HECTOR_VAPID_PRIVATE_KEY',
+  ],
+  [
+    'HECTOR_VAPID_PUBLIC_KEY missing',
+    { ...minimal, HECTOR_VAPID_PRIVATE_KEY: vapidPrivate },
+    'HECTOR_VAPID_PUBLIC_KEY',
+  ],
+  [
+    'HECTOR_VAPID_PUBLIC_KEY wrong length',
+    { ...minimal, ...vapidKeys, HECTOR_VAPID_PUBLIC_KEY: vapidPrivate },
+    'HECTOR_VAPID_PUBLIC_KEY',
+  ],
+  [
+    'HECTOR_VAPID_PRIVATE_KEY not base64url',
+    { ...minimal, ...vapidKeys, HECTOR_VAPID_PRIVATE_KEY: `${vapidPrivate.slice(0, -1)}=` },
+    'HECTOR_VAPID_PRIVATE_KEY',
+  ],
+  [
+    'HECTOR_VAPID_SUBJECT wrong scheme',
+    { ...minimal, HECTOR_VAPID_SUBJECT: 'http://example.com' },
+    'HECTOR_VAPID_SUBJECT',
+  ],
+  [
+    'HECTOR_VAPID_SUBJECT missing with an http public url',
+    { HECTOR_ENV: 'development', HECTOR_PUBLIC_URL: 'http://localhost:8080', ...vapidKeys },
+    'HECTOR_VAPID_SUBJECT',
+  ],
 ];
 
 for (const [name, env, variable] of invalidCases) {
@@ -272,6 +307,33 @@ const serveUrls = {
   HECTOR_INTERNAL_TOKEN: internalToken,
   HECTOR_BROKER_URL: 'http://broker:8081',
 };
+
+const pushCases: Record<string, { env: Record<string, string>; expected: PushConfig }> = {
+  'vapid subject defaults to the public url': {
+    env: { ...minimal, ...vapidKeys },
+    expected: {
+      vapid: { publicKey: vapidPublic, privateKey: vapidPrivate, subject: 'https://example.com' },
+      expoAccessToken: undefined,
+    },
+  },
+  'vapid subject and expo token can be set': {
+    env: { ...minimal, ...vapidKeys, HECTOR_VAPID_SUBJECT: 'mailto:ops@example.com', HECTOR_EXPO_ACCESS_TOKEN: 'tok' },
+    expected: {
+      vapid: { publicKey: vapidPublic, privateKey: vapidPrivate, subject: 'mailto:ops@example.com' },
+      expoAccessToken: 'tok',
+    },
+  },
+  'expo token alone leaves web push disabled': {
+    env: { ...minimal, HECTOR_EXPO_ACCESS_TOKEN: 'tok' },
+    expected: { vapid: undefined, expoAccessToken: 'tok' },
+  },
+};
+
+for (const [name, tc] of Object.entries(pushCases)) {
+  test(`push config ${name}`, () => {
+    expect(loadConfig(tc.env).push).toEqual(tc.expected);
+  });
+}
 
 const requireCases: [string, Command, Record<string, string>, string[]][] = [
   [

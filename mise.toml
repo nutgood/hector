@@ -104,6 +104,14 @@ helm template t deploy/helm/hector --set publicUrl=https://hector.example.com | 
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set postgres.mode=external --set postgres.external.existingSecret=db | kubeconform -strict -summary -ignore-missing-schemas
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set gateway.enabled=true --set 'gateway.parentRefs[0].name=gw' | kubeconform -strict -summary -ignore-missing-schemas
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.createNamespace=true | kubeconform -strict -summary -ignore-missing-schemas
+vapid_public=$(printf 'B%.0s' {1..87})
+vapid_private=$(printf 'C%.0s' {1..43})
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set push.vapidPublicKey="$vapid_public" --set push.vapidPrivateKey="$vapid_private" --set push.vapidSubject=mailto:ops@example.com --set push.expoAccessToken=token | kubeconform -strict -summary -ignore-missing-schemas
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set push.existingSecret=hector-push | kubeconform -strict -summary -ignore-missing-schemas
+if helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set push.vapidPublicKey="$vapid_public" >/dev/null 2>&1; then
+  echo "a lone VAPID public key must fail to render" >&2
+  exit 1
+fi
 '''
 
 [tasks.build]

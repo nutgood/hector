@@ -3,6 +3,7 @@ import { HttpError } from '@hector/core';
 import { inboxItems, withUser } from '@hector/db';
 import { CronJobCreate, type Job, type JobCreate, WatchJobCreate } from '@hector/protocol';
 import { z } from 'zod';
+import { deliverNewItem } from '../inbox/dispatch';
 import { createJob, deleteJob, describeJobSchedule, listJobs, postJobConfirmation } from '../inbox/jobs';
 import { type ToolContext, type ToolDefinition, toolError } from './registry';
 
@@ -23,11 +24,11 @@ function jobSummary(job: Job) {
 
 async function createWithConfirmation(ctx: ToolContext, input: JobCreate): Promise<ToolResult> {
   try {
-    const job = await withUser(ctx.deps.db.app, ctx.auth, async (tx) => {
+    const { job, itemId } = await withUser(ctx.deps.db.app, ctx.auth, async (tx) => {
       const created = await createJob(tx, ctx.auth.userId, input, ctx.deps.clock.now());
-      await postJobConfirmation(tx, ctx.auth.userId, created, ctx.threadId);
-      return created;
+      return { job: created, itemId: await postJobConfirmation(tx, ctx.auth.userId, created, ctx.threadId) };
     });
+    await deliverNewItem(ctx.deps, ctx.auth, itemId);
     return { output: jobSummary(job), isError: false };
   } catch (error) {
     if (error instanceof HttpError && error.status === 400) return toolError(error.message);
@@ -93,18 +94,22 @@ export const backgroundTools: ToolDefinition[] = [
       if (background === null) return toolError('inbox_post is only available in background runs');
       if (background.posted >= MAX_POSTS_PER_TURN) return toolError('Inbox post limit reached for this run');
       const item = inboxPostInput.parse(input);
-      await withUser(deps.db.app, auth, (tx) =>
-        tx.insert(inboxItems).values({
-          userId: auth.userId,
-          kind: background.itemKind,
-          title: item.title,
-          body: item.body,
-          priority: item.priority,
-          jobId: background.jobId,
-          threadId,
-        }),
+      const rows = await withUser(deps.db.app, auth, (tx) =>
+        tx
+          .insert(inboxItems)
+          .values({
+            userId: auth.userId,
+            kind: background.itemKind,
+            title: item.title,
+            body: item.body,
+            priority: item.priority,
+            jobId: background.jobId,
+            threadId,
+          })
+          .returning({ id: inboxItems.id }),
       );
       background.posted += 1;
+      for (const row of rows) await deliverNewItem(deps, auth, row.id);
       return { output: { posted: true }, isError: false };
     },
   },

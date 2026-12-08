@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, jobs, lt, lte, users } from '@hector/db';
 import { JobKind, Role } from '@hector/protocol';
 import type { Deps } from '../deps';
+import { deliverDigest, releaseHeldBlockers } from './dispatch';
 import { runHeartbeatJob } from './heartbeat';
 import { runCronJob } from './job-run';
 import { heartbeatJobValues, nextRunFor } from './jobs';
@@ -86,6 +87,22 @@ export async function claimDueJobs(deps: Deps, kinds: JobKind[], limit: number):
   });
 }
 
+export async function runDeliveryPass(deps: Deps): Promise<void> {
+  const rows = await deps.db.auth
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(eq(users.status, 'active'));
+  for (const row of rows) {
+    const user = { userId: row.id, role: Role.parse(row.role) };
+    try {
+      await releaseHeldBlockers(deps, user);
+      await deliverDigest(deps, user);
+    } catch (err) {
+      deps.logger.error({ err, userId: row.id }, 'delivery pass failed');
+    }
+  }
+}
+
 async function finishJob(deps: Deps, job: ClaimedJob): Promise<void> {
   await deps.db.auth
     .update(jobs)
@@ -116,6 +133,7 @@ export function createScheduler(deps: Deps, options: SchedulerOptions = {}): Sch
     async tick() {
       await sweepStaleJobs(deps);
       if (runners.heartbeat !== undefined) await ensureHeartbeatJobs(deps);
+      await runDeliveryPass(deps);
       const claimed = await claimDueJobs(deps, kinds, concurrency - running);
       running += claimed.length;
       await Promise.all(

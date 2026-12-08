@@ -39,6 +39,14 @@ gateway:
   parentRefs: []
 secretKey:
   existingSecret: ""
+# generate the VAPID pair once with `hector-server push vapid-keys`; existingSecret holds the keys
+# vapidPublicKey, vapidPrivateKey and expoAccessToken instead of the values below
+push:
+  existingSecret: ""
+  vapidPublicKey: ""
+  vapidPrivateKey: ""
+  vapidSubject: ""
+  expoAccessToken: ""
 postgres:
   mode: cnpg
   cnpg:

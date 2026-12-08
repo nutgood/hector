@@ -18,6 +18,7 @@ import { loadToolSettings } from '../settings/instance';
 import { backgroundTools } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
 import type { BackgroundTurn } from '../tools/registry';
+import { deliverNewItem } from './dispatch';
 import type { ClaimedJob } from './scheduler';
 
 const FAILED_RUN_BODY = "This run didn't finish. Open the thread for details.";
@@ -138,17 +139,21 @@ async function postJobResult(
   const completed = outcome?.status === 'complete';
   if (completed && job.silent) return;
   const body = completed && outcome !== null ? finalText(outcome) : FAILED_RUN_BODY;
-  await withUser(deps.db.app, user, (tx) =>
-    tx.insert(inboxItems).values({
-      userId: user.userId,
-      kind: 'job',
-      title: completed ? job.title : `'${job.title}' failed`,
-      body,
-      priority: 'normal',
-      jobId: job.id,
-      threadId,
-    }),
+  const rows = await withUser(deps.db.app, user, (tx) =>
+    tx
+      .insert(inboxItems)
+      .values({
+        userId: user.userId,
+        kind: 'job',
+        title: completed ? job.title : `'${job.title}' failed`,
+        body,
+        priority: 'normal',
+        jobId: job.id,
+        threadId,
+      })
+      .returning({ id: inboxItems.id }),
   );
+  for (const row of rows) await deliverNewItem(deps, user, row.id);
 }
 
 export async function runCronJob(deps: Deps, job: ClaimedJob): Promise<void> {

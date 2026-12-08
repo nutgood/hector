@@ -87,6 +87,17 @@
         }
       }
     },
+    "push": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "vapidPublicKey": { "type": "string", "pattern": "^([A-Za-z0-9_-]{87})?$" },
+        "vapidPrivateKey": { "type": "string", "pattern": "^([A-Za-z0-9_-]{43})?$" },
+        "vapidSubject": { "type": "string", "pattern": "^(|mailto:.+|https://.+)$" },
+        "expoAccessToken": { "type": "string" }
+      }
+    },
     "secretKey": {
       "type": "object",
       "additionalProperties": false,

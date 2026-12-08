@@ -4352,7 +4352,7 @@
     "/api/v1/inbox/{id}": {
       "patch": {
         "operationId": "inboxPatch",
-        "summary": "Mark an inbox item read or archived, or set its feedback",
+        "summary": "Mark an inbox item read or archived, or set its feedback; new feedback is noted in preferences.md",
         "tags": [
           "inbox"
         ],
@@ -8151,6 +8151,64 @@
           },
           "401": {
             "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/push/vapid-public-key": {
+      "get": {
+        "operationId": "pushVapidPublicKey",
+        "summary": "Get the VAPID public key for Web Push subscriptions; 404 when Web Push is not configured",
+        "tags": [
+          "me"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The VAPID public key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "publicKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "publicKey"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 error",
             "content": {
               "application/json": {
                 "schema": {

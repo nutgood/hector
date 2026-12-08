@@ -3,6 +3,7 @@ import type { ApprovalKind, ApprovalOutcome, ApprovalRunner, StreamEvent } from 
 import type { ApprovalTiming, Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { archiveApprovalBlockers, postApprovalBlocker } from '../inbox/approvals';
+import { deliverNewItem } from '../inbox/dispatch';
 import type { Tier } from './policy';
 
 export const defaultApprovalTiming: ApprovalTiming = { pollMs: 1000, timeoutMs: 15 * 60 * 1000 };
@@ -67,7 +68,17 @@ async function expire(deps: Deps, auth: UserContext, id: string): Promise<Approv
   });
 }
 
-async function insertApproval(deps: Deps, auth: UserContext, ask: ApprovalAsk, createdAt: Date): Promise<string> {
+interface InsertedApproval {
+  approvalId: string;
+  itemId: string;
+}
+
+async function insertApproval(
+  deps: Deps,
+  auth: UserContext,
+  ask: ApprovalAsk,
+  createdAt: Date,
+): Promise<InsertedApproval> {
   const kind = ask.kind ?? 'tool';
   const reason = ask.reason ?? null;
   return withUser(deps.db.app, auth, async (tx) => {
@@ -89,7 +100,7 @@ async function insertApproval(deps: Deps, auth: UserContext, ask: ApprovalAsk, c
       .returning({ id: approvals.id });
     const row = rows[0];
     if (row === undefined) throw new Error('approval insert returned no row');
-    await postApprovalBlocker(tx, {
+    const itemId = await postApprovalBlocker(tx, {
       id: row.id,
       userId: auth.userId,
       threadId: ask.threadId,
@@ -98,7 +109,7 @@ async function insertApproval(deps: Deps, auth: UserContext, ask: ApprovalAsk, c
       tool: ask.tool,
       createdAt,
     });
-    return row.id;
+    return { approvalId: row.id, itemId };
   });
 }
 
@@ -129,7 +140,7 @@ export async function requestApproval(
   opts: { signal: AbortSignal; emit(event: StreamEvent): void },
 ): Promise<ApprovalWait> {
   const createdAt = deps.clock.now();
-  const approvalId = await insertApproval(deps, auth, ask, createdAt);
+  const { approvalId, itemId } = await insertApproval(deps, auth, ask, createdAt);
   opts.emit({
     type: 'approval-request',
     approvalId,
@@ -142,6 +153,7 @@ export async function requestApproval(
     runner: ask.runner,
   });
   deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId });
+  await deliverNewItem(deps, auth, itemId);
   const outcome = await waitForDecision(deps, auth, approvalId, createdAt, opts.signal);
   opts.emit({ type: 'approval-resolved', approvalId, decision: outcome === 'cancelled' ? 'expired' : outcome });
   deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId });

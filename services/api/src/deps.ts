@@ -3,6 +3,7 @@ import type { Db } from '@hector/db';
 import type { AuditWriter } from './audit';
 import type { PgRateLimiter } from './auth/rate-limit';
 import type { Readiness } from './http/readiness';
+import type { PushTransports } from './inbox/push';
 import type { BrokerClient } from './runners/broker-client';
 import type { SandboxManager } from './runners/sandbox';
 import type { HostResolver } from './web';
@@ -32,4 +33,5 @@ export interface Deps {
   approvalTiming?: ApprovalTiming;
   web?: WebOverrides;
   sandbox?: SandboxManager;
+  push?: PushTransports;
 }

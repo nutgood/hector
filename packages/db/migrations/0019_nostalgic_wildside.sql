@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "inbox_items_digest_slot_unique" ON "inbox_items" USING btree ("user_id","created_at") WHERE "inbox_items"."kind" = 'digest';

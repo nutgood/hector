@@ -1,13 +1,7 @@
+import type { InboxPriority, NotificationSettings } from '@hector/protocol';
 import { Cron } from 'croner';
 
-export type Priority = 'blocker' | 'timely' | 'normal';
-
-export interface NotificationSettings {
-  timezone: string;
-  quietHours: { start: string; end: string } | null;
-  digestTimes: string[];
-  pushBudget: number;
-}
+export type { NotificationSettings };
 
 export type Decision = { kind: 'push-now' } | { kind: 'hold'; until: Date } | { kind: 'digest' };
 
@@ -20,9 +14,10 @@ export interface WallClock {
 }
 
 const NEVER = new Date(8640000000000000);
+const DIGEST_LOOKBACK_MS = 26 * 60 * 60 * 1000;
 
 export function decideDelivery(
-  item: { priority: Priority },
+  item: { priority: InboxPriority },
   settings: NotificationSettings,
   state: { unpromptedPushesToday: number },
   now: Date,
@@ -74,6 +69,19 @@ export function nextDigestTime(settings: NotificationSettings, now: Date): Date 
   }
   const times = settings.digestTimes.map((clock) => nextDailyFire(settings.timezone, clock, now).getTime());
   return new Date(Math.min(...times));
+}
+
+export function latestDigestTime(settings: NotificationSettings, now: Date): Date | null {
+  const lookbackStart = new Date(now.getTime() - DIGEST_LOOKBACK_MS);
+  let latest: Date | null = null;
+  for (const clock of settings.digestTimes) {
+    let fire = nextDailyFire(settings.timezone, clock, lookbackStart);
+    while (fire.getTime() <= now.getTime()) {
+      if (latest === null || fire.getTime() > latest.getTime()) latest = fire;
+      fire = nextDailyFire(settings.timezone, clock, fire);
+    }
+  }
+  return latest;
 }
 
 export function wallParts(timezone: string, date: Date): WallClock {

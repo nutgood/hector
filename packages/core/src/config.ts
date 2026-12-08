@@ -31,6 +31,18 @@ export interface Config {
   brokerUrl: string | undefined;
   brokerPort: number;
   sandbox: SandboxConfig;
+  push: PushConfig;
+}
+
+export interface VapidConfig {
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+}
+
+export interface PushConfig {
+  vapid: VapidConfig | undefined;
+  expoAccessToken: string | undefined;
 }
 
 export interface SandboxConfig {
@@ -98,6 +110,18 @@ function splitProxies(value: string): string[] {
     .filter((item) => item !== '');
 }
 
+function base64UrlBytes(length: number) {
+  const error = `must be unpadded base64url of ${length} bytes`;
+  return z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/, { error })
+    .refine((value) => Buffer.from(value, 'base64url').length === length, { error });
+}
+
+function isVapidSubject(value: string): boolean {
+  return value.startsWith('mailto:') || httpUrl(value)?.protocol === 'https:';
+}
+
 const postgresUrl = z.string().regex(/^postgres(ql)?:\/\//, {
   error: 'must start with postgres:// or postgresql://',
 });
@@ -149,6 +173,10 @@ const envSchema = z
       .default('hector-sandbox'),
     HECTOR_SANDBOX_IMAGE: z.string().optional(),
     HECTOR_SANDBOX_STORAGE_CLASS: z.string().optional(),
+    HECTOR_VAPID_PUBLIC_KEY: base64UrlBytes(65).optional(),
+    HECTOR_VAPID_PRIVATE_KEY: base64UrlBytes(32).optional(),
+    HECTOR_VAPID_SUBJECT: z.string().refine(isVapidSubject, { error: 'must be a mailto: or https: URL' }).optional(),
+    HECTOR_EXPO_ACCESS_TOKEN: z.string().optional(),
     HECTOR_SECRET_KEY: z
       .string()
       .refine(
@@ -174,6 +202,24 @@ const envSchema = z
         code: 'custom',
         message: 'is required when HECTOR_SANDBOX_ENABLED is true',
         path: ['HECTOR_SANDBOX_IMAGE'],
+      });
+    }
+    if ((data.HECTOR_VAPID_PUBLIC_KEY === undefined) !== (data.HECTOR_VAPID_PRIVATE_KEY === undefined)) {
+      const [missing, present] =
+        data.HECTOR_VAPID_PUBLIC_KEY === undefined
+          ? ['HECTOR_VAPID_PUBLIC_KEY', 'HECTOR_VAPID_PRIVATE_KEY']
+          : ['HECTOR_VAPID_PRIVATE_KEY', 'HECTOR_VAPID_PUBLIC_KEY'];
+      ctx.addIssue({ code: 'custom', message: `is required when ${present} is set`, path: [missing] });
+    }
+    if (
+      data.HECTOR_VAPID_PUBLIC_KEY !== undefined &&
+      data.HECTOR_VAPID_SUBJECT === undefined &&
+      !isVapidSubject(data.HECTOR_PUBLIC_URL)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'is required when HECTOR_PUBLIC_URL is not https',
+        path: ['HECTOR_VAPID_SUBJECT'],
       });
     }
   });
@@ -231,6 +277,17 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       namespace: raw.HECTOR_SANDBOX_NAMESPACE,
       image: raw.HECTOR_SANDBOX_IMAGE,
       storageClass: raw.HECTOR_SANDBOX_STORAGE_CLASS,
+    },
+    push: {
+      vapid:
+        raw.HECTOR_VAPID_PUBLIC_KEY === undefined || raw.HECTOR_VAPID_PRIVATE_KEY === undefined
+          ? undefined
+          : {
+              publicKey: raw.HECTOR_VAPID_PUBLIC_KEY,
+              privateKey: raw.HECTOR_VAPID_PRIVATE_KEY,
+              subject: raw.HECTOR_VAPID_SUBJECT ?? url.origin,
+            },
+      expoAccessToken: raw.HECTOR_EXPO_ACCESS_TOKEN,
     },
   };
 }

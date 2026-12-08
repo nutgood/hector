@@ -25,6 +25,7 @@ export interface TestOverrides {
   approvalTiming?: Deps['approvalTiming'];
   web?: Deps['web'];
   sandbox?: Deps['sandbox'];
+  push?: Deps['push'];
 }
 
 export interface PingState {
@@ -103,6 +104,7 @@ export function testDeps(overrides: TestOverrides = {}): TestContext {
     approvalTiming: overrides.approvalTiming,
     web: overrides.web,
     sandbox: overrides.sandbox,
+    push: overrides.push,
   };
   return { deps, config, clock, logs, pingState, auditEvents };
 }
