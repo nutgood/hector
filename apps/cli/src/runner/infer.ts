@@ -43,9 +43,21 @@ function underPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-export function inferTarget(models: ModelEndpoint[], method: string, path: string): URL | null {
+function requestedModel(body: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== 'object' || parsed === null || !('model' in parsed)) return undefined;
+    return typeof parsed.model === 'string' ? parsed.model : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function inferTarget(models: ModelEndpoint[], method: string, path: string, body = ''): URL | null {
   if (!ALLOWED_METHODS.has(method.toUpperCase()) || !path.startsWith('/')) return null;
-  for (const model of models) {
+  const requested = requestedModel(body);
+  const candidates = requested === undefined ? models : models.filter((model) => model.id === requested);
+  for (const model of candidates) {
     const base = parseUrl(model.baseUrl);
     if (base === null) continue;
     const target = parseUrl(`${base.origin}${path}`);
@@ -73,7 +85,7 @@ function responseHead(response: Response): InferHead {
 }
 
 export async function runInfer(request: InferRequest, ctx: InferContext): Promise<Outcome> {
-  const target = inferTarget(ctx.models, request.method, request.path);
+  const target = inferTarget(ctx.models, request.method, request.path, request.body);
   if (target === null) return failure('forbidden', 'Inference request is not allowed');
   const method = request.method.toUpperCase();
   let response: Response;

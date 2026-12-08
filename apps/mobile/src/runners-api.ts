@@ -1,9 +1,12 @@
-import type { RunnerPairApproveRequest, RunnerUpdateRequest, Thread, UpdateThreadRequest } from '@hector/protocol';
-import { RunnerList, RunnerResponse, type Runner as RunnerSchema, ThreadResponse } from '@hector/protocol';
+import type {
+  Runner,
+  RunnerPairApproveRequest,
+  RunnerUpdateRequest,
+  Thread,
+  UpdateThreadRequest,
+} from '@hector/protocol';
+import { RunnerList, RunnerResponse, ThreadResponse } from '@hector/protocol';
 import type { Api } from './api';
-
-export type Runner = ReturnType<typeof RunnerSchema.parse>;
-export type RunnerUpdate = ReturnType<typeof RunnerUpdateRequest.parse>;
 
 const USER_CODE_LENGTH = 8;
 
@@ -11,7 +14,7 @@ export function listRunners(client: Api): Promise<Runner[]> {
   return client.request('/runners', 'GET', RunnerList).then((data) => data.items);
 }
 
-export function updateRunner(client: Api, id: string, update: RunnerUpdate): Promise<Runner> {
+export function updateRunner(client: Api, id: string, update: RunnerUpdateRequest): Promise<Runner> {
   return client.request(`/runners/${id}`, 'PATCH', RunnerResponse, update).then((data) => data.runner);
 }
 
@@ -21,7 +24,7 @@ export function revokeRunner(client: Api, id: string): Promise<void> {
 
 export function approvePairing(client: Api, userCode: string, name?: string): Promise<void> {
   const trimmed = name?.trim() ?? '';
-  const body: ReturnType<typeof RunnerPairApproveRequest.parse> = {
+  const body: RunnerPairApproveRequest = {
     userCode,
     ...(trimmed.length > 0 ? { name: trimmed } : {}),
   };

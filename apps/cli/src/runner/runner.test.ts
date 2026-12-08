@@ -3,9 +3,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPathPolicy, createPathResolver } from '../paths';
-import { createDispatcher } from './dispatch';
+import { createDispatcher, MAX_FRAME_BYTES } from './dispatch';
 import { scrubbedEnv } from './exec';
-import { backoffDelay, DEFAULT_RECONNECT } from './loop';
+import { backoffDelay, DEFAULT_RECONNECT, type IncomingFrame, readFrame } from './loop';
 
 describe('backoffDelay', () => {
   const cases: Record<string, [number, number, number]> = {
@@ -32,6 +32,31 @@ describe('backoffDelay', () => {
       expect(delay).toBeLessThanOrEqual(60_000);
     }
   });
+});
+
+describe('readFrame', () => {
+  const padded = (bytes: number) => JSON.stringify({ v: 1, type: 'ping', pad: 'x'.repeat(bytes - 30) });
+  const atLimit = padded(MAX_FRAME_BYTES);
+  const cases: Record<string, [unknown, IncomingFrame]> = {
+    'a small frame parses': ['{"v":1,"type":"ping"}', { ok: true, frame: { v: 1, type: 'ping' } }],
+    'a frame at the limit parses': [atLimit, { ok: true, frame: JSON.parse(atLimit) }],
+    'a frame one byte over the limit is refused': [`${atLimit} `, { ok: false, reason: 'too_large' }],
+    'multibyte text over the limit is refused': [
+      'é'.repeat(MAX_FRAME_BYTES / 2 + 1),
+      { ok: false, reason: 'too_large' },
+    ],
+    'an oversized frame is refused before parsing': [
+      '{'.repeat(MAX_FRAME_BYTES + 1),
+      { ok: false, reason: 'too_large' },
+    ],
+    'invalid json is ignored': ['{nope', { ok: false, reason: 'invalid_json' }],
+    'binary data is ignored': [new Uint8Array([1, 2]), { ok: false, reason: 'not_text' }],
+  };
+  for (const [name, [data, expected]] of Object.entries(cases)) {
+    test(name, () => {
+      expect(readFrame(data)).toEqual(expected);
+    });
+  }
 });
 
 describe('scrubbedEnv', () => {

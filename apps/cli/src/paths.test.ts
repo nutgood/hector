@@ -29,6 +29,10 @@ const homeDenied = [
   '.config/google-chrome/Default',
   '.config/chromium/Default',
   '.config/BraveSoftware/Brave-Browser',
+  '.mozilla/firefox',
+  '.mozilla/firefox/abcd.default-release/logins.json',
+  'snap/firefox/common/.mozilla/firefox',
+  'snap/firefox/common/.mozilla/firefox/abcd.default/cookies.sqlite',
 ];
 
 beforeAll(async () => {

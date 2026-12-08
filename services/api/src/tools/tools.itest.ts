@@ -6,7 +6,7 @@ import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
 import { generateToken, hashToken } from '../auth/tokens';
 import type { AppEnv } from '../http/env';
-import { CLOSE_REVOKED, type RunningBroker, startBroker } from '../runners/broker';
+import { type RunningBroker, startBroker } from '../runners/broker';
 import { BrokerError, createBrokerClient } from '../runners/broker-client';
 import { connectTestRunner, type ExecScript, type TestRunner } from '../runners/test-runner';
 import { type TestContext, testApp, testDeps, testInternalToken } from '../test-helpers';
@@ -284,6 +284,7 @@ beforeAll(async () => {
           'bypass-tainted',
           'admin-deny',
           'revoked-mid-turn',
+          'unshared-mid-turn',
           'web-tools',
         ],
         enabled: true,
@@ -565,31 +566,63 @@ test(
   TIMEOUT_MS,
 );
 
-test(
-  'a runner revoked mid-turn is refused before the rpc reaches it',
-  async () => {
-    const actor = await makeActor();
-    const { id, runner } = await onlineRunner(actor.userId, { kind: 'personal' });
-    const threadId = await chatThread(
-      actor,
-      'revoked-mid-turn',
-      [toolCall('rv-1', 'shell_run', { command: 'whoami' }), { deltas: ['ok'] }],
-      id,
-    );
-    const stream = await send(actor, threadId);
-    const ask = await stream.until('approval-request');
-    expect((await request(actor, `/api/v1/runners/${id}`, { method: 'DELETE' })).status).toBe(204);
-    await request(actor, `/api/v1/approvals/${String(ask.approvalId)}`, {
-      method: 'POST',
-      body: { decision: 'approve' },
-    });
-    await stream.rest();
-    expect(toolResult(await lastParts(actor, threadId), 'shell_run').output).toEqual({ error: 'runner_revoked' });
-    expect(runner.received).toEqual([]);
-    expect((await runner.closed).code).toBe(CLOSE_REVOKED);
+interface LostAccessCase {
+  model: string;
+  shared: boolean;
+  revoke(owner: Actor, runnerId: string): Promise<void>;
+}
+
+const lostAccess: Record<string, LostAccessCase> = {
+  'revoked by the owner': {
+    model: 'revoked-mid-turn',
+    shared: false,
+    async revoke(owner, runnerId) {
+      expect((await request(owner, `/api/v1/runners/${runnerId}`, { method: 'DELETE' })).status).toBe(204);
+    },
   },
-  TIMEOUT_MS,
-);
+  'unshared by the owner': {
+    model: 'unshared-mid-turn',
+    shared: true,
+    async revoke(owner, runnerId) {
+      const res = await request(owner, `/api/v1/runners/${runnerId}`, {
+        method: 'PATCH',
+        body: { sharedWithHousehold: false },
+      });
+      expect(res.status).toBe(200);
+    },
+  },
+};
+
+for (const [name, tc] of Object.entries(lostAccess)) {
+  test(
+    `a runner ${name} mid-turn is refused after the approval and before the rpc reaches it`,
+    async () => {
+      const owner = await makeActor();
+      const actor = tc.shared ? await makeActor() : owner;
+      const { id, runner } = await onlineRunner(owner.userId, { kind: 'personal', shared: tc.shared });
+      const threadId = await chatThread(
+        actor,
+        tc.model,
+        [toolCall('rv-1', 'shell_run', { command: 'whoami' }), { deltas: ['ok'] }],
+        id,
+      );
+      const stream = await send(actor, threadId);
+      const ask = await stream.until('approval-request');
+      await tc.revoke(owner, id);
+      await request(actor, `/api/v1/approvals/${String(ask.approvalId)}`, {
+        method: 'POST',
+        body: { decision: 'approve' },
+      });
+      await stream.rest();
+      expect(toolResult(await lastParts(actor, threadId), 'shell_run')).toMatchObject({
+        isError: true,
+        output: { error: 'runner_access_denied' },
+      });
+      expect(runner.received).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+}
 
 test(
   'the broker refuses rpcs for a revoked runner and times out a silent one',

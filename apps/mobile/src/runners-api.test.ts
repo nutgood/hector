@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
+import type { Runner } from '@hector/protocol';
 import type { Api, FetchLike } from './api';
 import { ApiError, createApi } from './api';
-import type { Runner } from './runners-api';
 import {
   approvePairing,
   formatUserCode,

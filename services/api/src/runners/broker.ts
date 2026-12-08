@@ -75,6 +75,10 @@ function errorFrame(id: string, code: string, message: string): string {
   return JSON.stringify({ v: 1, type: 'result', id, ok: false, error: { code, message } });
 }
 
+function ndjson(frame: string): Response {
+  return new Response(`${frame}\n`, { headers: { 'content-type': 'application/x-ndjson' } });
+}
+
 function unavailableFrame(id: string): string {
   return errorFrame(id, 'runner_unavailable', 'Runner disconnected');
 }
@@ -193,6 +197,10 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     if (!parsed.success) return failure(400, 'validation_failed', 'Request validation failed');
     const { runnerId, request } = parsed.data;
     if (request.type === 'cancel') return failure(400, 'validation_failed', 'cancel is sent by the broker');
+    const serialized = JSON.stringify(request);
+    if (Buffer.byteLength(serialized) > MAX_RUNNER_FRAME_BYTES) {
+      return ndjson(errorFrame(request.id, 'request_too_large', 'Request exceeds the 1 MiB frame limit'));
+    }
     const conn = connections.get(runnerId);
     if (conn === undefined || !conn.ready) return failure(503, 'runner_unavailable', 'Runner is not connected');
     if (conn.pending.has(request.id)) return failure(409, 'duplicate_request', 'Request id is already in flight');
@@ -246,7 +254,7 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
       expire,
       (request.type === 'exec' ? request.timeoutMs : DEFAULT_RPC_TIMEOUT_MS) + rpcTimeoutMarginMs,
     );
-    if (conn.socket.send(JSON.stringify(request)) === 0) {
+    if (conn.socket.send(serialized) === 0) {
       conn.pending.delete(request.id);
       deliver(unavailableFrame(request.id), true);
     }

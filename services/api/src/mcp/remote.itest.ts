@@ -277,8 +277,12 @@ test(
       toolCall('rc-1', 'mcp__remote__echo', { text: 'hi' }),
       { deltas: ['done'] },
     ]);
-    const events = await (await send(actor, threadId)).rest();
-    expect(types(events)).toEqual(['start', 'tool-call', 'tool-result', 'delta', 'finish']);
+    const stream = await send(actor, threadId);
+    const ask = await stream.until('approval-request');
+    expect(ask).toMatchObject({ tool: 'mcp__remote__echo', tier: 3, tainted: false, runner: null });
+    expect(remote.methods).not.toContain('tools/call');
+    await approve(actor, String(ask.approvalId));
+    expect(types(await stream.rest())).toEqual(['approval-resolved', 'tool-result', 'delta', 'finish']);
     expect(mcpNames('remote-call').sort()).toEqual([
       'mcp__remote__echo',
       'mcp__remote__fail',
@@ -295,7 +299,9 @@ test(
       toolCall('rf-1', 'mcp__remote__fail', {}),
       { deltas: ['x'] },
     ]);
-    await (await send(actor, failing)).rest();
+    const failingStream = await send(actor, failing);
+    await approve(actor, String((await failingStream.until('approval-request')).approvalId));
+    await failingStream.rest();
     expect(toolResults(await lastParts(actor, failing), 'mcp__remote__fail')[0]).toMatchObject({
       isError: true,
       output: { text: 'remote failure' },
@@ -305,10 +311,12 @@ test(
 );
 
 test(
-  'results from an untrusted MCP server taint the turn so later tier 3 calls ask, and trusting the server stops that',
+  'with bypass on, results from an untrusted MCP server taint the turn so later tier 3 calls ask, and trusting the server stops that',
   async () => {
     await putSettings({ mcpServers: [remoteServer()], trustedMcpServers: [], toolPolicy: {} });
     const actor = await makeActor();
+    const bypass = await request(actor, '/api/v1/me/settings', { method: 'PUT', body: { bypassApprovals: true } });
+    expect(bypass.status).toBe(200);
     const twice = [
       toolCall('ru-1', 'mcp__remote__echo', { text: 'one' }),
       toolCall('ru-2', 'mcp__remote__echo', { text: 'two' }),

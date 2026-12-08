@@ -56,6 +56,27 @@ describe('inferTarget', () => {
     expect(inferTarget([model], 'GET', '/other')).toBeNull();
   });
 
+  const sharedPrefix: ModelEndpoint[] = [
+    { id: 'model-a', baseUrl: 'http://127.0.0.1:8000/v1' },
+    { id: 'model-b', baseUrl: 'http://127.0.0.1:9000/v1' },
+  ];
+  const routed: Record<string, [body: string, origin: string | null]> = {
+    'model A goes to its endpoint': ['{"model":"model-a"}', 'http://127.0.0.1:8000'],
+    'model B goes to its endpoint': ['{"model":"model-b","stream":true}', 'http://127.0.0.1:9000'],
+    'an unknown model is refused': ['{"model":"model-c"}', null],
+    'a body without a model uses the first matching prefix': ['{}', 'http://127.0.0.1:8000'],
+    'a non-json body uses the first matching prefix': ['', 'http://127.0.0.1:8000'],
+  };
+  for (const [name, [body, origin]] of Object.entries(routed)) {
+    test(`routes by requested model: ${name}`, () => {
+      expect(inferTarget(sharedPrefix, 'POST', '/v1/chat/completions', body)?.origin ?? null).toBe(origin);
+    });
+  }
+
+  test('routing by model keeps the prefix restriction', () => {
+    expect(inferTarget(sharedPrefix, 'POST', '/admin', '{"model":"model-b"}')).toBeNull();
+  });
+
   test('picks the model whose origin and prefix match', () => {
     const other = { id: 'o', baseUrl: 'http://127.0.0.1:9000/openai' };
     expect(inferTarget([omlx, other], 'GET', '/openai/models')?.origin).toBe('http://127.0.0.1:9000');

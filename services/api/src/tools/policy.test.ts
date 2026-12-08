@@ -10,10 +10,17 @@ const personal: Record<Tier, Row> = {
   4: ['ask', 'allow', 'ask', 'ask'],
 };
 
-const controlled: Record<Tier, Row> = {
+const sandbox: Record<Tier, Row> = {
   1: ['allow', 'allow', 'allow', 'allow'],
   2: ['allow', 'allow', 'allow', 'allow'],
   3: ['allow', 'allow', 'ask', 'ask'],
+  4: ['ask', 'allow', 'ask', 'ask'],
+};
+
+const controlPlane: Record<Tier, Row> = {
+  1: ['allow', 'allow', 'allow', 'allow'],
+  2: ['allow', 'allow', 'allow', 'allow'],
+  3: ['ask', 'allow', 'ask', 'ask'],
   4: ['ask', 'allow', 'ask', 'ask'],
 };
 
@@ -33,8 +40,8 @@ const adminDeny: Record<Tier, Row> = {
 
 const expected: Record<RunnerKind, Record<'none' | 'allow' | 'deny', Record<Tier, Row>>> = {
   personal: { none: personal, allow: adminAllow, deny: adminDeny },
-  sandbox: { none: controlled, allow: adminAllow, deny: adminDeny },
-  none: { none: controlled, allow: adminAllow, deny: adminDeny },
+  sandbox: { none: sandbox, allow: adminAllow, deny: adminDeny },
+  none: { none: controlPlane, allow: adminAllow, deny: adminDeny },
 };
 
 const tiers: Tier[] = [1, 2, 3, 4];

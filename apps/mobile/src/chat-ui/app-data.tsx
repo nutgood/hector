@@ -1,9 +1,9 @@
-import type { Approval, Model, Thread, ThreadDetail, User } from '@hector/protocol';
+import type { Approval, Model, Runner, Thread, ThreadDetail, User } from '@hector/protocol';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../app-context';
 import { listApprovals } from '../approvals-api';
 import { listThreads } from '../chat-api';
-import { listRunners, type Runner } from '../runners-api';
+import { listRunners } from '../runners-api';
 import { fetchModels } from '../settings-api';
 
 const APPROVAL_POLL_MS = 20_000;

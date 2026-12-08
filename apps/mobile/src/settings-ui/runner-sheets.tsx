@@ -1,3 +1,4 @@
+import type { Runner } from '@hector/protocol';
 import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api, savedServerUrl } from '../app-context';
@@ -8,7 +9,6 @@ import {
   isCompleteUserCode,
   listRunners,
   newRunners,
-  type Runner,
   revokeRunner,
   runnerCode,
   updateRunner,

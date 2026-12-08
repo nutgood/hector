@@ -6,7 +6,14 @@ import type { RunnerChunk } from '@hector/protocol';
 import { generateToken, hashToken } from '../auth/tokens';
 import { testApp, testDeps, testInternalToken } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
-import { CLOSE_PONG_TIMEOUT, CLOSE_REPLACED, CLOSE_REVOKED, type RunningBroker, startBroker } from './broker';
+import {
+  CLOSE_PONG_TIMEOUT,
+  CLOSE_REPLACED,
+  CLOSE_REVOKED,
+  MAX_RUNNER_FRAME_BYTES,
+  type RunningBroker,
+  startBroker,
+} from './broker';
 import { BrokerError, createBrokerClient } from './broker-client';
 import { connectTestRunner, type TestRunner } from './test-runner';
 
@@ -318,6 +325,37 @@ test(
   },
   TIMEOUT_MS,
 );
+
+const frameSizes: Record<string, [contentBytes: number, sent: boolean]> = {
+  'a request just under the frame limit reaches the runner': [MAX_RUNNER_FRAME_BYTES - 1024, true],
+  'a request over the frame limit is refused before it is sent': [MAX_RUNNER_FRAME_BYTES, false],
+};
+
+for (const [name, [contentBytes, sent]] of Object.entries(frameSizes)) {
+  test(
+    name,
+    async () => {
+      const ownerId = await seedUser(tdb.auth, { role: 'member' });
+      const { id, token } = await seedRunner(ownerId);
+      const runner = connect({ token, runnerId: id, fs: () => ({ ok: true }) });
+      await eventually(() => broker.online().includes(id));
+      const result = await client().rpc(id, {
+        type: 'fs.write',
+        path: '/tmp/big.txt',
+        content: 'x'.repeat(contentBytes),
+        mode: 'replace',
+      });
+      if (sent) {
+        expect(result.ok).toBe(true);
+        expect(runner.received.filter((request) => request.type === 'fs.write')).toHaveLength(1);
+      } else {
+        expect(result).toMatchObject({ ok: false, error: { code: 'request_too_large' } });
+        expect(runner.received).toEqual([]);
+      }
+    },
+    TIMEOUT_MS,
+  );
+}
 
 test(
   'rpc to an offline runner returns 503 runner_unavailable',

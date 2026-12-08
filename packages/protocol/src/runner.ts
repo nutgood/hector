@@ -99,6 +99,7 @@ export const RunnerPairPollResponse = z.discriminatedUnion('status', [
   z.object({ status: z.literal('approved'), runnerId: z.uuid(), token: z.string() }),
 ]);
 export const RunnerPairApproveRequest = z.strictObject({ userCode: z.string(), name: NameString.optional() });
+export type RunnerPairApproveRequest = z.infer<typeof RunnerPairApproveRequest>;
 export const Runner = z.object({
   id: z.uuid(),
   ownerId: z.uuid(),
@@ -113,9 +114,11 @@ export const Runner = z.object({
   createdAt: Timestamp,
   online: z.boolean(),
 });
+export type Runner = z.infer<typeof Runner>;
 export const RunnerList = list(Runner);
 export const RunnerResponse = z.object({ runner: Runner });
 export const RunnerUpdateRequest = z.strictObject({
   name: NameString.optional(),
   sharedWithHousehold: z.boolean().optional(),
 });
+export type RunnerUpdateRequest = z.infer<typeof RunnerUpdateRequest>;

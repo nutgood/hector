@@ -2,11 +2,12 @@ import { homedir } from 'node:os';
 import { brokerUrl, effectiveCapabilities, type ResolvedConfig } from '../config';
 import { createPathPolicy, createPathResolver } from '../paths';
 import { backoffDelay, DEFAULT_RECONNECT, type ReconnectPolicy, sleep } from './backoff';
-import { createDispatcher } from './dispatch';
+import { createDispatcher, MAX_FRAME_BYTES } from './dispatch';
 import { createMcpHost, type McpHost } from './mcp-host';
 
 export const CLOSE_REVOKED = 4401;
 export const CLOSE_REPLACED = 4409;
+export const CLOSE_TOO_LARGE = 1009;
 const BROKER_SILENCE_MS = 90_000;
 const WATCHDOG_INTERVAL_MS = 15_000;
 const STABLE_CONNECTION_MS = 10_000;
@@ -32,6 +33,20 @@ export interface RunnerOptions {
   processEnv?: NodeJS.ProcessEnv;
   reconnect?: ReconnectPolicy;
   random?: () => number;
+}
+
+export type IncomingFrame =
+  | { ok: true; frame: unknown }
+  | { ok: false; reason: 'not_text' | 'too_large' | 'invalid_json' };
+
+export function readFrame(data: unknown): IncomingFrame {
+  if (typeof data !== 'string') return { ok: false, reason: 'not_text' };
+  if (Buffer.byteLength(data) > MAX_FRAME_BYTES) return { ok: false, reason: 'too_large' };
+  try {
+    return { ok: true, frame: JSON.parse(data) };
+  } catch {
+    return { ok: false, reason: 'invalid_json' };
+  }
 }
 
 interface SessionEnd {
@@ -112,14 +127,13 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
       });
       socket.addEventListener('message', (event) => {
         lastFrameAt = Date.now();
-        if (typeof event.data !== 'string') return;
-        let frame: unknown;
-        try {
-          frame = JSON.parse(event.data);
-        } catch {
-          return;
+        const incoming = readFrame(event.data);
+        if (incoming.ok) {
+          void dispatcher.handle(incoming.frame, send);
+        } else if (incoming.reason === 'too_large') {
+          log('broker sent a frame over the 1 MiB limit');
+          socket.close(CLOSE_TOO_LARGE, 'frame too large');
         }
-        void dispatcher.handle(frame, send);
       });
       socket.addEventListener('close', (event) => {
         clearInterval(watchdog);

@@ -21,10 +21,12 @@ export class McpTimeoutError extends Error {
   }
 }
 
-function asFetch(send: FetchLike): typeof fetch {
-  return Object.assign((input: string | URL | Request, init?: RequestInit) => send(input, init), {
-    preconnect: fetch.preconnect,
-  });
+function abortableFetch(send: FetchLike, abort: AbortSignal): typeof fetch {
+  return Object.assign(
+    (input: string | URL | Request, init?: RequestInit) =>
+      send(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, abort]) : abort }),
+    { preconnect: fetch.preconnect },
+  );
 }
 
 async function withClient<T>(
@@ -46,7 +48,7 @@ async function withClient<T>(
       url: opts.url,
       redirect: 'error',
       ...(opts.headers === undefined ? {} : { headers: opts.headers }),
-      ...(opts.fetch === undefined ? {} : { fetch: asFetch(opts.fetch) }),
+      fetch: abortableFetch(opts.fetch ?? fetch, combined),
     },
   });
   connect.catch(() => undefined);
@@ -55,8 +57,8 @@ async function withClient<T>(
     client = await Promise.race([connect, aborted]);
     return await Promise.race([run(client, combined), aborted]);
   } finally {
-    const opened = client ?? (await connect.catch(() => undefined));
-    await opened?.close().catch(() => undefined);
+    if (client === undefined) void connect.then((late) => late.close()).catch(() => undefined);
+    else await client.close().catch(() => undefined);
   }
 }
 

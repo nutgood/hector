@@ -21,7 +21,7 @@ import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
-import { findUsableRunner } from '../tools/runner';
+import { findUsableRunner } from '../tools/runner-access';
 import { splitModelId } from './models';
 
 export const threadsRouteSpecs = defineRoutes([

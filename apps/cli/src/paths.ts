@@ -31,6 +31,8 @@ const HOME_DENIED = [
   '.config/google-chrome',
   '.config/chromium',
   '.config/BraveSoftware',
+  '.mozilla/firefox',
+  'snap/firefox/common/.mozilla/firefox',
 ];
 
 const OUTSIDE = 'Path is outside the allowed directories';

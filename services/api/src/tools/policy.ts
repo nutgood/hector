@@ -17,5 +17,6 @@ export function decide({ tier, runnerKind, bypass, tainted, adminOverride }: Pol
   if (adminOverride === 'allow') return 'allow';
   if (bypass) return 'allow';
   if (runnerKind === 'personal') return tier === 1 ? 'allow' : 'ask';
+  if (runnerKind === 'none') return tier >= 3 ? 'ask' : 'allow';
   return tier === 4 ? 'ask' : 'allow';
 }
