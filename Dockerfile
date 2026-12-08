@@ -5,6 +5,7 @@ WORKDIR /src
 COPY package.json bun.lock ./
 COPY apps/.gitkeep apps/
 COPY apps/mobile/package.json apps/mobile/
+COPY apps/cli/package.json apps/cli/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/protocol/package.json packages/protocol/
@@ -28,6 +29,7 @@ WORKDIR /src
 COPY package.json bun.lock ./
 COPY apps/.gitkeep apps/
 COPY apps/mobile/package.json apps/mobile/
+COPY apps/cli/package.json apps/cli/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/protocol/package.json packages/protocol/

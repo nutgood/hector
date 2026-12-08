@@ -10,6 +10,18 @@
         "typescript": "7.0.2",
       },
     },
+    "apps/cli": {
+      "name": "@hector/cli",
+      "version": "0.1.0",
+      "dependencies": {
+        "@hector/protocol": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@hector/core": "workspace:*",
+        "@hector/db": "workspace:*",
+      },
+    },
     "apps/mobile": {
       "name": "@hector/mobile",
       "version": "0.0.0",
@@ -429,6 +441,8 @@
     "@hector/agent-core": ["@hector/agent-core@workspace:packages/agent-core"],
 
     "@hector/api": ["@hector/api@workspace:services/api"],
+
+    "@hector/cli": ["@hector/cli@workspace:apps/cli"],
 
     "@hector/core": ["@hector/core@workspace:packages/core"],
 

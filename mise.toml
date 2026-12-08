@@ -53,7 +53,7 @@ git diff --exit-code -- docs/api/openapi.json
 
 [tasks."test:integration"]
 depends = ["dev:infra:up"]
-run = "bun test $(find packages services -name '*.itest.ts' -not -path '*/node_modules/*' | sed 's|^|./|')"
+run = "bun test $(find packages services apps -name '*.itest.ts' -not -path '*/node_modules/*' | sed 's|^|./|')"
 
 [tasks."dev:infra:up"]
 run = "docker compose up -d --wait --no-recreate"
@@ -107,6 +107,15 @@ helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --
 
 [tasks.build]
 run = "bun build --compile --minify --sourcemap services/api/src/main.ts --outfile dist/hector-server"
+
+[tasks."cli:build"]
+shell = "bash -c"
+run = '''
+set -euo pipefail
+for target in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
+  bun build --compile --minify --target="bun-$target" apps/cli/src/main.ts --outfile "dist/cli/hector-$target"
+done
+'''
 
 [tasks."image:build"]
 run = "docker build -t hector-server:dev ."

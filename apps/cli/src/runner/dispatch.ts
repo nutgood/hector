@@ -1,0 +1,151 @@
+import { RunnerRequest } from '@hector/protocol';
+import { PathError, type PathResolver } from '../paths';
+import { runExec } from './exec';
+import { fsList, fsRead, fsWrite } from './fs';
+import { failure, type Outcome } from './outcome';
+
+export const MAX_FRAME_BYTES = 1024 * 1024;
+const MAX_IN_FLIGHT = 16;
+
+export interface DispatcherDeps {
+  resolver: PathResolver;
+  capabilities: string[];
+  envAllowlist: string[];
+  processEnv: NodeJS.ProcessEnv;
+  log(line: string): void;
+  now?: () => number;
+}
+
+export interface Dispatcher {
+  handle(frame: unknown, send: (frame: unknown) => void): Promise<void>;
+  abortAll(): void;
+}
+
+function errnoCode(err: unknown): string | undefined {
+  if (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string') return err.code;
+  return undefined;
+}
+
+function toFailure(err: unknown): Outcome {
+  if (err instanceof PathError) return failure(err.code, err.message);
+  const errno = errnoCode(err);
+  if (errno !== undefined) return failure('io_error', `Filesystem operation failed (${errno})`);
+  return failure('internal', 'Request failed');
+}
+
+function requestIdOf(frame: unknown): { id: string; type: string } | undefined {
+  if (typeof frame !== 'object' || frame === null) return undefined;
+  const id = 'id' in frame ? frame.id : undefined;
+  const type = 'type' in frame ? frame.type : undefined;
+  if (typeof id !== 'string' || id === '') return undefined;
+  return { id, type: typeof type === 'string' ? type : 'unknown' };
+}
+
+function statusOf(outcome: Outcome): string {
+  return outcome.ok ? 'ok' : `error:${outcome.error.code}`;
+}
+
+export function createDispatcher(deps: DispatcherDeps): Dispatcher {
+  const now = deps.now ?? Date.now;
+  const active = new Map<string, AbortController>();
+
+  const requires = (capability: string): Outcome | undefined =>
+    deps.capabilities.includes(capability)
+      ? undefined
+      : failure('capability_disabled', `Capability ${capability} is disabled`);
+
+  async function execute(
+    request: Exclude<RunnerRequest, { type: 'cancel' }>,
+    signal: AbortSignal,
+    send: (frame: unknown) => void,
+  ): Promise<Outcome> {
+    switch (request.type) {
+      case 'exec':
+        return (
+          requires('shell') ??
+          runExec(request, {
+            resolver: deps.resolver,
+            processEnv: deps.processEnv,
+            envAllowlist: deps.envAllowlist,
+            signal,
+            sendChunk: (stream, data) => send({ v: 1, type: 'chunk', id: request.id, stream, data }),
+          })
+        );
+      case 'fs.read':
+        return requires('fs') ?? fsRead(deps.resolver, request.path);
+      case 'fs.write':
+        return requires('fs') ?? fsWrite(deps.resolver, request.path, request.content, request.mode);
+      case 'fs.list':
+        return requires('fs') ?? fsList(deps.resolver, request.path);
+      case 'mcp.call':
+        return failure('not_supported', 'MCP is not supported yet');
+      case 'infer':
+        return failure('not_supported', 'Inference is not supported yet');
+    }
+  }
+
+  function sendResult(id: string, outcome: Outcome, send: (frame: unknown) => void): Outcome {
+    const frame = { v: 1, type: 'result', id, ...outcome };
+    if (Buffer.byteLength(JSON.stringify(frame)) <= MAX_FRAME_BYTES) {
+      send(frame);
+      return outcome;
+    }
+    const tooLarge = failure('result_too_large', 'Result exceeds the 1 MiB frame limit');
+    send({ v: 1, type: 'result', id, ...tooLarge });
+    return tooLarge;
+  }
+
+  async function serve(
+    request: Exclude<RunnerRequest, { type: 'cancel' }>,
+    send: (frame: unknown) => void,
+  ): Promise<void> {
+    const started = now();
+    const controller = new AbortController();
+    active.set(request.id, controller);
+    let outcome: Outcome;
+    try {
+      outcome = await execute(request, controller.signal, send);
+    } catch (err) {
+      outcome = toFailure(err);
+    } finally {
+      active.delete(request.id);
+    }
+    const sent = sendResult(request.id, outcome, send);
+    deps.log(`request id=${request.id} type=${request.type} ms=${now() - started} status=${statusOf(sent)}`);
+  }
+
+  return {
+    abortAll() {
+      for (const controller of active.values()) controller.abort();
+    },
+    async handle(frame, send) {
+      if (typeof frame === 'object' && frame !== null && 'type' in frame && frame.type === 'ping') {
+        send({ v: 1, type: 'pong' });
+        return;
+      }
+      const parsed = RunnerRequest.safeParse(frame);
+      if (!parsed.success) {
+        const identity = requestIdOf(frame);
+        if (identity === undefined) return;
+        const outcome = identity.type.startsWith('mcp.')
+          ? failure('not_supported', 'MCP is not supported yet')
+          : failure('invalid_request', 'Request is not valid');
+        const sent = sendResult(identity.id, outcome, send);
+        deps.log(`request id=${identity.id} type=${identity.type} ms=0 status=${statusOf(sent)}`);
+        return;
+      }
+      const request = parsed.data;
+      if (request.type === 'cancel') {
+        active.get(request.targetId)?.abort();
+        deps.log(`request id=${request.id} type=cancel ms=0 status=ok`);
+        return;
+      }
+      if (active.size >= MAX_IN_FLIGHT) {
+        const sent = sendResult(request.id, failure('busy', 'Too many requests in flight'), send);
+        deps.log(`request id=${request.id} type=${request.type} ms=0 status=${statusOf(sent)}`);
+        return;
+      }
+      await serve(request, send);
+    },
+  };
+}
