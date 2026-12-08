@@ -234,6 +234,7 @@ beforeAll(async () => {
     onBrowser: (host) => {
       browser = host;
     },
+    browserTrustedOrigins: [site.origin],
   });
   await eventually(() => broker.online().includes(runnerId));
 }, TIMEOUT_MS);

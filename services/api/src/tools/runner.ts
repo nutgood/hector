@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { ToolResult } from '@hector/agent-core';
-import type { RunnerResult } from '@hector/protocol';
+import { BrowserCapability, type RunnerResult } from '@hector/protocol';
 import { z } from 'zod';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
@@ -155,6 +155,12 @@ function fsTools(runner: UsableRunner, base: string | null): ToolDefinition[] {
   ];
 }
 
+// A shell on a personal runner could read every household member's browser profile, so only its owner gets one there.
+function mayUseShell(runner: UsableRunner, auth: UserContext): boolean {
+  if (runner.kind !== 'personal' || !runner.capabilities.includes(BrowserCapability.value)) return true;
+  return runner.ownerId === auth.userId;
+}
+
 export async function loadRunnerTools(
   deps: Deps,
   auth: UserContext,
@@ -166,7 +172,7 @@ export async function loadRunnerTools(
   if (runner === null) return [];
   const base = binding.cwd ?? runner.allowedDirs[0] ?? null;
   const tools: ToolDefinition[] = [];
-  if (runner.capabilities.includes('shell')) tools.push(shellTool(runner, base));
+  if (runner.capabilities.includes('shell') && mayUseShell(runner, auth)) tools.push(shellTool(runner, base));
   if (runner.capabilities.includes('fs')) tools.push(...fsTools(runner, base));
   if (runner.capabilities.includes('mcp')) tools.push(...runnerMcpTools(runner, runner.mcpTools, mcp));
   tools.push(...browserTools(runner));

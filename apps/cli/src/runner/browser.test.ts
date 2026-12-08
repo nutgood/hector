@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { browserInstallCommand } from '../browser';
 import { effectiveCapabilities, RunnerConfig } from '../config';
@@ -8,9 +10,11 @@ import {
   type BrowserLaunch,
   browserEnv,
   browserSelectionArgs,
+  createBrowserHost,
   instanceArgs,
   isValidUserId,
   launchConfig,
+  outputDirFor,
   PLAYWRIGHT_MCP_ENV,
   pickLocalPort,
   playwrightMcpLauncher,
@@ -72,6 +76,9 @@ describe('browser launch arguments', () => {
       String(50 * 1024 * 1024),
       '--config',
       `/data/browser/launch/${USER}.json`,
+      '--ignore-roots',
+      '--idle-timeout',
+      '0',
       '--browser',
       'chromium',
       '--headless',
@@ -242,5 +249,33 @@ describe('dispatcher browser routing', () => {
     const reply = await dispatch({ tool: 'browser_navigate', input: { url: 'http://x' }, userId: USER }, ['browser']);
     expect(reply).toMatchObject({ ok: true, value: { content: [{ type: 'text', text: 'ok' }] } });
     expect(calls).toEqual([{ userId: USER, tool: 'browser_navigate', input: { url: 'http://x' } }]);
+  });
+});
+
+describe('instance lifecycle', () => {
+  test('a call during an idle shutdown waits for the old instance to exit before relaunching', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'hector-browser-lifecycle-'));
+    const host = createBrowserHost({
+      root,
+      launch: { headless: true, systemChrome: false },
+      launcher: { command: process.execPath, args: [join(import.meta.dir, '..', 'test-fixtures', 'slow-exit-mcp.ts')] },
+      processEnv: process.env,
+      log: () => undefined,
+      idleMs: 20,
+    });
+    try {
+      const signal = new AbortController().signal;
+      expect((await host.call(USER, 'browser_snapshot', {}, signal)).ok).toBe(true);
+      while (host.instances().length > 0) await Bun.sleep(5);
+      expect((await host.call(USER, 'browser_snapshot', {}, signal)).ok).toBe(true);
+      const events = (await readFile(join(outputDirFor(root, USER), 'lifecycle.log'), 'utf8'))
+        .trim()
+        .split('\n')
+        .map((line) => line.split(' ')[0]);
+      expect(events).toEqual(['start', 'exit', 'start']);
+    } finally {
+      await host.stop();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

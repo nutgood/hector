@@ -8,7 +8,7 @@ import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import { BrowserLiveServerMessage } from '@hector/protocol';
 import { createApp } from '../../../services/api/src/app';
 import { generateToken, hashToken } from '../../../services/api/src/auth/tokens';
-import { BrowserLiveClose } from '../../../services/api/src/routes/browser-live';
+import { BrowserLiveClose, MAX_LIVE_VIEWS } from '../../../services/api/src/routes/browser-live';
 import { type RunningBroker, startBroker } from '../../../services/api/src/runners/broker';
 import { createBrokerClient } from '../../../services/api/src/runners/broker-client';
 import { createWsRuntime, type RunningServer, startServer } from '../../../services/api/src/server';
@@ -177,6 +177,7 @@ beforeAll(async () => {
     onBrowser: (host) => {
       browser = host;
     },
+    browserTrustedOrigins: [site.origin],
   });
   await eventually(() => broker.online().includes(browserRunnerId));
   const opened = await browser?.call(
@@ -246,6 +247,34 @@ test(
     await live.opened;
     live.send({ type: 'input', event: { type: 'key', key: 'F12' } });
     expect(await live.closed).toEqual({ code: BrowserLiveClose.badMessage, reason: 'bad_message' });
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'live views per user and runner are capped and a closed one frees its slot',
+  async () => {
+    const views = Array.from({ length: MAX_LIVE_VIEWS }, () => openLive(browserRunnerId, ownerAccess));
+    for (const view of views) {
+      await view.opened;
+      await eventually(() => view.messages.some((message) => message.type === 'frame'), 15_000);
+    }
+    const extra = openLive(browserRunnerId, ownerAccess);
+    expect(await extra.closed).toEqual({ code: BrowserLiveClose.tooManyViews, reason: 'too_many_live_views' });
+
+    const finishedBefore = liveRequestsFinished();
+    views[0]?.close();
+    await views[0]?.closed;
+    await eventually(() => liveRequestsFinished() === finishedBefore + 1);
+    const replacement = openLive(browserRunnerId, ownerAccess);
+    await replacement.opened;
+    await eventually(() => replacement.messages.some((message) => message.type === 'frame'), 15_000);
+
+    for (const view of [views[1], replacement]) {
+      view?.close();
+      await view?.closed;
+    }
+    await eventually(() => liveRequestsFinished() === finishedBefore + 3);
   },
   TIMEOUT_MS,
 );

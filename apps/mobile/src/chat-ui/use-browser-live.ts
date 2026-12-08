@@ -90,6 +90,7 @@ export function useBrowserLive(runnerId: string | null): BrowserLive {
               setState((current) => ({ ...current, inputError: message.code }));
               return;
             }
+            retried = false;
             const now = Date.now();
             timesRef.current = recordFrame(timesRef.current, now);
             const fps = measuredFps(timesRef.current, now);

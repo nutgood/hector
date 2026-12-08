@@ -165,6 +165,17 @@ async function activePage(cdpPort: number): Promise<z.infer<typeof CdpTarget> | 
   return undefined;
 }
 
+const watchedTargets = new WeakMap<BrowserHost, Map<string, string>>();
+
+function watchedBy(host: BrowserHost): Map<string, string> {
+  let watched = watchedTargets.get(host);
+  if (watched === undefined) {
+    watched = new Map();
+    watchedTargets.set(host, watched);
+  }
+  return watched;
+}
+
 function pageSocketUrl(cdpPort: number, targetId: string): string {
   return `ws://127.0.0.1:${cdpPort}/devtools/page/${targetId}`;
 }
@@ -264,6 +275,8 @@ export async function runLive(opts: LiveOptions): Promise<Outcome> {
       if (!signal.aborted) opts.sendFrame(frame.data, frame.meta);
     },
   });
+  const watched = watchedBy(host);
+  let watching: string | undefined;
   try {
     while (!signal.aborted) {
       const cdpPort = cdpPortOf(host, userId);
@@ -273,10 +286,13 @@ export async function runLive(opts: LiveOptions): Promise<Outcome> {
         await pause(TARGET_RETRY_MS, signal);
         continue;
       }
+      watching = target.id;
+      watched.set(userId, target.id);
       await watchTarget(cdpPort, target, throttle, signal).catch(() => pause(TARGET_RETRY_MS, signal));
     }
     return success(null);
   } finally {
+    if (watching !== undefined && watched.get(userId) === watching) watched.delete(userId);
     throttle.stop();
     release();
   }
@@ -323,9 +339,9 @@ export async function sendInput(host: BrowserHost, userId: string, event: Browse
   try {
     const cdpPort = cdpPortOf(host, userId);
     if (cdpPort === undefined) return notRunning();
-    const target = await activePage(cdpPort).catch(() => undefined);
-    if (target === undefined) return notRunning();
-    const session = await connectCdp(pageSocketUrl(cdpPort, target.id), () => undefined);
+    const targetId = watchedBy(host).get(userId) ?? (await activePage(cdpPort).catch(() => undefined))?.id;
+    if (targetId === undefined) return notRunning();
+    const session = await connectCdp(pageSocketUrl(cdpPort, targetId), () => undefined);
     try {
       await dispatchInput(session, event);
     } finally {

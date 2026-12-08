@@ -14,8 +14,16 @@ import { MAX_WS_MESSAGE_BYTES } from './ws';
 const LIVE_PATH = '/api/v1/runners/:id/browser/live';
 const DEFAULT_REVALIDATE_MS = 60_000;
 const MAX_QUEUED_INPUTS = 16;
+// Each live view holds one of the runner's in-flight request slots for as long as it is open.
+export const MAX_LIVE_VIEWS = 2;
 // A 'failed' close carries the runner or broker error code (e.g. browser_not_running) as its reason.
-export const BrowserLiveClose = { ended: 1000, badMessage: 4400, sessionExpired: 4401, failed: 4502 } as const;
+export const BrowserLiveClose = {
+  ended: 1000,
+  badMessage: 4400,
+  sessionExpired: 4401,
+  tooManyViews: 4429,
+  failed: 4502,
+} as const;
 
 export interface BrowserLiveRouteOptions {
   upgradeWebSocket: UpgradeWebSocket;
@@ -41,6 +49,28 @@ interface LiveSession {
   auth: AuthContext;
   tokenHash: Uint8Array;
   runnerId: string;
+}
+
+interface LiveSlots {
+  claim(key: string): boolean;
+  release(key: string): void;
+}
+
+function createLiveSlots(limit: number): LiveSlots {
+  const open = new Map<string, number>();
+  return {
+    claim(key) {
+      const count = open.get(key) ?? 0;
+      if (count >= limit) return false;
+      open.set(key, count + 1);
+      return true;
+    },
+    release(key) {
+      const count = (open.get(key) ?? 0) - 1;
+      if (count > 0) open.set(key, count);
+      else open.delete(key);
+    },
+  };
 }
 
 function errorCode(err: unknown): string {
@@ -76,13 +106,15 @@ async function stillAllowed(deps: Deps, session: LiveSession): Promise<boolean> 
   }
 }
 
-function liveEvents(deps: Deps, session: LiveSession, revalidateMs: number): WSEvents {
+function liveEvents(deps: Deps, session: LiveSession, slots: LiveSlots, revalidateMs: number): WSEvents {
   const { runnerId } = session;
   const userId = session.auth.userId;
+  const slotKey = `${userId}:${runnerId}`;
   const controller = new AbortController();
   let socket: WSContext | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let closed = false;
+  let holdsSlot = false;
   let queued = 0;
   let inputs = Promise.resolve();
 
@@ -90,6 +122,8 @@ function liveEvents(deps: Deps, session: LiveSession, revalidateMs: number): WSE
     closed = true;
     clearInterval(timer);
     controller.abort();
+    if (holdsSlot) slots.release(slotKey);
+    holdsSlot = false;
   };
   const close = (code: number, reason: string): void => {
     if (closed) return;
@@ -149,6 +183,11 @@ function liveEvents(deps: Deps, session: LiveSession, revalidateMs: number): WSE
   return {
     onOpen(_event, ws) {
       socket = ws;
+      holdsSlot = slots.claim(slotKey);
+      if (!holdsSlot) {
+        close(BrowserLiveClose.tooManyViews, 'too_many_live_views');
+        return;
+      }
       stream();
       timer = setInterval(() => {
         void stillAllowed(deps, session).then((allowed) => {
@@ -184,6 +223,7 @@ function liveEvents(deps: Deps, session: LiveSession, revalidateMs: number): WSE
 
 export function browserLiveRoutes(deps: Deps, opts?: BrowserLiveRouteOptions): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
+  const slots = createLiveSlots(MAX_LIVE_VIEWS);
   routes.get(LIVE_PATH, async (c) => {
     requireUpgrade(c);
     const request = await authenticateRequest(deps, c);
@@ -198,7 +238,7 @@ export function browserLiveRoutes(deps: Deps, opts?: BrowserLiveRouteOptions): H
     }
     if (opts === undefined) throw new HttpError(426, 'bad_request', 'WebSocket upgrade required');
     const session: LiveSession = { auth: request.auth, tokenHash: request.tokenHash, runnerId: id };
-    return opts.upgradeWebSocket(c, liveEvents(deps, session, opts.revalidateMs ?? DEFAULT_REVALIDATE_MS));
+    return opts.upgradeWebSocket(c, liveEvents(deps, session, slots, opts.revalidateMs ?? DEFAULT_REVALIDATE_MS));
   });
   return routes;
 }

@@ -38,6 +38,7 @@ function cookieValue(request: Request): string {
 }
 
 export interface TestSite {
+  origin: string;
   url(path?: string): string;
   stop(): void;
 }
@@ -59,8 +60,10 @@ export function startTestSite(): TestSite {
       return html(PAGE);
     },
   });
+  const origin = `http://127.0.0.1:${server.port}`;
   return {
-    url: (path = '/') => `http://127.0.0.1:${server.port}${path}`,
+    origin,
+    url: (path = '/') => `${origin}${path}`,
     stop: () => server.stop(true),
   };
 }

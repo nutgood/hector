@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { isBrowserMcpTool } from '@hector/protocol';
 import { z } from 'zod';
+import { guardBrowserInput } from './browser-url';
 import { mcpFailure } from './mcp-host';
 import { type McpTool, McpUnavailableError, type StdioClient, startStdioClient } from './mcp-stdio';
 import { failure, type Outcome, success } from './outcome';
@@ -64,6 +65,7 @@ export interface BrowserHostOptions {
   launcher: BrowserLauncher;
   processEnv: NodeJS.ProcessEnv;
   log(line: string): void;
+  trustedOrigins?: string[];
   idleMs?: number;
   initTimeoutMs?: number;
   callTimeoutMs?: number;
@@ -71,6 +73,7 @@ export interface BrowserHostOptions {
 
 interface Instance extends BrowserInstanceInfo {
   client: StdioClient;
+  stopping: Promise<void> | undefined;
   active: number;
   idle: ReturnType<typeof setTimeout> | undefined;
 }
@@ -105,6 +108,11 @@ export function profileDirFor(root: string, userId: string): string {
   return join(root, userId);
 }
 
+export function outputDirFor(root: string, userId: string): string {
+  if (!isValidUserId(userId)) throw new Error('userId must be a uuid');
+  return join(root, 'output', userId);
+}
+
 export function browserSelectionArgs(launch: BrowserLaunch): string[] {
   if (launch.executable !== undefined) return ['--browser', 'chromium', '--executable-path', launch.executable];
   return ['--browser', launch.systemChrome ? 'chrome' : 'chromium'];
@@ -125,6 +133,9 @@ export function instanceArgs(opts: {
     String(OUTPUT_MAX_BYTES),
     '--config',
     opts.configPath,
+    '--ignore-roots',
+    '--idle-timeout',
+    '0',
     ...browserSelectionArgs(opts.launch),
     ...(opts.launch.headless ? ['--headless'] : []),
   ];
@@ -181,38 +192,53 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
   const idleMs = opts.idleMs ?? BROWSER_IDLE_MS;
   const running = new Map<string, Instance>();
   const starting = new Map<string, Promise<Instance>>();
+  const stopping = new Map<string, Promise<void>>();
   let reported: McpTool[] = [];
   let stopped = false;
 
-  const client = (args: string[]): StdioClient =>
+  const client = (args: string[], cwd: string): StdioClient =>
     startStdioClient({
       command: opts.launcher.command,
       args: [...opts.launcher.args, ...args],
-      cwd: opts.root,
+      cwd,
       env: { ...browserEnv(opts.processEnv), ...opts.launcher.env },
       ...(opts.initTimeoutMs === undefined ? {} : { initTimeoutMs: opts.initTimeoutMs }),
       ...(opts.callTimeoutMs === undefined ? {} : { callTimeoutMs: opts.callTimeoutMs }),
     });
 
   function shutdown(instance: Instance, reason: string): Promise<void> {
+    if (instance.stopping !== undefined) return instance.stopping;
     clearTimeout(instance.idle);
     if (running.get(instance.userId) === instance) running.delete(instance.userId);
     opts.log(`browser user=${instance.userId} status=down reason=${reason}`);
-    return instance.client.terminate(TERMINATE_GRACE_MS);
+    const done = instance.client.terminate(TERMINATE_GRACE_MS).finally(() => {
+      if (stopping.get(instance.userId) === done) stopping.delete(instance.userId);
+    });
+    instance.stopping = done;
+    stopping.set(instance.userId, done);
+    return done;
   }
 
   async function launch(userId: string): Promise<Instance> {
     const profileDir = profileDirFor(opts.root, userId);
-    const outputDir = join(opts.root, 'output', userId);
+    const outputDir = outputDirFor(opts.root, userId);
     const configPath = join(opts.root, 'launch', `${userId}.json`);
     await Promise.all(
       [profileDir, outputDir, dirname(configPath)].map((dir) => mkdir(dir, { recursive: true, mode: 0o700 })),
     );
     const cdpPort = await pickLocalPort();
     await writeFile(configPath, JSON.stringify(launchConfig(cdpPort)), { mode: 0o600 });
-    const started = client(instanceArgs({ profileDir, outputDir, configPath, launch: opts.launch }));
+    const started = client(instanceArgs({ profileDir, outputDir, configPath, launch: opts.launch }), outputDir);
     await initialized(started);
-    const instance: Instance = { userId, cdpPort, profileDir, client: started, active: 0, idle: undefined };
+    const instance: Instance = {
+      userId,
+      cdpPort,
+      profileDir,
+      client: started,
+      stopping: undefined,
+      active: 0,
+      idle: undefined,
+    };
     void started.exited.then(() => {
       clearTimeout(instance.idle);
       if (running.get(userId) !== instance) return;
@@ -228,7 +254,8 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
     if (existing !== undefined) return Promise.resolve(existing);
     const pending = starting.get(userId);
     if (pending !== undefined) return pending;
-    const next = launch(userId)
+    const next = Promise.resolve(stopping.get(userId))
+      .then(() => launch(userId))
       .then(async (instance) => {
         if (stopped) {
           await instance.client.terminate(TERMINATE_GRACE_MS);
@@ -251,7 +278,7 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
   return {
     async probe() {
       await mkdir(opts.root, { recursive: true, mode: 0o700 });
-      const probe = client(['--isolated', '--headless', ...browserSelectionArgs(opts.launch)]);
+      const probe = client(['--isolated', '--headless', ...browserSelectionArgs(opts.launch)], opts.root);
       try {
         await initialized(probe);
         reported = (await probe.listTools()).filter((tool) => isBrowserMcpTool(tool.name));
@@ -268,6 +295,8 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
       if (input !== undefined && input !== null && !isRecord(input)) {
         return failure('invalid_request', 'Browser tool input must be an object');
       }
+      const guarded = guardBrowserInput(tool, input ?? {}, opts.trustedOrigins ?? []);
+      if (!guarded.ok) return guarded;
       let instance: Instance;
       try {
         instance = await instanceFor(userId);
@@ -278,7 +307,7 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
       clearTimeout(instance.idle);
       instance.active += 1;
       try {
-        return success(await instance.client.callTool(tool, input ?? {}, signal));
+        return success(await instance.client.callTool(tool, guarded.value, signal));
       } catch (err) {
         return mcpFailure(err);
       } finally {
@@ -302,6 +331,7 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
       stopped = true;
       await Promise.allSettled([...starting.values()]);
       await Promise.all([...running.values()].map((instance) => shutdown(instance, 'stopped')));
+      await Promise.allSettled([...stopping.values()]);
     },
   };
 }

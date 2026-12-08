@@ -23,11 +23,15 @@ interface Frame {
   at: number;
 }
 
-async function snapshot(): Promise<string> {
-  const outcome = await host.call(ALICE, 'browser_snapshot', {}, new AbortController().signal);
-  if (!outcome.ok) throw new Error(`snapshot failed: ${outcome.error.code}`);
+async function call(tool: string, input: unknown = {}): Promise<string> {
+  const outcome = await host.call(ALICE, tool, input, new AbortController().signal);
+  if (!outcome.ok) throw new Error(`${tool} failed: ${outcome.error.code}`);
   const value = outcome.value as { content?: { text?: string }[] };
   return (value.content ?? []).map((part) => part.text ?? '').join('\n');
+}
+
+function snapshot(): Promise<string> {
+  return call('browser_snapshot');
 }
 
 async function eventually(check: () => boolean | Promise<boolean>, timeoutMs = 15_000): Promise<void> {
@@ -64,6 +68,7 @@ beforeAll(async () => {
     launcher: playwrightMcpLauncher(),
     processEnv: process.env,
     log: () => undefined,
+    trustedOrigins: [site.origin],
   });
   const opened = await host.call(ALICE, 'browser_navigate', { url: site.url('/live') }, new AbortController().signal);
   expect(opened.ok).toBe(true);
@@ -116,6 +121,25 @@ test(
       const text = await snapshot();
       return text.includes('live click landed') && text.includes('typed Ada') && /scrolled [1-9]/.test(text);
     });
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'input goes to the watched tab after the agent opens another one',
+  async () => {
+    await call('browser_navigate', { url: site.url('/live') });
+    const live = watch(ALICE);
+    await eventually(() => live.frames.length >= 1, 10_000);
+    await call('browser_tabs', { action: 'new', url: site.url('/') });
+
+    await input({ type: 'click', x: 100, y: 40 });
+    await call('browser_tabs', { action: 'select', index: 0 });
+    await eventually(async () => (await snapshot()).includes('live click landed'));
+    await call('browser_tabs', { action: 'close', index: 1 });
+
+    live.stop.abort();
+    expect(await live.done).toEqual({ ok: true, value: null });
   },
   TIMEOUT_MS,
 );

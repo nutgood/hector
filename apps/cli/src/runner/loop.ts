@@ -43,6 +43,7 @@ export interface RunnerOptions {
   reconnect?: ReconnectPolicy;
   random?: () => number;
   onBrowser?: (host: BrowserHost) => void;
+  browserTrustedOrigins?: string[];
 }
 
 export type IncomingFrame =
@@ -222,6 +223,7 @@ function startBrowserHost(opts: RunnerOptions, root: string, processEnv: NodeJS.
     launcher,
     processEnv,
     log: opts.log,
+    ...(opts.browserTrustedOrigins === undefined ? {} : { trustedOrigins: opts.browserTrustedOrigins }),
   });
 }
 

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +23,7 @@ function startHost(idleMs?: number): { host: BrowserHost; dir: string } {
     launcher: playwrightMcpLauncher(),
     processEnv: process.env,
     log: () => undefined,
+    trustedOrigins: [site.origin],
     ...(idleMs === undefined ? {} : { idleMs }),
   });
   hosts.push(host);
@@ -37,6 +39,11 @@ function textOf(outcome: Outcome): string {
 
 async function call(host: BrowserHost, userId: string, tool: string, input: unknown = {}): Promise<string> {
   return textOf(await host.call(userId, tool, input, new AbortController().signal));
+}
+
+async function refusal(host: BrowserHost, tool: string, input: unknown): Promise<string | undefined> {
+  const outcome = await host.call(ALICE, tool, input, new AbortController().signal);
+  return outcome.ok ? undefined : outcome.error.code;
 }
 
 async function cdpAnswers(port: number): Promise<boolean> {
@@ -157,6 +164,57 @@ test(
       error: { code: 'mcp_unknown_tool' },
     });
     expect(host.instances()).toEqual([]);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'explicit file names stay inside the user output dir and never reach another profile',
+  async () => {
+    const { host, dir } = startHost();
+    await call(host, BOB, 'browser_navigate', { url: site.url('/') });
+    await call(host, ALICE, 'browser_navigate', { url: site.url('/') });
+    for (const filename of [`../../${BOB}/escaped.md`, `${BOB}/nested.md`]) {
+      await host.call(ALICE, 'browser_snapshot', { filename }, new AbortController().signal);
+    }
+    expect(existsSync(join(dir, BOB, 'escaped.md'))).toBe(false);
+    expect(existsSync(join(dir, BOB, 'nested.md'))).toBe(false);
+
+    await call(host, ALICE, 'browser_snapshot', { filename: 'mine.md' });
+    expect(existsSync(join(dir, 'output', ALICE, 'mine.md'))).toBe(true);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'navigation refuses script urls and addresses on the runner, including another user cdp port',
+  async () => {
+    const { host } = startHost();
+    await call(host, BOB, 'browser_navigate', { url: site.url('/') });
+    await call(host, ALICE, 'browser_navigate', { url: site.url('/set?who=alice') });
+    await call(host, ALICE, 'browser_navigate', { url: site.url('/') });
+    const bobPort = host.instances().find((instance) => instance.userId === BOB)?.cdpPort ?? 0;
+
+    const script = "javascript:document.body.innerHTML='JSRAN '+document.cookie";
+    expect(await refusal(host, 'browser_navigate', { url: script })).toBe('browser_url_blocked');
+    expect(await refusal(host, 'browser_tabs', { action: 'new', url: script })).toBe('browser_url_blocked');
+    expect(await call(host, ALICE, 'browser_snapshot')).not.toContain('JSRAN');
+
+    for (const url of [
+      `http://127.0.0.1:${bobPort}/json/list`,
+      `127.0.0.1:${bobPort}/json/version`,
+      `http://localhost:${bobPort}/json/list`,
+      `http://[::ffff:127.0.0.1]:${bobPort}/json/list`,
+      'file:///etc/passwd',
+      'data:text/html,<p>hi</p>',
+    ]) {
+      expect(await refusal(host, 'browser_navigate', { url })).toBe('browser_url_blocked');
+    }
+    expect(await call(host, ALICE, 'browser_snapshot')).toContain('Test page');
+
+    await call(host, ALICE, 'browser_navigate', { url: site.url('/whoami') });
+    expect(await call(host, ALICE, 'browser_snapshot')).toContain('cookie is alice');
+    expect(await refusal(host, 'browser_navigate', { url: 'https://hector-test.invalid/' })).toBeUndefined();
   },
   TIMEOUT_MS,
 );

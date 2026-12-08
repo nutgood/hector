@@ -129,7 +129,12 @@ async function eventually(check: () => boolean, timeoutMs = 5000): Promise<void>
 
 async function onlineRunner(
   ownerId: string,
-  opts: { kind: 'personal' | 'sandbox'; shared?: boolean; exec?: (command: string) => ExecScript },
+  opts: {
+    kind: 'personal' | 'sandbox';
+    shared?: boolean;
+    capabilities?: string[];
+    exec?: (command: string) => ExecScript;
+  },
 ) {
   const token = generateToken('runner');
   const rows = await tdb.auth
@@ -149,7 +154,7 @@ async function onlineRunner(
     url: `ws://127.0.0.1:${broker.port}/runner/ws`,
     token,
     runnerId: id,
-    capabilities: ['shell', 'fs'],
+    capabilities: opts.capabilities ?? ['shell', 'fs'],
     allowedDirs: ['/work'],
     exec: (req) => opts.exec?.(req.command) ?? { chunks: [{ stream: 'stdout', data: 'hi\n' }], value: { exitCode: 0 } },
     fs: (req) => (req.type === 'fs.read' ? { content: `contents of ${req.path}` } : { ok: true }),
@@ -286,6 +291,9 @@ beforeAll(async () => {
           'revoked-mid-turn',
           'unshared-mid-turn',
           'web-tools',
+          'browser-runner-member',
+          'browser-runner-owner',
+          'plain-runner-member',
         ],
         enabled: true,
       },
@@ -562,6 +570,32 @@ test(
     } finally {
       await request(admin, '/api/v1/admin/settings', { method: 'PUT', body: { toolPolicy: {} } });
     }
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'on a shared personal runner with a browser only the owner is offered shell_run',
+  async () => {
+    const owner = await makeActor();
+    const member = await makeActor();
+    const browser = await onlineRunner(owner.userId, {
+      kind: 'personal',
+      shared: true,
+      capabilities: ['shell', 'fs', 'browser'],
+    });
+    const plain = await onlineRunner(owner.userId, { kind: 'personal', shared: true });
+    const offered = async (actor: Actor, model: string, runnerId: string): Promise<string[]> => {
+      const threadId = await chatThread(actor, model, [{ deltas: ['ok'] }], runnerId);
+      await (await send(actor, threadId)).rest();
+      return (mock.requestBody(model, 0).tools as { function: { name: string } }[]).map((tool) => tool.function.name);
+    };
+
+    const memberTools = await offered(member, 'browser-runner-member', browser.id);
+    expect(memberTools).not.toContain('shell_run');
+    expect(memberTools).toEqual(expect.arrayContaining(['fs_read', 'fs_write', 'fs_list']));
+    expect(await offered(owner, 'browser-runner-owner', browser.id)).toContain('shell_run');
+    expect(await offered(member, 'plain-runner-member', plain.id)).toContain('shell_run');
   },
   TIMEOUT_MS,
 );

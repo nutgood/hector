@@ -7,6 +7,7 @@ import { streamSSE } from 'hono/streaming';
 import { requireSession } from '../auth/require-session';
 import { buildChain, loadTurnTools, markTurnCrashed, NEW_THREAD_TITLE, runTurn, usableChain } from '../chat/engine';
 import { loadProviderConfigs } from '../chat/providers';
+import { limitReplayedScreenshots } from '../chat/replay';
 import { beginTurn, cancelTurn } from '../chat/turns';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
@@ -205,7 +206,7 @@ async function toChatHistory(tx: Tx, rows: HistoryRow[]): Promise<ChatMessage[]>
       });
     }
   }
-  return history;
+  return limitReplayedScreenshots(history);
 }
 
 interface TurnStart {
