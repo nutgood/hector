@@ -1,7 +1,7 @@
 import { and, approvals, eq, gt, type Tx, withUser } from '@hector/db';
 import type { ApprovalOutcome, ApprovalRunner, StreamEvent } from '@hector/protocol';
 import type { ApprovalTiming, Deps } from '../deps';
-import type { AuthContext } from '../http/env';
+import type { UserContext } from '../http/env';
 import { archiveApprovalBlockers, postApprovalBlocker } from '../inbox/approvals';
 import type { Tier } from './policy';
 
@@ -53,7 +53,7 @@ async function readStatus(tx: Tx, id: string): Promise<ApprovalOutcome | null> {
   return row === undefined ? 'expired' : settledStatus(row.status);
 }
 
-async function expire(deps: Deps, auth: AuthContext, id: string): Promise<ApprovalOutcome> {
+async function expire(deps: Deps, auth: UserContext, id: string): Promise<ApprovalOutcome> {
   return withUser(deps.db.app, auth, async (tx) => {
     const now = deps.clock.now();
     await tx
@@ -65,7 +65,7 @@ async function expire(deps: Deps, auth: AuthContext, id: string): Promise<Approv
   });
 }
 
-async function insertApproval(deps: Deps, auth: AuthContext, ask: ApprovalAsk, createdAt: Date): Promise<string> {
+async function insertApproval(deps: Deps, auth: UserContext, ask: ApprovalAsk, createdAt: Date): Promise<string> {
   return withUser(deps.db.app, auth, async (tx) => {
     const rows = await tx
       .insert(approvals)
@@ -96,7 +96,7 @@ async function insertApproval(deps: Deps, auth: AuthContext, ask: ApprovalAsk, c
 
 async function waitForDecision(
   deps: Deps,
-  auth: AuthContext,
+  auth: UserContext,
   id: string,
   createdAt: Date,
   signal: AbortSignal,
@@ -116,7 +116,7 @@ async function waitForDecision(
 
 export async function requestApproval(
   deps: Deps,
-  auth: AuthContext,
+  auth: UserContext,
   ask: ApprovalAsk,
   opts: { signal: AbortSignal; emit(event: StreamEvent): void },
 ): Promise<ApprovalWait> {

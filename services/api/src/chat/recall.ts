@@ -1,7 +1,7 @@
 import { withUser } from '@hector/db';
 import type { MemoryScope } from '@hector/protocol';
 import type { Deps } from '../deps';
-import type { AuthContext } from '../http/env';
+import type { UserContext } from '../http/env';
 import { queryEmbedding } from '../memory/embed-sweep';
 import { getFile, searchMemory } from '../memory/store';
 
@@ -11,7 +11,7 @@ const always: { scope: MemoryScope; path: string }[] = [
   { scope: 'household', path: 'about.md' },
 ];
 
-export async function buildSystemPrompt(deps: Deps, auth: AuthContext, query: string): Promise<string> {
+export async function buildSystemPrompt(deps: Deps, auth: UserContext, query: string): Promise<string> {
   const embedding = await queryEmbedding(deps, query);
   return withUser(deps.db.app, auth, async (tx) => {
     const files = [];

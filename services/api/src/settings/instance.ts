@@ -3,7 +3,7 @@ import { eq, instanceSettings, type Tx, withUser } from '@hector/db';
 import { McpServerName, ToolPolicy, WebSearchProvider } from '@hector/protocol';
 import { z } from 'zod';
 import type { Deps } from '../deps';
-import type { AuthContext } from '../http/env';
+import type { UserContext } from '../http/env';
 import type { RemoteMcpServer } from '../mcp/remote';
 import type { WebSearchConfig } from '../web';
 
@@ -69,7 +69,7 @@ export interface ToolSettings {
   trustedMcpServers: string[];
 }
 
-export async function loadToolSettings(deps: Deps, auth: AuthContext): Promise<ToolSettings> {
+export async function loadToolSettings(deps: Deps, auth: UserContext): Promise<ToolSettings> {
   const stored = await withUser(deps.db.app, auth, async (tx) => ({
     toolPolicy: await readSetting(tx, 'toolPolicy', ToolPolicy),
     webSearch: await readSetting(tx, 'webSearch', StoredWebSearch),

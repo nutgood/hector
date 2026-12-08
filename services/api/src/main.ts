@@ -16,6 +16,7 @@ import { sweepInterruptedTurns } from './chat/sweep';
 import { runAdminCommand } from './cli/admin';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
+import { startScheduler } from './inbox/scheduler';
 import { createInClusterK8sClient } from './k8s/client';
 import { sweepEmbeddings } from './memory/embed-sweep';
 import { startBroker } from './runners/broker';
@@ -96,6 +97,7 @@ async function serve(config: Config): Promise<void> {
   };
   sweepMemory();
   const embeddingTimer = setInterval(sweepMemory, 10 * 60 * 1000);
+  const scheduler = startScheduler(deps);
   let closing = false;
   const shutdown = (): void => {
     if (closing) {
@@ -104,6 +106,7 @@ async function serve(config: Config): Promise<void> {
     closing = true;
     clearInterval(sweepTimer);
     clearInterval(embeddingTimer);
+    scheduler.stop();
     void (async () => {
       logger.info('shutting down');
       await running.shutdown();

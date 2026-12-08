@@ -30,8 +30,8 @@ quiet hours, feedback. Decisions D42–D47. **Simple first:** everything runs in
   - `inbox_items` rows: `user_id`, `kind` (`job` \| `watch` \| `heartbeat` \| `approval` \| `system`), `title`,
     `body` (markdown), `thread_id`, `job_id`, `approval_id`, `priority` (`blocker` \| `timely` \| `normal`),
     `created_at`, `read_at`, `archived_at`, `feedback` (`up` \| `down` \| null), `pushed_at`, `digest_id`.
-  - Every job run posts one item with the turn's final text, unless the job set `silent` and the turn posted nothing
-    itself.
+  - Every job run posts one item with the turn's final text. A `silent` job posts only what its turn posts through
+    `inbox_post`, so a quiet run posts nothing.
   - Pending approvals and takeovers appear in the inbox as `blocker` items, which resolve along with the approval.
 - **D45 · Push:**
   - Two transports: **Expo push** for native, through Expo's HTTPS API with `expo-server-sdk` and an optional

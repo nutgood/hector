@@ -3,7 +3,7 @@ import { and, eq, isNull, runners, withUser } from '@hector/db';
 import { type ApprovalRunner, RunnerMcpServer, type RunnerResult } from '@hector/protocol';
 import { z } from 'zod';
 import type { Deps } from '../deps';
-import type { AuthContext } from '../http/env';
+import type { UserContext } from '../http/env';
 import { BrokerError, type BrokerRequest, type RpcOptions } from '../runners/broker-client';
 import { type ToolContext, toolError } from './registry';
 
@@ -20,7 +20,7 @@ export interface UsableRunner extends ApprovalRunner {
 const RunnerKind = z.enum(['personal', 'sandbox']);
 const ReportedMcpTools = z.array(RunnerMcpServer).catch([]);
 
-export async function findUsableRunner(deps: Deps, auth: AuthContext, runnerId: string): Promise<UsableRunner | null> {
+export async function findUsableRunner(deps: Deps, auth: UserContext, runnerId: string): Promise<UsableRunner | null> {
   const rows = await withUser(deps.db.app, auth, (tx) =>
     tx
       .select({

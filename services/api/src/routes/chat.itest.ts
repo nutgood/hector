@@ -4,11 +4,11 @@ import { FakeClock } from '@hector/core';
 import { eq, messages, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
+import { finalizeTurn, markTurnCrashed } from '../chat/engine';
 import type { AppEnv } from '../http/env';
 import { getFile, putFile } from '../memory/store';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
-import { finalizeTurn, markTurnCrashed } from './chat';
 
 const TEST_TIMEOUT_MS = 60_000;
 const POLL_TIMEOUT_MS = 5_000;
@@ -404,7 +404,7 @@ test(
 
     await markTurnCrashed({
       deps: actor.ctx.deps,
-      auth: { userId: actor.userId, role: 'member', deviceId: 'itest-device', via: 'bearer' },
+      auth: { userId: actor.userId, role: 'member' },
       threadId,
       assistantId,
       err: new Error('database exploded'),

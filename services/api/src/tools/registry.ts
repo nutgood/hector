@@ -2,14 +2,22 @@ import type { ToolCallRequest, ToolResult, ToolSpec } from '@hector/agent-core';
 import { HttpError } from '@hector/core';
 import type { ApprovalRunner, StreamEvent, ToolPolicy } from '@hector/protocol';
 import type { Deps } from '../deps';
-import type { AuthContext } from '../http/env';
+import type { UserContext } from '../http/env';
 import { requestApproval } from './approvals';
 import { decide, type Tier } from './policy';
 
+export interface BackgroundTurn {
+  itemKind: 'job' | 'heartbeat';
+  jobId: string;
+  posted: number;
+}
+
 export interface ToolContext {
   deps: Deps;
-  auth: AuthContext;
+  auth: UserContext;
   callId: string;
+  threadId: string;
+  background: BackgroundTurn | null;
   signal: AbortSignal;
   emit(event: StreamEvent): void;
 }
@@ -28,6 +36,7 @@ export interface TurnToolSetup {
   toolPolicy: ToolPolicy;
   threadId: string;
   messageId: string;
+  background: BackgroundTurn | null;
 }
 
 export function toolError(error: string): ToolResult {
@@ -36,7 +45,7 @@ export function toolError(error: string): ToolResult {
 
 export function createToolExecutor(
   deps: Deps,
-  auth: AuthContext,
+  auth: UserContext,
   turn: TurnToolSetup,
   io: { signal: AbortSignal; emit(event: StreamEvent): void },
 ): (call: ToolCallRequest) => Promise<ToolResult> {
@@ -74,7 +83,10 @@ export function createToolExecutor(
     }
     if (definition.taints) tainted = true;
     try {
-      return await definition.execute({ deps, auth, callId: call.id, ...io }, parsed.data);
+      return await definition.execute(
+        { deps, auth, callId: call.id, threadId: turn.threadId, background: turn.background, ...io },
+        parsed.data,
+      );
     } catch (error) {
       return toolError(error instanceof HttpError && error.status === 404 ? 'not_found' : 'Tool execution failed');
     }

@@ -7,6 +7,8 @@ export interface AuthContext {
   via: 'bearer' | 'cookie';
 }
 
+export type UserContext = Pick<AuthContext, 'userId' | 'role'>;
+
 export type AppEnv = {
   Variables: {
     requestId: string;

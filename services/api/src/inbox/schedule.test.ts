@@ -105,7 +105,7 @@ const validationCases: Record<string, { schedule: string; timezone: string; expe
 
 for (const [name, tc] of Object.entries(validationCases)) {
   test(`validateSchedule rejects or accepts: ${name}`, () => {
-    expect(validateSchedule(tc.schedule, tc.timezone)).toEqual(tc.expected);
+    expect(validateSchedule(tc.schedule, tc.timezone, new Date('2026-03-01T12:00:00Z'))).toEqual(tc.expected);
   });
 }
 

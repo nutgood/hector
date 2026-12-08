@@ -25,7 +25,7 @@ export function nextFire(schedule: string, timezone: string, after: Date): Date 
   return job === null ? null : job.nextRun(after);
 }
 
-export function validateSchedule(schedule: string, timezone: string): ScheduleValidation {
+export function validateSchedule(schedule: string, timezone: string, now: Date): ScheduleValidation {
   if (!isValidTimezone(timezone)) {
     return { ok: false, reason: 'Invalid timezone' };
   }
@@ -34,7 +34,7 @@ export function validateSchedule(schedule: string, timezone: string): ScheduleVa
     return { ok: false, reason: 'Invalid cron expression' };
   }
   let previous: Date | undefined;
-  for (const fire of job.nextRuns(3, new Date())) {
+  for (const fire of job.nextRuns(3, now)) {
     if (previous !== undefined && fire.getTime() - previous.getTime() < FIVE_MINUTES_MS) {
       return { ok: false, reason: TOO_OFTEN };
     }

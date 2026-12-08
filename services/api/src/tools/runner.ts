@@ -3,7 +3,7 @@ import type { ToolResult } from '@hector/agent-core';
 import type { RunnerResult } from '@hector/protocol';
 import { z } from 'zod';
 import type { Deps } from '../deps';
-import type { AuthContext } from '../http/env';
+import type { UserContext } from '../http/env';
 import type { McpToolContext } from '../mcp/convert';
 import { runnerMcpTools } from '../mcp/runner-tools';
 import type { BrokerRequest } from '../runners/broker-client';
@@ -156,7 +156,7 @@ function fsTools(runner: UsableRunner, base: string | null): ToolDefinition[] {
 
 export async function loadRunnerTools(
   deps: Deps,
-  auth: AuthContext,
+  auth: UserContext,
   binding: RunnerBinding,
   mcp: McpToolContext,
 ): Promise<ToolDefinition[]> {
