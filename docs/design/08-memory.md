@@ -13,8 +13,9 @@ full-text search, plus vectors when an embedding model is configured. Memory too
   reciprocal-rank fusion. Search is exact (no ANN index), which is fine at household scale. The `vector` column has no
   fixed dimension, and searches filter on `embedding_model`.
 - **D29:** the **chat loop becomes multi-step with tools** (D21 shape). Tools are declared without `execute`; agent-core
-  returns tool calls; the API executes the built-in tools in-process, appends the results and continues. The limit is
-  8 steps per turn. Memory tools are tier 1 (read) and tier 2 (write in own scope), so they need no approval
+  returns tool calls; the API executes the built-in tools in-process, appends the results and continues. The cap is
+  `HECTOR_MAX_TOOL_STEPS` (default **25**). It's a safety valve against tool loops, not a budget, so hitting it isn't an
+  error: the turn ends `complete` with a final assistant note `Stopped after 25 tool steps. Say "continue" to keep going.` Memory tools are tier 1 (read) and tier 2 (write in own scope), so they need no approval
   (SPEC §10.2).
 - **D30:** the instance-level settings table `instance_settings(key text pk, value jsonb)` holds `embeddingModel`
   (`providerId/modelId` or null). It's admin-only.
@@ -79,7 +80,7 @@ Each tool has a zod input schema, converted for the model through agent-core. Er
   2. Execute each tool call through the registry.
   3. Append the assistant tool-call message and the tool-result messages.
   4. Run the next step.
-  5. Stop on a text-only finish, after 8 steps, or on cancel.
+  5. Stop on a text-only finish, at the step cap, or on cancel.
   
   Fallback across the chain still applies only before the first output of the **turn**.
 - **Persistence:** `messages` gains `parts jsonb`: `{ type: 'text', text }`, `{ type: 'tool-call', id, name, input }`

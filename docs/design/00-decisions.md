@@ -33,6 +33,6 @@ Binding for implementation tasks unless a later entry supersedes it. Decisions t
 | D26 | **Clients import `@hector/protocol` directly** (same monorepo) and use a small typed `fetch` client. No generated client SDK in M1; the OpenAPI document stays the published contract. | D22 still holds: zod is the source. |
 | D27 | **Decided 2026-12-08 (SPEC §12 "Memory storage"):** memory markdown lives in Postgres, with full version history. No per-user git repos; export is a zip, and git sync stays "Later". | Simplest option that works across pods. Spec: `08-memory.md`. |
 | D28 | Recall is hybrid: Postgres full-text search always, plus pgvector when the admin picks an embedding model, fused with reciprocal-rank fusion. Search is exact, with no ANN index. | Works with no embedding model configured. |
-| D29 | The chat loop becomes multi-step with tools (D21 shape): at most 8 steps, built-in tools run in the API process, and memory tools are tier 1/2, so they need no approval. Messages gain `parts`. | |
+| D29 | The chat loop becomes multi-step with tools (D21 shape): at most `HECTOR_MAX_TOOL_STEPS` steps (default 25; a safety valve against loops, not a budget; revisit as a wall-clock limit in M3), built-in tools run in the API process, and memory tools are tier 1/2, so they need no approval. Messages gain `parts`. | |
 | D30 | `instance_settings` holds admin-wide settings, starting with `embeddingModel`. | |
 
