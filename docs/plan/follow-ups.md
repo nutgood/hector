@@ -13,6 +13,6 @@
 | I-03 review | I-05 | the heartbeat job appears in `GET /jobs` with schedule "heartbeat" and can't be edited there; hide or label it on the Jobs screen. |
 | B-01 review | release | the compiled `hector` binary doesn't bundle `@playwright/mcp`; ship it next to the binary (run with `BUN_BE_BUN=1`). No `hector runner browser enable` yet: users set `browser.enabled` in `runner.json`. |
 | B-01 review | B-03 | `browser_take_screenshot` images reach the model as "[image content omitted]"; pass the image through for the tool-row thumbnail. |
-| B-01 review | B-04 | sandbox Chromium may need `--no-sandbox` and a writable tmp on the read-only root fs. |
 | I-04 review | later | Expo push receipts aren't polled, so `DeviceNotRegistered` reported only in a receipt never prunes the target. The delivery pass checks every active user each 15 s tick; throttle if the user count grows. |
 | B-02 review | later | live view only re-resolves the page when the watched target closes (switching tabs keeps the old one); no max duration for a live session; no modifier key combos. |
+| B-04 review | release | `hector runner browser install` from a compiled binary needs `BUN_BE_BUN=1` on the child; the sandbox image's `playwright-mcp` stage installs without a lockfile (exact pins only); sandbox image is +508 MB (arm64, amd64 unmeasured); no CJK/emoji fonts in sandbox screenshots. |
