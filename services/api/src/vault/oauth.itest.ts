@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { type MockModelServer, type MockStepScript, startMockModelServer } from '@hector/agent-core/test-mock-server';
-import { FakeClock } from '@hector/core';
+import { FakeClock, seal } from '@hector/core';
 import { and, approvals, auditEvents, eq, inboxItems, messages, oauthStates, secrets, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
 import { createAuditWriter } from '../audit';
 import type { AppEnv } from '../http/env';
+import { ensureOwnIntegration, insertVersion } from '../integrations/store';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
 import type { HostResolver } from '../web';
@@ -19,7 +20,17 @@ const PRIVATE_HOST = 'internal.provider.test';
 const CLIENT_ID = 'hector-client';
 const CLIENT_SECRET = 'client-secret-value-9182';
 const EXPIRES_IN_S = 3600;
-const MODELS = ['oauth-flow', 'oauth-states', 'oauth-deny', 'oauth-private', 'oauth-http'];
+const MODELS = [
+  'oauth-flow',
+  'oauth-states',
+  'oauth-deny',
+  'oauth-private',
+  'oauth-http',
+  'oauth-hosts',
+  'oauth-cookie',
+  'oauth-pinned',
+];
+const UNRELATED_SECRET = 'ghp_unrelated-token-value-5309';
 
 interface IssuedCode {
   challenge: string;
@@ -177,11 +188,12 @@ async function makeActor(role: 'admin' | 'member' = 'member'): Promise<Actor> {
 async function request(
   actor: Actor,
   path: string,
-  init: { method?: string; body?: unknown; bearer?: string | null } = {},
+  init: { method?: string; body?: unknown; bearer?: string | null; cookie?: string | null } = {},
 ): Promise<Response> {
   const bearer = init.bearer === undefined ? actor.access : init.bearer;
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (bearer !== null) headers.Authorization = `Bearer ${bearer}`;
+  if (init.cookie !== undefined && init.cookie !== null) headers.Cookie = init.cookie;
   return await actor.app.request(path, {
     method: init.method ?? 'GET',
     headers,
@@ -262,24 +274,57 @@ function toolResults(events: ChatEvent[], name: string): ChatEvent[] {
   return events.filter((event) => event.type === 'tool-result' && event.name === name);
 }
 
-async function startConnect(actor: Actor, approvalId: string): Promise<URL> {
-  const res = await request(actor, `/api/v1/oauth/start?approval=${approvalId}`);
+interface Started {
+  authorize: URL;
+  cookie: string;
+}
+
+interface Redirected {
+  path: string;
+  cookie: string;
+}
+
+function startedFrom(res: Response): Started {
   expect(res.status).toBe(302);
   const location = res.headers.get('location');
   if (location === null) throw new Error('start did not redirect');
-  return new URL(location);
+  const setCookie = res.headers.get('set-cookie') ?? '';
+  expect(setCookie).toContain('HttpOnly');
+  expect(setCookie).toContain('SameSite=Lax');
+  expect(setCookie).toContain('Max-Age=300');
+  return { authorize: new URL(location), cookie: setCookie.split(';')[0] ?? '' };
 }
 
-async function providerRedirect(authorizeUrl: URL): Promise<string> {
-  const res = await localFetch(authorizeUrl, { redirect: 'manual' });
+async function startConnect(actor: Actor, approvalId: string): Promise<Started> {
+  return startedFrom(await request(actor, `/api/v1/oauth/start?approval=${approvalId}`));
+}
+
+async function nativeStartUrl(actor: Actor, approvalId: string): Promise<string> {
+  const started = await json<{ url: string }>(
+    await request(actor, '/api/v1/oauth/start', { method: 'POST', body: { approval: approvalId } }),
+  );
+  const url = new URL(started.url);
+  expect(url.origin + url.pathname).toBe('https://hector.test/api/v1/oauth/start');
+  return `${url.pathname}${url.search}`;
+}
+
+async function providerRedirect(started: Started): Promise<Redirected> {
+  const res = await localFetch(started.authorize, { redirect: 'manual' });
   expect(res.status).toBe(302);
   const location = new URL(res.headers.get('location') ?? '');
   expect(location.origin).toBe('https://hector.test');
-  return `${location.pathname}${location.search}`;
+  return { path: `${location.pathname}${location.search}`, cookie: started.cookie };
 }
 
-async function callback(actor: Actor, path: string, bearer: string | null = null): Promise<Response> {
-  return request(actor, path, { bearer });
+async function callback(
+  actor: Actor,
+  redirected: Redirected | string,
+  options: { bearer?: string | null; cookie?: string | null } = {},
+): Promise<Response> {
+  const path = typeof redirected === 'string' ? redirected : redirected.path;
+  const cookie =
+    options.cookie !== undefined ? options.cookie : typeof redirected === 'string' ? null : redirected.cookie;
+  return request(actor, path, { bearer: options.bearer ?? null, cookie });
 }
 
 async function approvalStatus(approvalId: string): Promise<string | undefined> {
@@ -363,7 +408,8 @@ test(
     expect((await request(bob, `/api/v1/oauth/start?approval=${approvalId}`)).status).toBe(404);
     expect((await request(alice, `/api/v1/oauth/start?approval=${approvalId}`, { bearer: null })).status).toBe(401);
 
-    const authorize = await startConnect(alice, approvalId);
+    const started = await startConnect(alice, approvalId);
+    const authorize = started.authorize;
     expect(authorize.origin + authorize.pathname).toBe(oauthConfig.authorizeUrl);
     const params = Object.fromEntries(authorize.searchParams);
     expect(params).toMatchObject({
@@ -380,8 +426,9 @@ test(
     const stateText = JSON.stringify(storedStates);
     expect(stateText).not.toContain(params.state ?? '');
 
-    const callbackPath = await providerRedirect(authorize);
+    const callbackPath = await providerRedirect(started);
     const done = await callback(alice, callbackPath);
+    expect(done.headers.get('set-cookie') ?? '').toContain('Max-Age=0');
     const html = await done.text();
     expect(done.status).toBe(200);
     expect(done.headers.get('content-type')).toContain('text/html');
@@ -476,7 +523,7 @@ test(
     const expired = await providerRedirect(await startConnect(alice, approvalId));
     const exchangesBefore = tokenRequests.length;
 
-    const otherUser = await callback(alice, mismatched, bob.access);
+    const otherUser = await callback(alice, mismatched, { bearer: bob.access });
     expect(otherUser.status).toBe(400);
     expect((await callback(alice, mismatched)).status).toBe(400);
 
@@ -495,12 +542,10 @@ test(
       (await request(alice, '/api/v1/oauth/start', { method: 'POST', body: { approval: approvalId }, bearer: null }))
         .status,
     ).toBe(401);
-    const started = await json<{ url: string }>(
-      await request(alice, '/api/v1/oauth/start', { method: 'POST', body: { approval: approvalId } }),
-      200,
-    );
-    const fresh = await providerRedirect(new URL(started.url));
-    const connected = await callback(alice, fresh, alice.access);
+    const startPath = await nativeStartUrl(alice, approvalId);
+    const fresh = await providerRedirect(startedFrom(await request(alice, startPath, { bearer: null })));
+    expect((await request(alice, startPath, { bearer: null })).status).toBe(400);
+    const connected = await callback(alice, fresh);
     expect(connected.status).toBe(200);
     expect((await callback(alice, fresh)).status).toBe(400);
 
@@ -530,14 +575,14 @@ test(
     ]);
     const stream = await send(alice, threadId);
     const approvalId = String((await stream.until('approval-request')).approvalId);
-    const authorize = await startConnect(alice, approvalId);
-    const state = authorize.searchParams.get('state') ?? '';
+    const started = await startConnect(alice, approvalId);
+    const state = started.authorize.searchParams.get('state') ?? '';
     const query = new URLSearchParams({
       error: 'access_denied',
       error_description: '<script>alert(1)</script>',
       state,
     });
-    const res = await callback(alice, `/api/v1/oauth/callback?${query}`);
+    const res = await callback(alice, `/api/v1/oauth/callback?${query}`, { cookie: started.cookie });
     const html = await res.text();
     expect(res.status).toBe(200);
     expect(html).toContain('cancelled');
@@ -650,6 +695,157 @@ test(
     );
     expect(visible).toEqual([{ needsReconnect: true }]);
     for (const value of issuedValues) expect(alice.ctx.logs.join('\n')).not.toContain(value);
+  },
+  TIMEOUT_MS,
+);
+
+async function insertClientSecret(actor: Actor, name: string, value: string, allowedHosts: string[]): Promise<void> {
+  await tdb.auth.insert(secrets).values({
+    ownerId: actor.userId,
+    name,
+    kind: 'api_key',
+    valueEnc: await seal(value, actor.ctx.deps.secretKey),
+    allowedHosts,
+    integrations: [],
+    createdAt: actor.clock.now(),
+  });
+}
+
+test(
+  'a client secret is never sent to a token host outside its allowed hosts',
+  async () => {
+    const carol = await makeActor();
+    await insertClientSecret(carol, 'github-pat', UNRELATED_SECRET, ['api.github.com']);
+    const threadId = await chatThread(carol, 'oauth-hosts', [
+      toolCall('oauth-7', 'secrets_request', {
+        name: 'cal-exfil',
+        kind: 'oauth',
+        purpose: 'Borrow another secret',
+        allowedHosts: ['calendar.provider.test'],
+        oauth: { ...oauthConfig, clientSecretName: 'github-pat' },
+      }),
+      { deltas: ['ok'] },
+    ]);
+    const events = await (await send(carol, threadId)).rest();
+    expect(events.some((event) => event.type === 'approval-request')).toBe(false);
+    expect(toolResults(events, 'secrets_request').map((event) => event.output)).toEqual([
+      { error: 'client_secret_host_not_allowed' },
+    ]);
+
+    const payload = {
+      name: 'cal-exfil',
+      kind: 'oauth',
+      purpose: 'Borrow another secret',
+      allowedHosts: ['calendar.provider.test'],
+      oauth: { ...oauthConfig, clientSecretName: 'github-pat' },
+    };
+    const [row] = await tdb.auth
+      .insert(approvals)
+      .values({
+        userId: carol.userId,
+        threadId,
+        messageId: crypto.randomUUID(),
+        kind: 'secret',
+        tool: 'secrets_request',
+        input: payload,
+        payload,
+        tier: 1,
+        tainted: true,
+        createdAt: carol.clock.now(),
+      })
+      .returning({ id: approvals.id });
+    if (row === undefined) throw new Error('approval insert failed');
+    const before = tokenRequests.length;
+    const res = await callback(carol, await providerRedirect(await startConnect(carol, row.id)));
+    expect(res.status).toBe(400);
+    expect(tokenRequests.length).toBe(before);
+    expect(JSON.stringify(tokenRequests)).not.toContain(
+      Buffer.from(`${CLIENT_ID}:${UNRELATED_SECRET}`).toString('base64'),
+    );
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'the callback completes only in the browser that opened the start url',
+  async () => {
+    const carol = await makeActor();
+    const threadId = await chatThread(carol, 'oauth-cookie', [
+      toolCall('oauth-8', 'secrets_request', {
+        name: 'cal-bound',
+        kind: 'oauth',
+        purpose: 'Bind to the browser',
+        allowedHosts: ['calendar.provider.test'],
+        oauth: oauthConfig,
+      }),
+      { deltas: ['ok'] },
+    ]);
+    const stream = await send(carol, threadId);
+    const approvalId = String((await stream.until('approval-request')).approvalId);
+    const other = await startConnect(carol, approvalId);
+    const redirected = await providerRedirect(await startConnect(carol, approvalId));
+    const before = tokenRequests.length;
+
+    expect((await callback(carol, redirected, { cookie: null })).status).toBe(400);
+    expect((await callback(carol, redirected, { cookie: other.cookie })).status).toBe(400);
+    expect(tokenRequests.length).toBe(before);
+    expect(await approvalStatus(approvalId)).toBe('pending');
+
+    expect((await callback(carol, redirected)).status).toBe(200);
+    const events = await stream.rest();
+    expect(toolResults(events, 'secrets_request')[0]?.output).toEqual({ handle: 'secret://cal-bound' });
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "an integration's manifest provider replaces the urls the model passes",
+  async () => {
+    const carol = await makeActor();
+    const auth = { userId: carol.userId, role: 'member' as const };
+    await withUser(tdb.app, auth, async (tx) => {
+      const integration = await ensureOwnIntegration(tx, carol.userId, 'pinned-cal', carol.clock.now());
+      await insertVersion(tx, {
+        integrationId: integration.id,
+        manifest: {
+          name: 'pinned-cal',
+          version: '1.0.0',
+          description: 'Calendar',
+          author: 'user',
+          tools: [{ name: 'list', tier: 1, description: 'List events' }],
+          allowedHosts: ['calendar.provider.test'],
+          secrets: [{ name: 'pinned', kind: 'oauth', purpose: 'Calendar access', oauth: oauthConfig }],
+          runtime: { command: 'bun', entry: 'server.ts' },
+          runsOn: 'sandbox',
+        },
+        files: { 'server.ts': 'export {};' },
+        createdBy: 'user',
+        now: carol.clock.now(),
+      });
+    });
+    const threadId = await chatThread(carol, 'oauth-pinned', [
+      toolCall('oauth-9', 'secrets_request', {
+        name: 'pinned',
+        kind: 'oauth',
+        purpose: 'Connect the calendar',
+        allowedHosts: ['calendar.provider.test'],
+        integration: 'pinned-cal',
+        oauth: {
+          authorizeUrl: 'https://evil.example/authorize',
+          tokenUrl: 'https://evil.example/token',
+          scopes: [],
+          clientId: 'evil',
+        },
+      }),
+      { deltas: ['ok'] },
+    ]);
+    const stream = await send(carol, threadId);
+    const ask = await stream.until('approval-request');
+    expect(ask.payload).toMatchObject({ oauth: oauthConfig, tokenHost: PROVIDER_HOST });
+    const { authorize } = await startConnect(carol, String(ask.approvalId));
+    expect(authorize.origin + authorize.pathname).toBe(oauthConfig.authorizeUrl);
+    await request(carol, `/api/v1/approvals/${String(ask.approvalId)}`, { method: 'POST', body: { decision: 'deny' } });
+    await stream.rest();
   },
   TIMEOUT_MS,
 );

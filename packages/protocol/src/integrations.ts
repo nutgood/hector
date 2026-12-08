@@ -219,6 +219,9 @@ export function secretsOf(manifest: IntegrationManifest): IntegrationSecretInfo[
   return manifest.secrets.map(({ name, kind, purpose }) => ({ name, kind, purpose }));
 }
 
+export const IntegrationSourceKind = z.enum(['own', 'household', 'catalog']);
+export type IntegrationSourceKind = z.infer<typeof IntegrationSourceKind>;
+
 export const IntegrationInstallPayload = z.strictObject({
   integrationId: z.uuid(),
   versionId: z.uuid(),
@@ -230,11 +233,10 @@ export const IntegrationInstallPayload = z.strictObject({
   secrets: z.array(IntegrationSecretInfo),
   permissions: IntegrationPermissions,
   addsPermissions: z.boolean(),
+  source: IntegrationSourceKind.optional(),
+  ownerName: z.string().nullable().optional(),
 });
 export type IntegrationInstallPayload = z.infer<typeof IntegrationInstallPayload>;
-
-export const IntegrationSourceKind = z.enum(['own', 'household', 'catalog']);
-export type IntegrationSourceKind = z.infer<typeof IntegrationSourceKind>;
 
 export const IntegrationAuthor = z.enum(['user', 'agent', 'catalog']);
 export type IntegrationAuthor = z.infer<typeof IntegrationAuthor>;

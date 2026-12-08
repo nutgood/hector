@@ -33,9 +33,10 @@ test('integration pods use an emptyDir workspace, the integration role and read-
   const pod = integrationPod({ namespace: 'hector-sandbox', image: 'sandbox:test' }, 'runner-1', launch);
   expect(pod.metadata.labels).toMatchObject({
     [ROLE_LABEL]: INTEGRATION_ROLE,
-    'hector.io/integration': 'echo-http',
+    'hector.io/integration-id': launch.integrationId,
     'hector.io/integration-version': launch.versionId,
   });
+  expect(pod.metadata.labels).not.toHaveProperty('hector.io/integration');
   const spec = JSON.stringify(pod.spec);
   expect(spec).not.toContain('persistentVolumeClaim');
   expect(pod.spec).toMatchObject({

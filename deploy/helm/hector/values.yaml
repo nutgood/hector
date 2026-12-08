@@ -77,6 +77,8 @@ sandbox:
     tag: ""
     digest: ""
   storageClass: ""
+  # test-only: origins the sandbox browser may open despite the private-address guard; set only by deploy/kind
+  browserTestOrigins: []
   # sandbox egress may reach the internet but never these ranges; add the cluster pod and service CIDRs when they differ
   blockedCidrs:
     - 10.0.0.0/8

@@ -3,7 +3,7 @@ import type { Db } from '@hector/db';
 import type { IntegrationManifest } from '@hector/protocol';
 import { generateToken } from '../auth/tokens';
 import type { K8sClient, K8sObject } from '../k8s/client';
-import { mintEgressToken, revokeEgressTokens } from '../vault/egress-tokens';
+import { DEFAULT_EGRESS_TOKEN_TTL_MS, mintEgressToken, revokeEgressTokens } from '../vault/egress-tokens';
 import type { BrokerClient } from './broker-client';
 import {
   ignoreConflict,
@@ -24,12 +24,12 @@ export const ROLE_LABEL = 'hector.io/role';
 export const INTEGRATION_ROLE = 'integration';
 export const INTEGRATION_VERSION_LABEL = 'hector.io/integration-version';
 export const INTEGRATION_USER_LABEL = 'hector.io/user-id';
-export const INTEGRATION_NAME_LABEL = 'hector.io/integration';
 export const INTEGRATION_ID_LABEL = 'hector.io/integration-id';
 export const INTEGRATION_SELECTOR = `${SANDBOX_SELECTOR},${ROLE_LABEL}=${INTEGRATION_ROLE}`;
 export const INTEGRATION_MCP_SERVER = 'integration';
 export const INTEGRATION_APP_DIR = 'app';
 const DEFAULT_BUN_COMMAND = '/usr/local/bin/hector';
+export const INTEGRATION_POD_MAX_AGE_MS = DEFAULT_EGRESS_TOKEN_TTL_MS - 60 * 60 * 1000;
 
 export interface IntegrationLaunch {
   userId: string;
@@ -73,7 +73,6 @@ export function integrationLabels(runnerId: string, launch: Omit<IntegrationLaun
     [ROLE_LABEL]: INTEGRATION_ROLE,
     [RUNNER_ID_LABEL]: runnerId,
     [INTEGRATION_USER_LABEL]: launch.userId,
-    [INTEGRATION_NAME_LABEL]: launch.name,
     [INTEGRATION_ID_LABEL]: launch.integrationId,
     [INTEGRATION_VERSION_LABEL]: launch.versionId,
   };
@@ -188,9 +187,18 @@ export function createIntegrationPods(opts: IntegrationPodOptions): IntegrationP
     logger.info({ runnerId, integration: input.name, versionId: input.versionId }, 'integration pod created');
   }
 
+  function youngEnough(pod: K8sObject): boolean {
+    const created = Date.parse(pod.metadata.creationTimestamp ?? '');
+    return Number.isFinite(created) && clock.now().getTime() - created < INTEGRATION_POD_MAX_AGE_MS;
+  }
+
   async function start(runnerId: string, input: IntegrationLaunch, signal: AbortSignal | undefined): Promise<void> {
     const pod = await k8s.get('pods', namespace, sandboxName(runnerId));
-    const current = isPodLive(pod) && pod?.metadata.labels?.[INTEGRATION_VERSION_LABEL] === input.versionId;
+    const current =
+      pod !== null &&
+      isPodLive(pod) &&
+      pod.metadata.labels?.[INTEGRATION_VERSION_LABEL] === input.versionId &&
+      youngEnough(pod);
     if (!current) {
       if (pod !== null) {
         await removePod(runnerId, input);

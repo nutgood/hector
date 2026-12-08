@@ -77,6 +77,10 @@ app.kubernetes.io/component: api
 - name: HECTOR_SANDBOX_STORAGE_CLASS
   value: {{ . | quote }}
 {{- end }}
+{{- with .Values.sandbox.browserTestOrigins }}
+- name: HECTOR_SANDBOX_BROWSER_TEST_ORIGINS
+  value: {{ join "," . | quote }}
+{{- end }}
 {{- end }}
 {{- end -}}
 

@@ -213,6 +213,7 @@ function startBrowserHost(opts: RunnerOptions, root: string, processEnv: NodeJS.
     opts.log(`browser status=disabled reason=${err instanceof Error ? err.message : 'unavailable'}`);
     return undefined;
   }
+  const trustedOrigins = opts.browserTrustedOrigins ?? settings.trustedOrigins;
   return createBrowserHost({
     root,
     launch: {
@@ -223,7 +224,7 @@ function startBrowserHost(opts: RunnerOptions, root: string, processEnv: NodeJS.
     launcher,
     processEnv,
     log: opts.log,
-    ...(opts.browserTrustedOrigins === undefined ? {} : { trustedOrigins: opts.browserTrustedOrigins }),
+    ...(trustedOrigins === undefined ? {} : { trustedOrigins }),
   });
 }
 

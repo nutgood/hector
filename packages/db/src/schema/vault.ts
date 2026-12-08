@@ -43,6 +43,7 @@ export const oauthStates = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     codeVerifierEnc: bytea('code_verifier_enc').notNull(),
     redirectUri: text('redirect_uri').notNull(),
+    startTokenHash: bytea('start_token_hash').unique(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
   },

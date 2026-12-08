@@ -5,6 +5,7 @@ import {
   IntegrationManifest,
   IntegrationName,
   IntegrationSource,
+  IntegrationSourceKind,
   IntegrationVersionString,
 } from '@hector/protocol';
 import { z } from 'zod';
@@ -13,9 +14,11 @@ import {
   applyInstall,
   auditPublish,
   installedFor,
+  installNameTaken,
   installPayload,
   postUpdateNotice,
   resolveTarget,
+  stopIntegrationPod,
 } from '../integrations/install';
 import {
   ensureOwnIntegration,
@@ -37,15 +40,21 @@ const writeInput = z.object({ name: IntegrationName, manifest: IntegrationManife
 const testInput = z.object({
   name: IntegrationName,
   version: IntegrationVersionString.optional(),
+  source: IntegrationSourceKind.optional(),
   tool: z.string().min(1).max(64),
   input: z.record(z.string(), z.unknown()).default({}),
 });
-const installInput = z.object({ name: IntegrationName, version: IntegrationVersionString.optional() });
+const installInput = z.object({
+  name: IntegrationName,
+  version: IntegrationVersionString.optional(),
+  source: IntegrationSourceKind.optional(),
+});
 const publishInput = z.object({ name: IntegrationName });
 
 interface SearchHit {
   name: string;
-  source: 'own' | 'household' | 'catalog';
+  source: IntegrationSourceKind;
+  ownerName: string | null;
   version: string;
   description: string;
   tools: { name: string; tier: number }[];
@@ -68,6 +77,7 @@ async function search(ctx: ToolContext, query: string): Promise<SearchHit[]> {
       found.push({
         name: integration.name,
         source: integration.ownerId === userId ? 'own' : 'household',
+        ownerName: integration.ownerName,
         version: latest.version,
         description: latest.manifest.description,
         tools: latest.manifest.tools.map(({ name, tier }) => ({ name, tier })),
@@ -76,12 +86,13 @@ async function search(ctx: ToolContext, query: string): Promise<SearchHit[]> {
     }
     return found;
   });
-  const shadowed = new Set(hits.map((hit) => hit.name));
+  const own = new Set(hits.filter((hit) => hit.source === 'own').map((hit) => hit.name));
   for (const { manifest } of ctx.deps.catalog ?? []) {
-    if (shadowed.has(manifest.name)) continue;
+    if (own.has(manifest.name)) continue;
     hits.push({
       name: manifest.name,
       source: 'catalog',
+      ownerName: null,
       version: manifest.version,
       description: manifest.description,
       tools: manifest.tools.map(({ name, tier }) => ({ name, tier })),
@@ -96,7 +107,8 @@ const searchTool: ToolDefinition = {
     name: 'integration_search',
     description:
       'Search integrations: your own, those published by your household and the bundled catalog. ' +
-      'An empty query lists everything.',
+      'An empty query lists everything. A name resolves to your own, then the catalog, then the household; ' +
+      'pass source to the other integration tools to pick another one.',
     inputSchema: searchInput,
   },
   tier: 1,
@@ -150,11 +162,18 @@ const testTool: ToolDefinition = {
   tier: 2,
   taints: true,
   async execute(ctx, input) {
-    const { name, version, tool, input: toolInput } = testInput.parse(input);
-    const target = await resolveTarget(ctx.deps, ctx.auth, name, { version });
+    const { name, version, source, tool, input: toolInput } = testInput.parse(input);
+    const target = await resolveTarget(ctx.deps, ctx.auth, name, { version }, source);
     if (target === null) return toolError('not_found');
     if (!target.version.manifest.tools.some((item) => item.name === tool)) return toolError('tool_not_in_manifest');
-    return callIntegrationTool(ctx, launchFor(ctx.auth.userId, target), tool, toolInput);
+    try {
+      return await callIntegrationTool(ctx, launchFor(ctx.auth.userId, target), tool, toolInput);
+    } finally {
+      const installed = await installedFor(ctx.deps, ctx.auth, target.integration.id);
+      if (installed?.version.id !== target.version.id || !installed.enabled) {
+        await stopIntegrationPod(ctx.deps, ctx.auth, target.integration);
+      }
+    }
   },
 };
 
@@ -171,16 +190,20 @@ const installTool: ToolDefinition = {
   taints: false,
   approvesItself: true,
   async execute(ctx, input) {
-    const { name, version } = installInput.parse(input);
-    const target = await resolveTarget(ctx.deps, ctx.auth, name, { version });
+    const { name, version, source } = installInput.parse(input);
+    const target = await resolveTarget(ctx.deps, ctx.auth, name, { version }, source);
     if (target === null) return toolError('not_found');
+    if (await installNameTaken(ctx.deps, ctx.auth, target)) {
+      return toolError('name_conflict: another integration with this name is installed; uninstall it first');
+    }
     const installed = await installedFor(ctx.deps, ctx.auth, target.integration.id);
     const done = { output: { installed: name, version: target.version.version }, isError: false };
     if (installed?.version.id === target.version.id) return done;
     const payload = installPayload(target, installed);
-    // a code-only update skips the card, except in a tainted turn where the taint guard still asks for tier 4
-    if (installed !== null && !payload.addsPermissions && !ctx.tainted) {
-      await applyInstall(ctx.deps, ctx.auth, target);
+    // a code-only update skips the card, except in a tainted turn where the taint guard still asks for tier 4,
+    // and except for a disabled install, which only the user may turn back on
+    if (installed?.enabled === true && !payload.addsPermissions && !ctx.tainted) {
+      await applyInstall(ctx.deps, ctx.auth, target, { enable: false });
       await postUpdateNotice(ctx.deps, ctx.auth, target);
       return done;
     }

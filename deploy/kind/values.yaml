@@ -26,6 +26,8 @@ sandbox:
   image:
     repository: hector-sandbox
     tag: dev
+  browserTestOrigins:
+    - http://127.0.0.1:8099
 egress:
   testOriginMap:
     - from: https://caldav.fastmail.com

@@ -109,6 +109,14 @@ if helm template t deploy/helm/hector --set publicUrl=https://hector.example.com
   echo "the egress test origin map must be off by default" >&2
   exit 1
 fi
+if helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true | grep -q HECTOR_SANDBOX_BROWSER_TEST_ORIGINS; then
+  echo "the sandbox browser test origins must be off by default" >&2
+  exit 1
+fi
+if ! helm template t deploy/helm/hector -f deploy/kind/values.yaml | grep -q HECTOR_SANDBOX_BROWSER_TEST_ORIGINS; then
+  echo "the kind values must set the sandbox browser test origins" >&2
+  exit 1
+fi
 vapid_public=$(printf 'B%.0s' {1..87})
 vapid_private=$(printf 'C%.0s' {1..43})
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set push.vapidPublicKey="$vapid_public" --set push.vapidPrivateKey="$vapid_private" --set push.vapidSubject=mailto:ops@example.com --set push.expoAccessToken=token | kubeconform -strict -summary -ignore-missing-schemas

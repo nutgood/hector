@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { type Clock, open, seal } from '@hector/core';
 import { and, approvals, type Db, eq, gt, inArray, isNull, lt, oauthStates, secrets, sql, type Tx } from '@hector/db';
 import {
@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { Deps, WebOverrides } from '../deps';
 import { archiveApprovalBlockers } from '../inbox/approvals';
 import { assertPublicUrl, readCappedBody, SsrfError } from '../web';
+import { hostAllowed } from './egress-policy';
 import { answerSecretRequest, type StoredSecret } from './store';
 
 export const OAUTH_STATE_TTL_MS = 5 * 60 * 1000;
@@ -77,29 +78,118 @@ export function buildAuthorizeUrl(
   return url.toString();
 }
 
+function digest(value: string): Buffer {
+  return createHash('sha256').update(value, 'utf8').digest();
+}
+
 function hashState(state: string): Uint8Array {
-  return createHash('sha256').update(state, 'utf8').digest();
+  return digest(state);
+}
+
+function stateFromStartToken(startToken: string): string {
+  return digest(`oauth-state:${startToken}`).toString('base64url');
+}
+
+export function oauthStateCookieValue(state: string): string {
+  return digest(state).toString('base64url');
+}
+
+function cookieMatchesState(cookie: string | null, state: string): boolean {
+  if (cookie === null) return false;
+  const expected = Buffer.from(oauthStateCookieValue(state), 'utf8');
+  const actual = Buffer.from(cookie, 'utf8');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export function tokenHostAllowed(tokenUrl: string, allowedHosts: readonly string[]): boolean {
+  return URL.canParse(tokenUrl) && hostAllowed(new URL(tokenUrl).hostname, allowedHosts);
+}
+
+export interface OAuthRedirect {
+  authorizeUrl: string;
+  stateCookie: string;
+}
+
+interface StateInsert {
+  userId: string;
+  approvalId: string;
+  state: string;
+  verifier: string;
+  startTokenHash: Uint8Array | null;
+}
+
+async function insertState(deps: Deps, input: StateInsert): Promise<string> {
+  const now = deps.clock.now();
+  const redirectUri = oauthRedirectUri(deps.config.publicUrl);
+  await deps.db.auth.delete(oauthStates).where(lt(oauthStates.expiresAt, now));
+  await deps.db.auth.insert(oauthStates).values({
+    stateHash: hashState(input.state),
+    approvalId: input.approvalId,
+    userId: input.userId,
+    codeVerifierEnc: await seal(input.verifier, deps.secretKey),
+    redirectUri,
+    startTokenHash: input.startTokenHash,
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + OAUTH_STATE_TTL_MS),
+  });
+  return redirectUri;
 }
 
 export async function beginOAuth(
   deps: Deps,
   args: { userId: string; approvalId: string; provider: OAuthProvider },
-): Promise<string> {
-  const now = deps.clock.now();
+): Promise<OAuthRedirect> {
   const state = randomBytes(32).toString('base64url');
   const pkce = createPkce();
-  const redirectUri = oauthRedirectUri(deps.config.publicUrl);
-  await deps.db.auth.delete(oauthStates).where(lt(oauthStates.expiresAt, now));
-  await deps.db.auth.insert(oauthStates).values({
-    stateHash: hashState(state),
-    approvalId: args.approvalId,
-    userId: args.userId,
-    codeVerifierEnc: await seal(pkce.verifier, deps.secretKey),
-    redirectUri,
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + OAUTH_STATE_TTL_MS),
+  const redirectUri = await insertState(deps, { ...args, state, verifier: pkce.verifier, startTokenHash: null });
+  return {
+    authorizeUrl: buildAuthorizeUrl(args.provider, { redirectUri, state, challenge: pkce.challenge }),
+    stateCookie: oauthStateCookieValue(state),
+  };
+}
+
+export async function issueOAuthStart(deps: Deps, args: { userId: string; approvalId: string }): Promise<string> {
+  const startToken = randomBytes(32).toString('base64url');
+  await insertState(deps, {
+    ...args,
+    state: stateFromStartToken(startToken),
+    verifier: createPkce().verifier,
+    startTokenHash: digest(startToken),
   });
-  return buildAuthorizeUrl(args.provider, { redirectUri, state, challenge: pkce.challenge });
+  return startToken;
+}
+
+export async function redeemOAuthStart(
+  deps: Deps,
+  args: { startToken: string; sessionUserId: string | null; pendingSince: Date },
+): Promise<OAuthRedirect | null> {
+  const state = stateFromStartToken(args.startToken);
+  const rows = await deps.db.auth
+    .update(oauthStates)
+    .set({ startTokenHash: null })
+    .where(
+      and(
+        eq(oauthStates.stateHash, hashState(state)),
+        eq(oauthStates.startTokenHash, digest(args.startToken)),
+        gt(oauthStates.expiresAt, deps.clock.now()),
+      ),
+    )
+    .returning({
+      approvalId: oauthStates.approvalId,
+      userId: oauthStates.userId,
+      codeVerifierEnc: oauthStates.codeVerifierEnc,
+      redirectUri: oauthStates.redirectUri,
+    });
+  const row = rows[0];
+  if (row === undefined) return null;
+  if (args.sessionUserId !== null && args.sessionUserId !== row.userId) return null;
+  const request = await pendingOAuthRequest(deps, { ...row, pendingSince: args.pendingSince });
+  if (request === null) return null;
+  const challenge = pkceChallenge(await open(row.codeVerifierEnc, deps.secretKey));
+  return {
+    authorizeUrl: buildAuthorizeUrl(request.oauth, { redirectUri: row.redirectUri, state, challenge }),
+    stateCookie: oauthStateCookieValue(state),
+  };
 }
 
 const TokenResponse = z.object({
@@ -215,8 +305,8 @@ async function tokenClient(
 ): Promise<TokenClient | null> {
   if (config.clientSecretName === undefined) return { ...config, clientSecret: null };
   const rows = await db
-    .update(secrets)
-    .set({ lastUsedAt: deps.clock.now() })
+    .select({ id: secrets.id, valueEnc: secrets.valueEnc, allowedHosts: secrets.allowedHosts })
+    .from(secrets)
     .where(
       and(
         eq(secrets.ownerId, ownerId),
@@ -225,10 +315,11 @@ async function tokenClient(
         isNull(secrets.revokedAt),
       ),
     )
-    .returning({ valueEnc: secrets.valueEnc });
-  const valueEnc = rows[0]?.valueEnc;
-  if (valueEnc === undefined || valueEnc === null) return null;
-  return { ...config, clientSecret: await open(valueEnc, deps.secretKey) };
+    .limit(1);
+  const row = rows[0];
+  if (row === undefined || row.valueEnc === null || !tokenHostAllowed(config.tokenUrl, row.allowedHosts)) return null;
+  await db.update(secrets).set({ lastUsedAt: deps.clock.now() }).where(eq(secrets.id, row.id));
+  return { ...config, clientSecret: await open(row.valueEnc, deps.secretKey) };
 }
 
 async function denyPendingRequest(deps: Deps, args: { userId: string; approvalId: string }): Promise<void> {
@@ -275,7 +366,7 @@ async function pendingOAuthRequest(
 async function consumeState(deps: Deps, state: string) {
   const rows = await deps.db.auth
     .delete(oauthStates)
-    .where(eq(oauthStates.stateHash, hashState(state)))
+    .where(and(eq(oauthStates.stateHash, hashState(state)), isNull(oauthStates.startTokenHash)))
     .returning({
       approvalId: oauthStates.approvalId,
       userId: oauthStates.userId,
@@ -295,10 +386,10 @@ export type OAuthCallbackOutcome =
 
 export async function completeOAuth(
   deps: Deps,
-  args: { query: OAuthCallbackQuery; sessionUserId: string | null; pendingSince: Date },
+  args: { query: OAuthCallbackQuery; stateCookie: string | null; sessionUserId: string | null; pendingSince: Date },
 ): Promise<OAuthCallbackOutcome> {
   const { query } = args;
-  if (query.state === undefined) return { status: 'failed' };
+  if (query.state === undefined || !cookieMatchesState(args.stateCookie, query.state)) return { status: 'failed' };
   const state = await consumeState(deps, query.state);
   if (state === null) return { status: 'failed' };
   if (args.sessionUserId !== null && args.sessionUserId !== state.userId) return { status: 'failed' };

@@ -21,7 +21,9 @@ function installedTool(install: InstallRow, tool: ManifestTool, inputSchema: unk
         return findVersion(tx, install.integration.id, { id: current.version.id });
       });
       if (version === null) return toolError('not_installed');
-      if (!version.manifest.tools.some((listed) => listed.name === tool.name)) return toolError('tool_not_in_manifest');
+      const current = version.manifest.tools.find((listed) => listed.name === tool.name);
+      if (current === undefined) return toolError('tool_not_in_manifest');
+      if (current.tier > tool.tier) return toolError('tool_changed');
       const launch = launchFor(ctx.auth.userId, { integration: install.integration, version });
       return callIntegrationTool(ctx, launch, tool.name, input);
     },

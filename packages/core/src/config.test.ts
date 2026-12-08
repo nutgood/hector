@@ -53,7 +53,13 @@ test('minimal production config applies every default', () => {
     egressUrl: undefined,
     egressPort: 8090,
     egressTestOriginMap: {},
-    sandbox: { enabled: false, namespace: 'hector-sandbox', image: undefined, storageClass: undefined },
+    sandbox: {
+      enabled: false,
+      namespace: 'hector-sandbox',
+      image: undefined,
+      storageClass: undefined,
+      browserTestOrigins: [],
+    },
     push: { vapid: undefined, expoAccessToken: undefined },
   });
 });
@@ -89,6 +95,7 @@ test('every value can be overridden', () => {
     HECTOR_SANDBOX_ENABLED: 'true',
     HECTOR_SANDBOX_NAMESPACE: 'sandboxes',
     HECTOR_SANDBOX_IMAGE: 'hector-sandbox:dev',
+    HECTOR_SANDBOX_BROWSER_TEST_ORIGINS: 'http://127.0.0.1:8099',
     HECTOR_SANDBOX_STORAGE_CLASS: 'fast',
     HECTOR_INTEGRATIONS_DIR: './integrations',
   });
@@ -127,7 +134,13 @@ test('every value can be overridden', () => {
       'https://caldav.fastmail.com': 'http://fake-caldav.smoke.svc:8080',
       'https://a.example': 'https://b.example',
     },
-    sandbox: { enabled: true, namespace: 'sandboxes', image: 'hector-sandbox:dev', storageClass: 'fast' },
+    sandbox: {
+      enabled: true,
+      namespace: 'sandboxes',
+      image: 'hector-sandbox:dev',
+      storageClass: 'fast',
+      browserTestOrigins: ['http://127.0.0.1:8099'],
+    },
     push: { vapid: undefined, expoAccessToken: undefined },
   });
 });

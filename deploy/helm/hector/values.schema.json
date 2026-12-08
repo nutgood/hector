@@ -198,6 +198,10 @@
           }
         },
         "storageClass": { "type": "string" },
+        "browserTestOrigins": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^https?://[^/]+$" }
+        },
         "blockedCidrs": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[0-9.]+/[0-9]+$" }

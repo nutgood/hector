@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { AllowedHost, HelpUrl, SecretName, SecretRequest } from './vault';
+import { AllowedHost, HelpUrl, IntegrationName, OAuthStartQuery, SecretName, SecretRequest } from './vault';
 
 const hosts: Record<string, { input: string; valid: boolean; output?: string }> = {
   'plain hostname': { input: 'caldav.fastmail.com', valid: true },
@@ -61,6 +61,37 @@ const names: Record<string, { input: string; valid: boolean }> = {
 for (const [name, tc] of Object.entries(names)) {
   test(`secret name: ${name}`, () => {
     expect(SecretName.safeParse(tc.input).success).toBe(tc.valid);
+  });
+}
+
+const integrationNames: Record<string, { input: string; valid: boolean }> = {
+  slug: { input: 'fastmail-calendar', valid: true },
+  'single character': { input: 'a', valid: true },
+  'max length': { input: 'a'.repeat(64), valid: true },
+  'too long': { input: 'a'.repeat(65), valid: false },
+  'trailing hyphen': { input: 'calendar-', valid: false },
+  'trailing underscore': { input: 'calendar_', valid: false },
+  'leading hyphen': { input: '-calendar', valid: false },
+};
+
+for (const [name, tc] of Object.entries(integrationNames)) {
+  test(`integration name: ${name}`, () => {
+    expect(IntegrationName.safeParse(tc.input).success).toBe(tc.valid);
+  });
+}
+
+const startToken = 'a'.repeat(43);
+const startQueries: Record<string, { input: Record<string, string>; valid: boolean }> = {
+  'approval only': { input: { approval: '3f1c2b7a-8d4e-4f6a-9b1c-2d3e4f5a6b70' }, valid: true },
+  'start token only': { input: { start: startToken }, valid: true },
+  both: { input: { approval: '3f1c2b7a-8d4e-4f6a-9b1c-2d3e4f5a6b70', start: startToken }, valid: false },
+  neither: { input: {}, valid: false },
+  'short start token': { input: { start: 'abc' }, valid: false },
+};
+
+for (const [name, tc] of Object.entries(startQueries)) {
+  test(`oauth start query: ${name}`, () => {
+    expect(OAuthStartQuery.safeParse(tc.input).success).toBe(tc.valid);
   });
 }
 

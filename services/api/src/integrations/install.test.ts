@@ -23,6 +23,7 @@ const integration = {
   ownerId: 'owner',
   name: manifest.name,
   published: false,
+  ownerName: null,
 };
 
 function version(id: string, value: IntegrationManifest): VersionWithFiles {
@@ -37,7 +38,11 @@ function version(id: string, value: IntegrationManifest): VersionWithFiles {
   };
 }
 
-const target: IntegrationTarget = { integration, version: version('7c2f0a3b-4d5e-4f60-9b7c-8d9e0f1a2b3c', manifest) };
+const target: IntegrationTarget = {
+  integration,
+  version: version('7c2f0a3b-4d5e-4f60-9b7c-8d9e0f1a2b3c', manifest),
+  source: 'own',
+};
 
 test('installPayload carries structured tools, secrets and the description', () => {
   const payload = installPayload(target, null);

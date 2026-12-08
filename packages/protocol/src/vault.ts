@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { list, NameString, Timestamp } from './common';
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const INTEGRATION_SLUG = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 const TOP_LEVEL_LABEL = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
 const MAX_HOST_LENGTH = 253;
@@ -9,7 +10,9 @@ const MAX_HOST_LENGTH = 253;
 export const SecretName = z.string().regex(SLUG, { error: 'must be a lowercase slug of at most 64 characters' });
 export type SecretName = z.infer<typeof SecretName>;
 
-export const IntegrationName = z.string().regex(SLUG, { error: 'must be a lowercase slug of at most 64 characters' });
+export const IntegrationName = z.string().regex(INTEGRATION_SLUG, {
+  error: 'must be a lowercase slug of at most 64 characters that starts and ends with a letter or digit',
+});
 export type IntegrationName = z.infer<typeof IntegrationName>;
 
 export const SecretKind = z.enum(['password', 'api_key', 'fields', 'oauth']);
@@ -90,6 +93,9 @@ export const SecretRequest = z
   });
 export type SecretRequest = z.infer<typeof SecretRequest>;
 
+export const SecretRequestPayload = z.intersection(SecretRequest, z.object({ tokenHost: z.string().optional() }));
+export type SecretRequestPayload = z.infer<typeof SecretRequestPayload>;
+
 export const SecretValue = z.string().min(1).max(8192);
 
 export const SecretFieldValues = z
@@ -145,7 +151,17 @@ export type SecretNameParam = z.infer<typeof SecretNameParam>;
 export const SecretRequestParam = z.strictObject({ approvalId: z.uuid() });
 export type SecretRequestParam = z.infer<typeof SecretRequestParam>;
 
-export const OAuthStartQuery = z.strictObject({ approval: z.uuid() });
+export const OAuthStartQuery = z
+  .strictObject({
+    approval: z.uuid().optional(),
+    start: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .optional(),
+  })
+  .refine((query) => (query.approval === undefined) !== (query.start === undefined), {
+    error: 'provide exactly one of approval or start',
+  });
 export type OAuthStartQuery = z.infer<typeof OAuthStartQuery>;
 
 export const OAuthStartRequest = z.strictObject({ approval: z.uuid() });

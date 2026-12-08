@@ -5,7 +5,10 @@ import { INTEGRATION_MCP_SERVER, type IntegrationLaunch } from '../runners/integ
 import { type ToolContext, toolError } from '../tools/registry';
 import type { IntegrationTarget } from './install';
 
-export function launchFor(userId: string, target: IntegrationTarget): IntegrationLaunch {
+export function launchFor(
+  userId: string,
+  target: Pick<IntegrationTarget, 'integration' | 'version'>,
+): IntegrationLaunch {
   return {
     userId,
     integrationId: target.integration.id,

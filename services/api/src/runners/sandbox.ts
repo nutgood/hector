@@ -25,6 +25,7 @@ export interface SandboxSpec {
   image: string;
   storageClass: string | undefined;
   serverUrl: string;
+  browserTestOrigins?: readonly string[];
 }
 
 export interface SandboxManager {
@@ -66,7 +67,11 @@ export function sandboxSecret(spec: SandboxSpec, runnerId: string, token: string
     runnerId,
     token,
     capabilities: SANDBOX_CAPABILITIES,
-    browser: { enabled: true, executable: SANDBOX_BROWSER },
+    browser: {
+      enabled: true,
+      executable: SANDBOX_BROWSER,
+      ...(spec.browserTestOrigins?.length ? { trustedOrigins: [...spec.browserTestOrigins] } : {}),
+    },
   };
   return runnerConfigSecret(spec, runnerId, labels(runnerId), stringifyRunnerConfig(config));
 }

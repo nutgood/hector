@@ -12,6 +12,7 @@ import { type HostResolver, type PublicAddress, resolvePublicAddress, SsrfError 
 import {
   checkFetchTarget,
   hostAllowed,
+  hostMatches,
   inboundHeaders,
   isSafeHeaderValue,
   isTrustedAuthority,
@@ -25,12 +26,14 @@ import { type EgressGrant, findEgressGrant } from './egress-tokens';
 import { OAuthReconnectRequiredError, OAuthTokenError, type TokenDeps } from './oauth';
 import { placeholderRefs, substitutePlaceholders } from './placeholders';
 import { createRedactor, createStreamRedactor, type RedactionEntry } from './redact';
+import { readClientHello } from './tls-sni';
 
 export const MAX_FETCH_BODY_BYTES = 1024 * 1024;
 export const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const MAX_ENVELOPE_BYTES = 8 * MAX_FETCH_BODY_BYTES;
 const UPSTREAM_IDLE_MS = 60_000;
 const TUNNEL_IDLE_MS = 10 * 60_000;
+const CLIENT_HELLO_TIMEOUT_MS = 10_000;
 export const EGRESS_ERROR_HEADER = 'x-hector-egress-error';
 
 export interface EgressOptions {
@@ -348,21 +351,25 @@ export async function startEgress(opts: EgressOptions): Promise<RunningEgress> {
         return refuseTunnel(client, err instanceof EgressFailure && err.code === 'address_not_allowed' ? 403 : 502);
       }
     }
+    client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    // trusted origins are test-only plain-http fakes, so there is no ClientHello to check
+    const hello = trusted
+      ? { bytes: head, serverName: authority.host }
+      : await readClientHello(client, head, CLIENT_HELLO_TIMEOUT_MS);
+    if (hello === null || hello.serverName === null || !hostMatches(hello.serverName, authority.host)) {
+      logger.info({ integration: grant.integration, host: authority.host }, 'egress tunnel refused: tls server name');
+      client.destroy();
+      return;
+    }
     const upstream: Socket = net.connect({ host: address, port: authority.port });
-    let established = false;
     upstream.setTimeout(TUNNEL_IDLE_MS, () => upstream.destroy());
     upstream.on('connect', () => {
-      established = true;
       logger.info({ integration: grant.integration, userId: grant.userId, host: authority.host }, 'egress tunnel');
-      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      if (head.length > 0) upstream.write(head);
+      if (hello.bytes.length > 0) upstream.write(hello.bytes);
       upstream.pipe(client);
       client.pipe(upstream);
     });
-    upstream.on('error', () => {
-      if (established) client.destroy();
-      else refuseTunnel(client, 502);
-    });
+    upstream.on('error', () => client.destroy());
     client.on('error', () => upstream.destroy());
     client.on('close', () => upstream.destroy());
   }

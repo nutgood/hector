@@ -21,18 +21,25 @@ import type { Deps } from '../deps';
 import type { AppEnv, UserContext } from '../http/env';
 import { readJson, readQuery } from '../http/validate';
 import { diffVersions } from '../integrations/diff';
-import { applyInstall, auditPublish, resolveTarget } from '../integrations/install';
+import {
+  applyInstall,
+  auditPublish,
+  installNameTaken,
+  resolveTarget,
+  stopIntegrationPod,
+} from '../integrations/install';
 import {
   deleteInstall,
   deleteIntegration,
   findOwnIntegration,
   findVersion,
-  findVisibleIntegration,
+  findVisibleIntegrations,
   type IntegrationRow,
   listInstalls,
   listVersions,
   listVisibleIntegrations,
   ownerNames,
+  preferOwn,
   setInstallEnabled,
   setPublished,
 } from '../integrations/store';
@@ -80,7 +87,7 @@ export const integrationsRouteSpecs = defineRoutes([
     auth: 'session',
     request: { params: IntegrationNameParam, body: InstallIntegrationRequest },
     responses: { 200: { description: 'The installed integration', schema: IntegrationResponse } },
-    errors: [400, 401, 404],
+    errors: [400, 401, 404, 409],
   },
   {
     method: 'patch',
@@ -138,9 +145,9 @@ async function listItems(deps: Deps, auth: UserContext, tx: Tx): Promise<Integra
           : { versionId: install.version.id, ...releaseOf(install.version.manifest), enabled: install.enabled },
     });
   }
-  const visible = new Set(items.map((item) => item.name));
+  const own = new Set(items.filter((item) => item.source === 'own').map((item) => item.name));
   for (const { manifest } of deps.catalog ?? []) {
-    if (visible.has(manifest.name)) continue;
+    if (own.has(manifest.name)) continue;
     items.push({
       name: manifest.name,
       source: 'catalog',
@@ -165,7 +172,9 @@ async function itemFor(deps: Deps, auth: UserContext, integration: IntegrationRo
 }
 
 async function visibleOrThrow(deps: Deps, auth: UserContext, name: string): Promise<IntegrationRow> {
-  const integration = await withUser(deps.db.app, auth, (tx) => findVisibleIntegration(tx, auth.userId, name));
+  const integration = await withUser(deps.db.app, auth, async (tx) =>
+    preferOwn(await findVisibleIntegrations(tx, name), auth.userId),
+  );
   if (integration === null) throw notFound();
   return integration;
 }
@@ -222,7 +231,10 @@ export function integrationsRoutes(deps: Deps): Hono<AppEnv> {
     const { versionId } = await readJson(c, InstallIntegrationRequest);
     const target = await resolveTarget(deps, auth, name, { id: versionId });
     if (target === null) throw notFound();
-    await applyInstall(deps, auth, target);
+    if (await installNameTaken(deps, auth, target)) {
+      throw new HttpError(409, 'conflict', 'Another integration with this name is installed');
+    }
+    await applyInstall(deps, auth, target, { enable: true });
     return c.json(IntegrationResponse.parse({ integration: await itemFor(deps, auth, target.integration) }));
   });
 
@@ -240,9 +252,7 @@ export function integrationsRoutes(deps: Deps): Hono<AppEnv> {
       }
     });
     if (published !== undefined) await auditPublish(deps, auth, integration.name, published);
-    if (enabled === false) {
-      await deps.integrationPods?.stop({ userId: auth.userId, integrationId: integration.id, name: integration.name });
-    }
+    if (enabled === false) await stopIntegrationPod(deps, auth, integration);
     return c.json(IntegrationResponse.parse({ integration: await itemFor(deps, auth, integration) }));
   });
 
@@ -250,7 +260,7 @@ export function integrationsRoutes(deps: Deps): Hono<AppEnv> {
     const auth = sessionUser(c);
     const { name } = IntegrationNameParam.parse(c.req.param());
     const integration = await visibleOrThrow(deps, auth, name);
-    await deps.integrationPods?.stop({ userId: auth.userId, integrationId: integration.id, name: integration.name });
+    await stopIntegrationPod(deps, auth, integration);
     const removed = await withUser(deps.db.app, auth, async (tx) => {
       if ((await findOwnIntegration(tx, auth.userId, name)) !== null) {
         return (await deleteIntegration(tx, auth.userId, integration.id)) ? 'deleted' : null;

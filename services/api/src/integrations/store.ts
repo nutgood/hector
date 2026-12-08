@@ -1,7 +1,6 @@
 import {
   and,
   asc,
-  desc,
   eq,
   integrationInstalls,
   integrations,
@@ -18,6 +17,7 @@ export interface IntegrationRow {
   ownerId: string;
   name: string;
   published: boolean;
+  ownerName: string | null;
 }
 
 export interface VersionRow {
@@ -44,6 +44,7 @@ const integrationColumns = {
   ownerId: integrations.ownerId,
   name: integrations.name,
   published: integrations.published,
+  ownerName: sql<string | null>`hector_display_name(${integrations.ownerId})`,
 };
 
 const versionColumns = {
@@ -62,14 +63,16 @@ function toVersion(row: { manifest: unknown; createdBy: string } & Omit<VersionR
   return { ...row, manifest: IntegrationManifest.parse(row.manifest), createdBy: CreatedBy.parse(row.createdBy) };
 }
 
-export async function findVisibleIntegration(tx: Tx, userId: string, name: string): Promise<IntegrationRow | null> {
-  const rows = await tx
+export async function findVisibleIntegrations(tx: Tx, name: string): Promise<IntegrationRow[]> {
+  return tx
     .select(integrationColumns)
     .from(integrations)
     .where(eq(integrations.name, name))
-    .orderBy(desc(sql`${integrations.ownerId} = ${userId}`), asc(integrations.createdAt))
-    .limit(1);
-  return rows[0] ?? null;
+    .orderBy(asc(integrations.createdAt));
+}
+
+export function preferOwn(rows: readonly IntegrationRow[], userId: string): IntegrationRow | null {
+  return rows.find((row) => row.ownerId === userId) ?? rows[0] ?? null;
 }
 
 export async function findOwnIntegration(tx: Tx, userId: string, name: string): Promise<IntegrationRow | null> {
@@ -168,14 +171,15 @@ export async function currentInstall(tx: Tx, userId: string, integrationId: stri
 
 export async function upsertInstall(
   tx: Tx,
-  input: { userId: string; integrationId: string; versionId: string; now: Date },
+  input: { userId: string; integrationId: string; versionId: string; now: Date; enable: boolean },
 ): Promise<void> {
+  const { enable, ...row } = input;
   await tx
     .insert(integrationInstalls)
-    .values({ ...input, enabled: true, installedAt: input.now })
+    .values({ ...row, enabled: true, installedAt: input.now })
     .onConflictDoUpdate({
       target: [integrationInstalls.userId, integrationInstalls.integrationId],
-      set: { versionId: input.versionId, enabled: true, installedAt: input.now },
+      set: { versionId: input.versionId, installedAt: input.now, ...(enable ? { enabled: true } : {}) },
     });
 }
 

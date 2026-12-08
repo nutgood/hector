@@ -3,6 +3,9 @@ import {
   addsPermissions,
   describeManifest,
   type IntegrationInstallPayload,
+  type IntegrationManifest,
+  type IntegrationSourceKind,
+  type OAuthProvider,
   permissionsOf,
   secretsOf,
   toolsOf,
@@ -12,14 +15,17 @@ import type { UserContext } from '../http/env';
 import { archiveApprovalBlockers } from '../inbox/approvals';
 import { deliverNewItem } from '../inbox/dispatch';
 import { pendingCutoff } from '../tools/approvals';
+import type { CatalogEntry } from './catalog';
 import {
   currentInstall,
   ensureOwnIntegration,
   findVersion,
-  findVisibleIntegration,
+  findVisibleIntegrations,
   type InstallRow,
   type IntegrationRow,
   insertVersion,
+  listInstalls,
+  listVersions,
   upsertInstall,
   type VersionWithFiles,
 } from './store';
@@ -27,6 +33,7 @@ import {
 export interface IntegrationTarget {
   integration: IntegrationRow;
   version: VersionWithFiles;
+  source: IntegrationSourceKind;
 }
 
 export interface VersionRef {
@@ -34,12 +41,24 @@ export interface VersionRef {
   version?: string | undefined;
 }
 
-async function adoptCatalogEntry(deps: Deps, tx: Tx, auth: UserContext, name: string, ref: VersionRef) {
-  const entry = deps.catalog?.find((candidate) => candidate.manifest.name === name);
-  if (entry === undefined || ref.id !== undefined) return null;
+function sourceOf(integration: IntegrationRow, userId: string): 'own' | 'household' {
+  return integration.ownerId === userId ? 'own' : 'household';
+}
+
+function catalogEntry(deps: Deps, name: string): CatalogEntry | undefined {
+  return deps.catalog?.find((candidate) => candidate.manifest.name === name);
+}
+
+async function adoptCatalogEntry(
+  deps: Deps,
+  tx: Tx,
+  auth: UserContext,
+  entry: CatalogEntry,
+  ref: VersionRef,
+): Promise<IntegrationTarget | null> {
   if (ref.version !== undefined && ref.version !== entry.manifest.version) return null;
   const now = deps.clock.now();
-  const integration = await ensureOwnIntegration(tx, auth.userId, name, now);
+  const integration = await ensureOwnIntegration(tx, auth.userId, entry.manifest.name, now);
   await insertVersion(tx, {
     integrationId: integration.id,
     manifest: entry.manifest,
@@ -48,7 +67,30 @@ async function adoptCatalogEntry(deps: Deps, tx: Tx, auth: UserContext, name: st
     now,
   });
   const version = await findVersion(tx, integration.id, { version: entry.manifest.version });
-  return version === null ? null : { integration, version };
+  return version === null ? null : { integration, version, source: 'catalog' };
+}
+
+async function withVersion(
+  tx: Tx,
+  integration: IntegrationRow,
+  ref: VersionRef,
+  source: IntegrationSourceKind,
+): Promise<IntegrationTarget | null> {
+  const version = await findVersion(tx, integration.id, ref);
+  return version === null ? null : { integration, version, source };
+}
+
+async function targetByVersionId(
+  tx: Tx,
+  userId: string,
+  rows: readonly IntegrationRow[],
+  id: string,
+): Promise<IntegrationTarget | null> {
+  for (const integration of rows) {
+    const target = await withVersion(tx, integration, { id }, sourceOf(integration, userId));
+    if (target !== null) return target;
+  }
+  return null;
 }
 
 export async function resolveTarget(
@@ -56,13 +98,50 @@ export async function resolveTarget(
   auth: UserContext,
   name: string,
   ref: VersionRef = {},
+  source?: IntegrationSourceKind,
 ): Promise<IntegrationTarget | null> {
   return withUser(deps.db.app, auth, async (tx) => {
-    const integration = await findVisibleIntegration(tx, auth.userId, name);
-    if (integration === null) return adoptCatalogEntry(deps, tx, auth, name, ref);
-    const version = await findVersion(tx, integration.id, ref);
-    return version === null ? null : { integration, version };
+    const rows = await findVisibleIntegrations(tx, name);
+    if (ref.id !== undefined) return targetByVersionId(tx, auth.userId, rows, ref.id);
+    const own = rows.find((row) => row.ownerId === auth.userId);
+    const household = rows.find((row) => row.ownerId !== auth.userId);
+    const entry = catalogEntry(deps, name);
+    const pick = source ?? (own !== undefined ? 'own' : entry !== undefined ? 'catalog' : 'household');
+    if (pick === 'own') return own === undefined ? null : withVersion(tx, own, ref, 'own');
+    if (pick === 'catalog') return entry === undefined ? null : adoptCatalogEntry(deps, tx, auth, entry, ref);
+    return household === undefined ? null : withVersion(tx, household, ref, 'household');
   });
+}
+
+async function latestManifest(tx: Tx, integration: IntegrationRow | undefined): Promise<IntegrationManifest | null> {
+  if (integration === undefined) return null;
+  return (await listVersions(tx, integration.id))[0]?.manifest ?? null;
+}
+
+export async function manifestOAuthProvider(
+  deps: Deps,
+  auth: UserContext,
+  integrationName: string,
+  secretName: string,
+): Promise<OAuthProvider | null> {
+  const manifest = await withUser(deps.db.app, auth, async (tx) => {
+    const installed = (await listInstalls(tx, auth.userId)).find((row) => row.integration.name === integrationName);
+    if (installed !== undefined) return installed.version.manifest;
+    const rows = await findVisibleIntegrations(tx, integrationName);
+    const own = await latestManifest(
+      tx,
+      rows.find((row) => row.ownerId === auth.userId),
+    );
+    if (own !== null) return own;
+    const entry = catalogEntry(deps, integrationName);
+    if (entry !== undefined) return entry.manifest;
+    return latestManifest(
+      tx,
+      rows.find((row) => row.ownerId !== auth.userId),
+    );
+  });
+  const declared = manifest?.secrets.filter((secret) => secret.oauth !== undefined) ?? [];
+  return (declared.find((secret) => secret.name === secretName) ?? declared[0])?.oauth ?? null;
 }
 
 export function installPayload(target: IntegrationTarget, installed: InstallRow | null): IntegrationInstallPayload {
@@ -82,6 +161,8 @@ export function installPayload(target: IntegrationTarget, installed: InstallRow 
       installed === null ? null : permissionsOf(installed.version.manifest),
       permissions,
     ),
+    source: target.source,
+    ownerName: target.source === 'catalog' ? null : target.integration.ownerName,
   };
 }
 
@@ -89,14 +170,28 @@ export async function installedFor(deps: Deps, auth: UserContext, integrationId:
   return withUser(deps.db.app, auth, (tx) => currentInstall(tx, auth.userId, integrationId));
 }
 
-export async function applyInstall(deps: Deps, auth: UserContext, target: IntegrationTarget): Promise<void> {
-  const resolved = await withUser(deps.db.app, auth, async (tx) => {
+export async function installNameTaken(deps: Deps, auth: UserContext, target: IntegrationTarget): Promise<boolean> {
+  const installs = await withUser(deps.db.app, auth, (tx) => listInstalls(tx, auth.userId));
+  return installs.some(
+    (row) => row.integration.name === target.integration.name && row.integration.id !== target.integration.id,
+  );
+}
+
+export async function applyInstall(
+  deps: Deps,
+  auth: UserContext,
+  target: IntegrationTarget,
+  options: { enable: boolean },
+): Promise<void> {
+  const { resolved, versionChanged } = await withUser(deps.db.app, auth, async (tx) => {
     const now = deps.clock.now();
+    const previous = await currentInstall(tx, auth.userId, target.integration.id);
     await upsertInstall(tx, {
       userId: auth.userId,
       integrationId: target.integration.id,
       versionId: target.version.id,
       now,
+      enable: options.enable,
     });
     const rows = await tx
       .update(approvals)
@@ -112,7 +207,7 @@ export async function applyInstall(deps: Deps, auth: UserContext, target: Integr
       .returning({ id: approvals.id });
     const ids = rows.map((row) => row.id);
     await archiveApprovalBlockers(tx, ids, now);
-    return ids;
+    return { resolved: ids, versionChanged: previous?.version.id !== target.version.id };
   });
   await deps.audit.write({
     action: 'integration.install',
@@ -120,7 +215,12 @@ export async function applyInstall(deps: Deps, auth: UserContext, target: Integr
     subjectUserId: auth.userId,
     data: { name: target.integration.name, version: target.version.version, versionId: target.version.id },
   });
+  if (versionChanged) await stopIntegrationPod(deps, auth, target.integration);
   for (const approvalId of resolved) deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId });
+}
+
+export async function stopIntegrationPod(deps: Deps, auth: UserContext, integration: IntegrationRow): Promise<void> {
+  await deps.integrationPods?.stop({ userId: auth.userId, integrationId: integration.id, name: integration.name });
 }
 
 export async function auditPublish(deps: Deps, auth: UserContext, name: string, published: boolean): Promise<void> {

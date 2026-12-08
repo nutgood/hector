@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLogger, FakeClock, importSecretKey, seal, systemClock } from '@hector/core';
 import { and, egressTokens, eq, inboxItems, integrations, isNull, runners, secrets, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
@@ -34,6 +35,7 @@ import { RunnerConfig } from './config';
 import { runRunner } from './runner/loop';
 
 const TIMEOUT_MS = 90_000;
+const FIXTURE_CATALOG_DIR = fileURLToPath(new URL('./test-fixtures/integrations/', import.meta.url));
 const NAMESPACE = 'hector-sandbox';
 const TARGET_HOST = 'httpbin.org';
 const OWNER_TOKEN = 'owner-echo-token-31415926';
@@ -206,7 +208,7 @@ async function results(actor: Actor, threadId: string): Promise<Part[]> {
 
 function echoEntry(): CatalogEntry {
   const entry = catalog.find((candidate) => candidate.manifest.name === 'echo-http');
-  if (entry === undefined) throw new Error('echo-http is missing from the catalog');
+  if (entry === undefined) throw new Error('echo-http is missing from the test fixtures');
   return entry;
 }
 
@@ -239,7 +241,7 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   root = await realpath(await mkdtemp(join(tmpdir(), 'hector-integrations-itest-')));
   const logger = createLogger({ logLevel: 'error', logFormat: 'json' }, { write: () => undefined });
-  catalog = await loadCatalog(defaultCatalogDir(), logger);
+  catalog = [...(await loadCatalog(defaultCatalogDir(), logger)), ...(await loadCatalog(FIXTURE_CATALOG_DIR, logger))];
   const secretKey = await importSecretKey(testSecretKeyBase64);
 
   target = Bun.serve({
@@ -571,16 +573,23 @@ test(
     const list = await json<{ items: { name: string; source: string }[] }>(
       await request(member, '/api/v1/integrations'),
     );
-    expect(list.items.filter((item) => item.name === 'echo-http').map((item) => item.source)).toEqual(['household']);
-    expect(list.items.find((item) => item.name === 'echo-http')).toMatchObject({
+    expect(list.items.filter((item) => item.name === 'echo-http').map((item) => item.source)).toEqual([
+      'household',
+      'catalog',
+    ]);
+    expect(list.items.find((item) => item.name === 'echo-http' && item.source === 'household')).toMatchObject({
       ownerName: 'Robin',
       installed: null,
     });
 
-    const install = await turn(member, [toolCall('mi', 'integration_install', { name: 'echo-http' })]);
+    const install = await turn(member, [
+      toolCall('mi', 'integration_install', { name: 'echo-http', source: 'household' }),
+    ]);
     const ask = await install.stream.until('approval-request');
-    const payload = z.object({ versionId: z.uuid(), version: z.string() }).parse(ask.payload);
-    expect(payload.version).toBe('1.1.0');
+    const payload = z
+      .object({ versionId: z.uuid(), version: z.string(), source: z.string(), ownerName: z.string() })
+      .parse(ask.payload);
+    expect(payload).toMatchObject({ version: '1.1.0', source: 'household' });
     await json(
       await request(member, '/api/v1/integrations/echo-http/install', {
         method: 'POST',

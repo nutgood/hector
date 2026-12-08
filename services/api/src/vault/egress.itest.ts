@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import net from 'node:net';
+import tls from 'node:tls';
 import { createLogger, FakeClock, importSecretKey, seal } from '@hector/core';
 import { auditEvents, egressTokens, eq, secrets } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
@@ -516,6 +517,72 @@ test(
   },
   TIMEOUT_MS,
 );
+
+async function capturedClientHello(servername: string): Promise<Buffer> {
+  return await new Promise<Buffer>((resolve, reject) => {
+    const capture = net.createServer((socket) => {
+      socket.once('data', (data: Buffer) => {
+        socket.destroy();
+        capture.close();
+        resolve(data);
+      });
+    });
+    capture.on('error', reject);
+    capture.listen(0, LOCAL_HOST, () => {
+      const address = capture.address();
+      if (address === null || typeof address === 'string') return reject(new Error('no port'));
+      tls.connect({ host: LOCAL_HOST, port: address.port, servername }).on('error', () => undefined);
+    });
+  });
+}
+
+async function tunnelWith(authority: string, token: string, payload: Buffer): Promise<TunnelResult> {
+  const socket = net.connect(egress.port, LOCAL_HOST);
+  let buffer = '';
+  let status = '';
+  return await new Promise<TunnelResult>((resolve, reject) => {
+    socket.on('error', reject);
+    socket.on('connect', () => {
+      socket.write(
+        `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\nProxy-Authorization: Bearer ${token}\r\n\r\n`,
+      );
+    });
+    socket.on('data', (data) => {
+      buffer += data.toString('latin1');
+      if (status === '' && buffer.includes('\r\n\r\n')) {
+        status = buffer.split('\r\n')[0] ?? '';
+        buffer = buffer.slice(buffer.indexOf('\r\n\r\n') + 4);
+        if (status.includes(' 200 ')) socket.write(payload);
+      }
+    });
+    socket.on('close', () => resolve({ status, response: buffer }));
+  });
+}
+
+const TLS_HOST = 'tls.example.com';
+
+const sniRefusals: Record<string, () => Promise<Buffer>> = {
+  'a ClientHello naming another host': () => capturedClientHello('evil.example.net'),
+  'a ClientHello without a server name': () => capturedClientHello(''),
+  'plain http instead of tls': async () => Buffer.from(`GET / HTTP/1.1\r\nHost: ${TLS_HOST}\r\n\r\n`),
+};
+
+for (const [name, payload] of Object.entries(sniRefusals)) {
+  test(
+    `CONNECT closes the tunnel before dialling upstream on ${name}`,
+    async () => {
+      const token = await tokenFor(aliceId, [TLS_HOST]);
+      const logsBefore = logs.length;
+      const result = await tunnelWith(`${TLS_HOST}:443`, token, await payload());
+      expect(result).toEqual({ status: 'HTTP/1.1 200 Connection Established', response: '' });
+      const written = logs.slice(logsBefore).map((line) => JSON.parse(line) as { msg: string; host?: string });
+      expect(written.filter((line) => line.host === TLS_HOST).map((line) => line.msg)).toEqual([
+        'egress tunnel refused: tls server name',
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+}
 
 const tunnelRefusals: Record<
   string,

@@ -538,7 +538,7 @@ function integrationPod(userId: string): string {
       'get',
       'pods',
       '-l',
-      `hector.io/role=integration,hector.io/integration=fastmail-calendar,hector.io/user-id=${userId}`,
+      `hector.io/role=integration,hector.io/user-id=${userId}`,
       '-o',
       'jsonpath={.items[0].metadata.name}',
     ]);

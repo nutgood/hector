@@ -54,6 +54,7 @@ export interface SandboxConfig {
   namespace: string;
   image: string | undefined;
   storageClass: string | undefined;
+  browserTestOrigins: string[];
 }
 
 export type Command = 'serve' | 'migrate' | 'admin' | 'broker' | 'egress';
@@ -196,6 +197,12 @@ const envSchema = z
       .default('hector-sandbox'),
     HECTOR_SANDBOX_IMAGE: z.string().optional(),
     HECTOR_SANDBOX_STORAGE_CLASS: z.string().optional(),
+    HECTOR_SANDBOX_BROWSER_TEST_ORIGINS: z
+      .string()
+      .default('')
+      .refine((value) => splitProxies(value).every(isBareOrigin), {
+        error: 'must be a comma-separated list of origins',
+      }),
     HECTOR_VAPID_PUBLIC_KEY: base64UrlBytes(65).optional(),
     HECTOR_VAPID_PRIVATE_KEY: base64UrlBytes(32).optional(),
     HECTOR_VAPID_SUBJECT: z.string().refine(isVapidSubject, { error: 'must be a mailto: or https: URL' }).optional(),
@@ -304,6 +311,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       namespace: raw.HECTOR_SANDBOX_NAMESPACE,
       image: raw.HECTOR_SANDBOX_IMAGE,
       storageClass: raw.HECTOR_SANDBOX_STORAGE_CLASS,
+      browserTestOrigins: splitProxies(raw.HECTOR_SANDBOX_BROWSER_TEST_ORIGINS).map((origin) => new URL(origin).origin),
     },
     push: {
       vapid:

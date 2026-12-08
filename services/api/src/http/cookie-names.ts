@@ -14,6 +14,10 @@ export function refreshCookieName(config: Config): string {
   return prefixed(config, 'hector_rt');
 }
 
+export function oauthStateCookieName(config: Config): string {
+  return prefixed(config, 'hector_oauth');
+}
+
 export const SESSION_COOKIE_NAMES: readonly string[] = [
   `${hostPrefix}hector_at`,
   `${hostPrefix}hector_rt`,

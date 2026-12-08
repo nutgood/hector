@@ -154,6 +154,8 @@ function PendingCard({ approvalId, request, cancelling, onCancel, onSettled }: S
   const handle = secretHandle(request.name);
   const oauth = request.kind === 'oauth';
   const providerHost = request.oauth === undefined ? null : hostOf(request.oauth.authorizeUrl);
+  const tokenHost = request.oauth === undefined ? null : hostOf(request.oauth.tokenUrl);
+  const tokenNote = tokenHost === null || tokenHost === providerHost ? '' : ` Hector then talks to ${tokenHost}.`;
   const body = answerBody(request, values);
 
   useEffect(() => {
@@ -206,7 +208,7 @@ function PendingCard({ approvalId, request, cancelling, onCancel, onSettled }: S
       if (Platform.OS === 'web') {
         await Linking.openURL(`${sameOriginBaseUrl()}${oauthStartPath(approvalId)}`);
       } else {
-        await WebBrowser.openBrowserAsync(await startOAuth(api, approvalId));
+        await WebBrowser.openAuthSessionAsync(await startOAuth(api, approvalId), null);
       }
       setConnecting(true);
       if (pollTimer.current !== null) {
@@ -333,7 +335,7 @@ function PendingCard({ approvalId, request, cancelling, onCancel, onSettled }: S
         {oauth ? (
           <View style={{ gap: space.sm }}>
             <Text variant="small" tone="ink2">
-              {`Connect opens ${providerHost ?? 'the provider'} in your browser. Sign in there and allow access; this card updates when you're done.`}
+              {`Connect opens ${providerHost ?? 'the provider'} in your browser. Sign in there and allow access; this card updates when you're done.${tokenNote}`}
             </Text>
             {connecting ? (
               <Text variant="meta" tone="ink3">

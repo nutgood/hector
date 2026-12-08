@@ -21,6 +21,7 @@ export const BrowserConfig = z.strictObject({
   enabled: z.boolean(),
   executable: z.string().min(1).optional(),
   headless: z.boolean().optional(),
+  trustedOrigins: z.array(z.url()).optional(),
 });
 export type BrowserConfig = z.infer<typeof BrowserConfig>;
 

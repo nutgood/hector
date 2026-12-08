@@ -2494,7 +2494,7 @@
                                       },
                                       "name": {
                                         "type": "string",
-                                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                        "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                                       },
                                       "version": {
                                         "type": "string",
@@ -2626,6 +2626,20 @@
                                       },
                                       "addsPermissions": {
                                         "type": "boolean"
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "own",
+                                          "household",
+                                          "catalog"
+                                        ]
+                                      },
+                                      "ownerName": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
@@ -2705,7 +2719,7 @@
                                       },
                                       "integration": {
                                         "type": "string",
-                                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                        "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                                       },
                                       "oauth": {
                                         "type": "object",
@@ -2974,7 +2988,7 @@
                                     },
                                     "name": {
                                       "type": "string",
-                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                                     },
                                     "version": {
                                       "type": "string",
@@ -3106,6 +3120,20 @@
                                     },
                                     "addsPermissions": {
                                       "type": "boolean"
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "own",
+                                        "household",
+                                        "catalog"
+                                      ]
+                                    },
+                                    "ownerName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -3185,7 +3213,7 @@
                                     },
                                     "integration": {
                                       "type": "string",
-                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                                     },
                                     "oauth": {
                                       "type": "object",
@@ -5517,7 +5545,7 @@
                         "properties": {
                           "name": {
                             "type": "string",
-                            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                           },
                           "source": {
                             "type": "string",
@@ -5814,7 +5842,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
             }
           }
         ],
@@ -5850,7 +5878,7 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                         },
                         "source": {
                           "type": "string",
@@ -6174,7 +6202,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
             }
           }
         ],
@@ -6237,7 +6265,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
             }
           }
         ],
@@ -6272,7 +6300,7 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                         },
                         "source": {
                           "type": "string",
@@ -6562,6 +6590,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "409 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -6588,7 +6626,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
             }
           }
         ],
@@ -6767,7 +6805,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
             }
           },
           {
@@ -10701,27 +10739,29 @@
     "/api/v1/oauth/start": {
       "get": {
         "operationId": "oauthStart",
-        "summary": "Start the OAuth connect flow for a pending OAuth credential card",
+        "summary": "Start the OAuth connect flow in this browser, with a session or a one-time start token",
         "tags": [
           "secrets"
         ],
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
+        "security": [],
         "parameters": [
           {
             "name": "approval",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
             }
           }
         ],
@@ -10768,12 +10808,22 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "429 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       },
       "post": {
         "operationId": "oauthStartUrl",
-        "summary": "Start the OAuth connect flow and return the provider authorization URL",
+        "summary": "Return a one-time start URL to open the OAuth connect flow in a browser without a session",
         "tags": [
           "secrets"
         ],
@@ -10808,7 +10858,7 @@
         },
         "responses": {
           "200": {
-            "description": "The provider authorization URL",
+            "description": "The one-time start URL",
             "content": {
               "application/json": {
                 "schema": {
@@ -13102,7 +13152,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                     }
                   }
                 },
@@ -14491,7 +14541,7 @@
                                     },
                                     "name": {
                                       "type": "string",
-                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                                     },
                                     "version": {
                                       "type": "string",
@@ -14623,6 +14673,20 @@
                                     },
                                     "addsPermissions": {
                                       "type": "boolean"
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "own",
+                                        "household",
+                                        "catalog"
+                                      ]
+                                    },
+                                    "ownerName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -14702,7 +14766,7 @@
                                     },
                                     "integration": {
                                       "type": "string",
-                                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$"
                                     },
                                     "oauth": {
                                       "type": "object",
