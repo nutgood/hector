@@ -31,6 +31,7 @@ export interface SandboxManager {
   bind(input: { ownerId: string; threadId: string }): Promise<string>;
   ensureRunning(runnerId: string, signal?: AbortSignal): Promise<void>;
   destroyForThread(input: { ownerId: string; threadId: string }): Promise<void>;
+  stopPod(runnerId: string): Promise<void>;
 }
 
 export interface SandboxManagerOptions extends SandboxSpec {
@@ -250,11 +251,15 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     throw unavailable();
   }
 
-  async function removeResources(runnerId: string): Promise<void> {
+  async function stopPod(runnerId: string): Promise<void> {
     const name = sandboxName(runnerId);
     await k8s.delete('pods', namespace, name);
     await k8s.delete('secrets', namespace, name);
-    await k8s.delete('persistentvolumeclaims', namespace, name);
+  }
+
+  async function removeResources(runnerId: string): Promise<void> {
+    await stopPod(runnerId);
+    await k8s.delete('persistentvolumeclaims', namespace, sandboxName(runnerId));
   }
 
   return {
@@ -293,5 +298,6 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
         }
       }
     },
+    stopPod,
   };
 }

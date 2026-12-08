@@ -168,4 +168,31 @@ describe('dispatcher', () => {
     ]);
     await rm(dir, { recursive: true, force: true });
   });
+
+  test('a base64 fs.read streams binary files in frames under the limit', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hector-dispatch-'));
+    const bytes = Buffer.from(Array.from({ length: 1_300_000 }, (_, index) => index % 256));
+    await writeFile(join(dir, 'chart.png'), bytes);
+    const scoped = createPathResolver(createPathPolicy({ allowedDirs: [dir], home, sandbox: true }), home);
+    const reader = createDispatcher({
+      resolver: scoped,
+      capabilities: ['fs'],
+      envAllowlist: [],
+      processEnv: {},
+      log: () => undefined,
+    });
+    const sent: { type: string; stream?: string; data?: string; ok?: boolean; value?: unknown }[] = [];
+    await reader.handle({ v: 1, id: 'r3', type: 'fs.read', path: 'chart.png', encoding: 'base64' }, (frame) =>
+      sent.push(frame as (typeof sent)[number]),
+    );
+    const chunks = sent.filter((frame) => frame.type === 'chunk');
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(chunk.stream).toBe('body');
+      expect(Buffer.byteLength(JSON.stringify(chunk))).toBeLessThan(MAX_FRAME_BYTES);
+    }
+    expect(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk.data ?? '', 'base64')))).toEqual(bytes);
+    expect(sent.at(-1)).toMatchObject({ type: 'result', ok: true, value: { size: bytes.length } });
+    await rm(dir, { recursive: true, force: true });
+  });
 });

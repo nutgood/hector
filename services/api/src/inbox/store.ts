@@ -10,7 +10,7 @@ import {
   InboxPriority,
 } from '@hector/protocol';
 import { z } from 'zod';
-import { appendFeedbackPreference } from './feedback';
+import { appendFeedbackPreference, feedbackPath } from './feedback';
 
 type InboxRow = typeof inboxItems.$inferSelect;
 
@@ -111,7 +111,7 @@ export async function patchInboxItem(
   now: Date,
 ): Promise<PatchedInboxItem> {
   const previousRows = await tx
-    .select({ feedback: inboxItems.feedback, title: inboxItems.title })
+    .select({ feedback: inboxItems.feedback, title: inboxItems.title, kind: inboxItems.kind })
     .from(inboxItems)
     .where(eq(inboxItems.id, id))
     .limit(1)
@@ -132,7 +132,13 @@ export async function patchInboxItem(
   if (feedback === undefined || feedback === null || feedback === previous.feedback) {
     return { item: toInboxItem(row), preferencesFileId: null };
   }
-  const file = await appendFeedbackPreference(tx, { userId, feedback, title: previous.title, now });
+  const file = await appendFeedbackPreference(tx, {
+    userId,
+    feedback,
+    title: previous.title,
+    now,
+    path: feedbackPath(InboxItemKind.parse(previous.kind)),
+  });
   return { item: toInboxItem(row), preferencesFileId: file.id };
 }
 

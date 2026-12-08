@@ -2,10 +2,13 @@ import {
   type ChatMessage,
   type ModelRef,
   type ProviderConfig,
+  type ProviderErrorInfo,
   runToolLoop,
   type TokenUsage,
   type ToolImage,
   type ToolLoopEvent,
+  type ToolLoopResult,
+  type ToolLoopStopReason,
 } from '@hector/agent-core';
 import { eq, messages, threads, withUser } from '@hector/db';
 import { type MessagePart, type StreamEvent, ToolThumbnail } from '@hector/protocol';
@@ -86,6 +89,8 @@ export interface TurnOutcome {
   status: MessageStatusValue;
   error: string | null;
   parts?: MessagePart[];
+  steps?: number;
+  spent?: TokenUsage;
 }
 
 interface FinalizeArgs {
@@ -243,6 +248,28 @@ export interface RunTurnArgs {
   signal: AbortSignal;
   emit(event: StreamEvent): void;
   tools: TurnTools;
+  systemSuffix?: string;
+  maxSteps?: number;
+  wrapUp?: WrapUp;
+}
+
+export interface WrapUp {
+  prompt: string;
+  signalAfter(stopReason: ToolLoopStopReason): AbortSignal | null;
+}
+
+const WRAP_UP_TOOLS_OFF = { output: { error: 'Tools are off for the write-up' }, isError: true };
+
+function toolMessageCount(messages: ChatMessage[]): number {
+  return messages.filter((message) => message.role === 'tool').length;
+}
+
+function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    inputTokens: a.inputTokens === null && b.inputTokens === null ? null : (a.inputTokens ?? 0) + (b.inputTokens ?? 0),
+    outputTokens:
+      a.outputTokens === null && b.outputTokens === null ? null : (a.outputTokens ?? 0) + (b.outputTokens ?? 0),
+  };
 }
 
 export async function runTurn(args: RunTurnArgs): Promise<TurnOutcome> {
@@ -256,23 +283,18 @@ export async function runTurn(args: RunTurnArgs): Promise<TurnOutcome> {
   let progress = Promise.resolve();
   const parts: MessagePart[] = [];
   let started = false;
+  let steps: number | undefined;
+  let spent: TokenUsage | undefined;
+  const maxSteps = args.maxSteps ?? deps.config.maxToolSteps;
   try {
-    const system = withBrowserGuidance(await buildSystemPrompt(deps, auth, args.query), args.tools.definitions);
-    const result = await runToolLoop({
+    const recalled = withBrowserGuidance(await buildSystemPrompt(deps, auth, args.query), args.tools.definitions);
+    const system = args.systemSuffix === undefined ? recalled : `${recalled}\n\n${args.systemSuffix}`;
+    const loop = {
       chain: args.chain,
       providers: modelConfigs(deps, args.providers),
       system,
-      messages: args.history,
       tools: args.tools.definitions.map((tool) => tool.spec),
-      executeTool: createToolExecutor(
-        deps,
-        auth,
-        { ...args.tools, threadId: args.threadId, messageId: args.assistantId },
-        { signal, emit: args.emit },
-      ),
-      maxSteps: deps.config.maxToolSteps,
-      signal,
-      onProviderError: (info) =>
+      onProviderError: (info: ProviderErrorInfo) =>
         deps.logger.warn({ model: info.model, status: info.status, name: info.name }, 'chat provider error'),
       onEvent: (event: ToolLoopEvent) => {
         if (event.type === 'start') {
@@ -312,12 +334,49 @@ export async function runTurn(args: RunTurnArgs): Promise<TurnOutcome> {
           args.emit(event);
         }
       },
+    };
+    const worked = await runToolLoop({
+      ...loop,
+      messages: args.history,
+      executeTool: createToolExecutor(
+        deps,
+        auth,
+        { ...args.tools, threadId: args.threadId, messageId: args.assistantId },
+        { signal, emit: args.emit },
+      ),
+      maxSteps,
+      signal,
     });
+    steps = toolMessageCount(worked.messages) - toolMessageCount(args.history);
+    spent = worked.usage;
+    const wrapSignal = args.wrapUp?.signalAfter(worked.stopReason) ?? null;
+    let result: ToolLoopResult = worked;
+    if (args.wrapUp !== undefined && wrapSignal !== null) {
+      if (content !== '' && !content.endsWith('\n')) {
+        content += '\n\n';
+        parts.push({ type: 'text', text: '\n\n' });
+      }
+      const wrapped = await runToolLoop({
+        ...loop,
+        messages: [...worked.messages, { role: 'user', content: args.wrapUp.prompt, attachments: [] }],
+        toolChoice: 'none',
+        executeTool: async () => WRAP_UP_TOOLS_OFF,
+        maxSteps: 1,
+        signal: wrapSignal,
+      });
+      spent = addUsage(worked.usage, wrapped.usage);
+      result = {
+        ...wrapped,
+        finalModel: wrapped.finalModel ?? worked.finalModel,
+        usage: spent,
+        stopReason: wrapped.stopReason === 'max-steps' ? 'stop' : wrapped.stopReason,
+      };
+    }
     model = result.finalModel;
     usage = result.stopReason === 'stop' || result.stopReason === 'max-steps' ? result.usage : null;
     status = result.stopReason === 'error' ? 'error' : result.stopReason === 'aborted' ? 'cancelled' : 'complete';
     if (result.stopReason === 'max-steps') {
-      const note = `Stopped after ${deps.config.maxToolSteps} tool steps. Say "continue" to keep going.`;
+      const note = `Stopped after ${maxSteps} tool steps. Say "continue" to keep going.`;
       content += note;
       parts.push({ type: 'text', text: note });
       args.emit({ type: 'delta', text: note });
@@ -335,5 +394,5 @@ export async function runTurn(args: RunTurnArgs): Promise<TurnOutcome> {
   } catch {
     deps.logger.error({ threadId: args.threadId, userId: auth.userId }, 'chat turn finalize failed');
   }
-  return { content, model, usage, status, error, parts };
+  return { content, model, usage, status, error, parts, steps, spent };
 }

@@ -44,7 +44,8 @@ export const inboxRouteSpecs = defineRoutes([
     method: 'patch',
     path: '/api/v1/inbox/:id',
     operationId: 'inboxPatch',
-    summary: 'Mark an inbox item read or archived, or set its feedback; new feedback is noted in preferences.md',
+    summary:
+      'Mark an inbox item read or archived, or set its feedback; new feedback is noted in preferences.md (interests.md for Pursuits)',
     tag: 'inbox',
     auth: 'session',
     request: { params: IdParam, body: InboxPatch },

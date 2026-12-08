@@ -32,6 +32,7 @@ export async function runToolLoop(input: {
   system: string;
   messages: ChatMessage[];
   tools?: ToolSpec[];
+  toolChoice?: 'none';
   executeTool: (call: ToolCallRequest) => Promise<ToolResult>;
   maxSteps: number;
   signal: AbortSignal;
@@ -63,6 +64,7 @@ export async function runToolLoop(input: {
       messages,
       signal: input.signal,
       tools: input.tools,
+      toolChoice: input.toolChoice,
       fetch: input.fetch,
       onProviderError: input.onProviderError,
     })) {

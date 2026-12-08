@@ -30,7 +30,7 @@ const shellInput = z.object({
 const pathInput = z.object({ path: FsPath });
 const writeInput = pathInput.extend({ content: z.string().max(1024 * 1024), mode: z.enum(['replace', 'append']) });
 
-function resolvePath(base: string | null, path: string | undefined): string | null {
+export function resolvePath(base: string | null, path: string | undefined): string | null {
   if (path === undefined) return base;
   if (path.startsWith('/')) return posix.normalize(path);
   return base === null ? null : posix.resolve(base, path);

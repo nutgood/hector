@@ -5055,7 +5055,8 @@
                               "heartbeat",
                               "approval",
                               "system",
-                              "digest"
+                              "digest",
+                              "pursuit"
                             ]
                           },
                           "title": {
@@ -5249,7 +5250,7 @@
     "/api/v1/inbox/{id}": {
       "patch": {
         "operationId": "inboxPatch",
-        "summary": "Mark an inbox item read or archived, or set its feedback; new feedback is noted in preferences.md",
+        "summary": "Mark an inbox item read or archived, or set its feedback; new feedback is noted in preferences.md (interests.md for Pursuits)",
         "tags": [
           "inbox"
         ],
@@ -5330,7 +5331,8 @@
                             "heartbeat",
                             "approval",
                             "system",
-                            "digest"
+                            "digest",
+                            "pursuit"
                           ]
                         },
                         "title": {

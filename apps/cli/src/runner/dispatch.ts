@@ -3,7 +3,7 @@ import { PathError, type PathResolver } from '../paths';
 import type { BrowserHost } from './browser';
 import { runLive, sendInput } from './browser-live';
 import { runExec } from './exec';
-import { fsList, fsRead, fsWrite } from './fs';
+import { fsList, fsRead, fsReadBase64, fsWrite } from './fs';
 import { type Fetcher, type ModelEndpoint, runInfer } from './infer';
 import type { McpHost } from './mcp-host';
 import { failure, type Outcome } from './outcome';
@@ -98,6 +98,14 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
           })
         );
       case 'fs.read':
+        if (request.encoding === 'base64') {
+          return (
+            requires('fs') ??
+            fsReadBase64(deps.resolver, request.path, (data) =>
+              send({ v: 1, type: 'chunk', id: request.id, stream: 'body', data }),
+            )
+          );
+        }
         return requires('fs') ?? fsRead(deps.resolver, request.path);
       case 'fs.write':
         return requires('fs') ?? fsWrite(deps.resolver, request.path, request.content, request.mode);

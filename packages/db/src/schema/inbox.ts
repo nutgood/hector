@@ -79,7 +79,10 @@ export const inboxItems = pgTable(
       .where(sql`${t.archivedAt} is null`),
     index('inbox_items_approval_id_idx').on(t.approvalId),
     uniqueIndex('inbox_items_digest_slot_unique').on(t.userId, t.createdAt).where(sql`${t.kind} = 'digest'`),
-    check('inbox_items_kind_check', sql`${t.kind} in ('job', 'watch', 'heartbeat', 'approval', 'system', 'digest')`),
+    check(
+      'inbox_items_kind_check',
+      sql`${t.kind} in ('job', 'watch', 'heartbeat', 'approval', 'system', 'digest', 'pursuit')`,
+    ),
     check('inbox_items_priority_check', sql`${t.priority} in ('blocker', 'timely', 'normal')`),
     check('inbox_items_feedback_check', sql`${t.feedback} is null or ${t.feedback} in ('up', 'down')`),
   ],

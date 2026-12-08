@@ -1,0 +1,2 @@
+ALTER TABLE "inbox_items" DROP CONSTRAINT "inbox_items_kind_check";--> statement-breakpoint
+ALTER TABLE "inbox_items" ADD CONSTRAINT "inbox_items_kind_check" CHECK ("inbox_items"."kind" in ('job', 'watch', 'heartbeat', 'approval', 'system', 'digest', 'pursuit'));

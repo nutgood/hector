@@ -94,7 +94,12 @@ export const RunnerRequest = z.discriminatedUnion('type', [
     env: stringMap.optional(),
     timeoutMs: z.number().int().positive().max(1_800_000).default(120_000),
   }),
-  z.strictObject({ ...request, type: z.literal('fs.read'), path: z.string() }),
+  z.strictObject({
+    ...request,
+    type: z.literal('fs.read'),
+    path: z.string(),
+    encoding: z.literal('base64').optional(),
+  }),
   z.strictObject({ ...request, type: z.literal('fs.write'), path: z.string(), content: z.string(), mode: z.string() }),
   z.strictObject({ ...request, type: z.literal('fs.list'), path: z.string() }),
   z.strictObject({
@@ -126,7 +131,8 @@ export const InferHead = z.strictObject({
 export type InferHead = z.infer<typeof InferHead>;
 
 // For an infer request: one 'head' chunk (JSON-encoded InferHead) comes first, then 'body' chunks carrying base64 of
-// the raw response bytes, then an ok result with a null value. exec requests use 'stdout' and 'stderr' as plain text.
+// the raw response bytes, then an ok result with a null value. An fs.read with encoding 'base64' sends the file as
+// 'body' chunks of base64, then an ok result with its size. exec requests use 'stdout' and 'stderr' as plain text.
 // browser.live sends 'frame' chunks (base64 JPEG with meta) until it is cancelled.
 export const RunnerChunk = z.strictObject({
   ...request,

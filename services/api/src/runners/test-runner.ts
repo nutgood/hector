@@ -76,7 +76,13 @@ export function connectTestRunner(opts: TestRunnerOptions): TestRunner {
       opts.fs !== undefined &&
       (request.type === 'fs.read' || request.type === 'fs.write' || request.type === 'fs.list')
     ) {
-      send({ v: 1, type: 'result', id: request.id, ok: true, value: opts.fs(request) });
+      const value = opts.fs(request);
+      if (value instanceof Uint8Array) {
+        send({ v: 1, type: 'chunk', id: request.id, stream: 'body', data: Buffer.from(value).toString('base64') });
+        send({ v: 1, type: 'result', id: request.id, ok: true, value: { size: value.length } });
+      } else {
+        send({ v: 1, type: 'result', id: request.id, ok: true, value });
+      }
     }
   });
 

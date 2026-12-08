@@ -102,6 +102,27 @@ test('the tool input schema reaches the mock request as JSON Schema', async () =
   expect(wireTools[0]?.function?.parameters?.properties?.path?.type).toBe('string');
 });
 
+mock.setScript('tool-choice-probe', { deltas: ['summary'] });
+
+test('toolChoice none keeps the tools on the request but forbids calling them', async () => {
+  const result = await runToolLoop({
+    chain: [ref('tool-choice-probe')],
+    providers: providerMap(),
+    system: 'Write it up.',
+    messages: [userMessage('wrap up')],
+    tools: [readNote],
+    toolChoice: 'none',
+    executeTool: async () => ({ output: null, isError: true }),
+    maxSteps: 1,
+    signal: new AbortController().signal,
+    onEvent: () => undefined,
+  });
+  expect(result.stopReason).toBe('stop');
+  const body = mock.requestBody('tool-choice-probe', 0);
+  expect(body.tool_choice).toBe('none');
+  expect((body.tools as WireTool[])[0]?.function?.name).toBe('read_note');
+});
+
 test('runToolLoop executes the tool, feeds the result back, and persists the parts', async () => {
   const executed: ToolCallRequest[] = [];
   const events: ToolLoopEvent[] = [];

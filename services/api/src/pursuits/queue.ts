@@ -1,19 +1,22 @@
-import { and, eq, gte, inArray, pursuits, sql, users, withUser } from '@hector/db';
+import { HttpError } from '@hector/core';
+import { and, count, eq, gte, inArray, pursuits, sql, users, withUser } from '@hector/db';
+import type { Pursuit } from '@hector/protocol';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { notificationSettingsFrom } from '../inbox/settings';
 import { canQueue, type QueueRefusal, startOfLocalDay } from './limits';
 import { pursuitSettingsFrom, readPursuitInstanceSettings } from './settings';
+import { toPursuit } from './store';
 
 export interface QueuePursuitInput {
   title: string;
   goal: string;
   why: string;
-  parentId?: string;
+  parentId?: string | null;
   depth: number;
 }
 
-export type QueuePursuitResult = { ok: true; id: string } | { ok: false; reason: QueueRefusal };
+export type QueuePursuitResult = { ok: true; pursuit: Pursuit } | { ok: false; reason: QueueRefusal };
 
 export async function queuePursuit(
   deps: Deps,
@@ -22,6 +25,7 @@ export async function queuePursuit(
 ): Promise<QueuePursuitResult> {
   const now = deps.clock.now();
   return withUser(deps.db.app, user, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`pursuit-queue:${user.userId}`}, 0))`);
     const userRows = await tx
       .select({ settings: users.settings })
       .from(users)
@@ -29,18 +33,19 @@ export async function queuePursuit(
       .limit(1);
     const settings = userRows[0]?.settings ?? {};
     const dayStart = startOfLocalDay(now, notificationSettingsFrom(settings).timezone);
-    const counts = await tx
-      .select({
-        queuedOrRunning: sql<number>`count(*) filter (where ${inArray(pursuits.status, ['queued', 'running'])})::int`,
-        startedToday: sql<number>`count(*) filter (where ${gte(pursuits.createdAt, dayStart)})::int`,
-      })
+    const [active] = await tx
+      .select({ n: count() })
       .from(pursuits)
-      .where(eq(pursuits.userId, user.userId));
+      .where(and(eq(pursuits.userId, user.userId), inArray(pursuits.status, ['queued', 'running'])));
+    const [today] = await tx
+      .select({ n: count() })
+      .from(pursuits)
+      .where(and(eq(pursuits.userId, user.userId), gte(pursuits.createdAt, dayStart)));
     const decision = canQueue({
       settings: pursuitSettingsFrom(settings),
       instance: await readPursuitInstanceSettings(tx),
-      queuedOrRunning: counts[0]?.queuedOrRunning ?? 0,
-      startedToday: counts[0]?.startedToday ?? 0,
+      queuedOrRunning: active?.n ?? 0,
+      startedToday: today?.n ?? 0,
       depth: input.depth,
     });
     if (!decision.ok) return decision;
@@ -53,11 +58,12 @@ export async function queuePursuit(
         why: input.why,
         parentId: input.parentId ?? null,
         depth: input.depth,
+        createdAt: now,
       })
-      .returning({ id: pursuits.id });
+      .returning();
     const row = rows[0];
-    if (row === undefined) throw new Error('Pursuit insert returned no row');
-    return { ok: true, id: row.id };
+    if (row === undefined) throw new HttpError(500, 'internal', 'Pursuit insert returned no row');
+    return { ok: true, pursuit: toPursuit(row) };
   });
 }
 

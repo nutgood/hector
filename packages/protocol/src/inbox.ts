@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Timestamp } from './common';
 
-export const InboxItemKind = z.enum(['job', 'watch', 'heartbeat', 'approval', 'system', 'digest']);
+export const InboxItemKind = z.enum(['job', 'watch', 'heartbeat', 'approval', 'system', 'digest', 'pursuit']);
 export type InboxItemKind = z.infer<typeof InboxItemKind>;
 
 export const InboxPriority = z.enum(['blocker', 'timely', 'normal']);

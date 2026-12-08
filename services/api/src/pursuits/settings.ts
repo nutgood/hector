@@ -46,7 +46,7 @@ export function mergePursuitSettings(current: PursuitSettings, input: PursuitSet
   return PursuitSettings.parse({ ...current, ...changes });
 }
 
-export async function assertOwnPersonalRunner(tx: Tx, userId: string, runnerId: string): Promise<void> {
+export async function isOwnPersonalRunner(tx: Tx, userId: string, runnerId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: runners.id })
     .from(runners)
@@ -59,7 +59,13 @@ export async function assertOwnPersonalRunner(tx: Tx, userId: string, runnerId: 
       ),
     )
     .limit(1);
-  if (rows[0] === undefined) throw new HttpError(400, 'validation_failed', 'pursuitRunner must be one of your runners');
+  return rows[0] !== undefined;
+}
+
+export async function assertOwnPersonalRunner(tx: Tx, userId: string, runnerId: string): Promise<void> {
+  if (!(await isOwnPersonalRunner(tx, userId, runnerId))) {
+    throw new HttpError(400, 'validation_failed', 'pursuitRunner must be one of your runners');
+  }
 }
 
 export async function readPursuitInstanceSettings(tx: Tx): Promise<PursuitInstanceSettings> {

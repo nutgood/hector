@@ -45,6 +45,7 @@ export async function* streamChat(input: {
   messages: ChatMessage[];
   signal: AbortSignal;
   tools?: ToolSpec[];
+  toolChoice?: 'none';
   fetch?: typeof fetch;
   onProviderError?: (info: ProviderErrorInfo) => void;
 }): AsyncGenerator<StreamEvent> {
@@ -71,6 +72,7 @@ export async function* streamChat(input: {
         onError: () => {},
         stopWhen: isStepCount(1),
         ...(tools === undefined ? {} : { tools }),
+        ...(tools === undefined || input.toolChoice === undefined ? {} : { toolChoice: input.toolChoice }),
       });
       for await (const part of result.fullStream) {
         if (input.signal.aborted) return;
