@@ -247,7 +247,7 @@ export function PursuitsAdminScreen() {
               <StatusDot label="paused · nothing new starts until you resume" tone="danger" />
             ) : (
               <Text variant="meta" tone="ink2">
-                Stopped Pursuits still post a write-up of what they found.
+                Stopped Pursuits still post what they found. Queued ones wait and run once you resume.
               </Text>
             )}
             {error !== null ? (

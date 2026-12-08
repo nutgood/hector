@@ -25,6 +25,8 @@ its own thread and its own sandbox runner, stops at hard limits, and ends by pos
     `stopped`), `parent_id`, `depth`, `thread_id`, `runner_id`, `model`, `steps`, `usage` (tokens in/out),
     `deliverable_item_id`, `stop_requested_at`, `created_at`, `started_at`, `finished_at`, `error`.
   - The M4 scheduler tick also claims queued Pursuits (`SKIP LOCKED`), at most `maxRunning` (default 1) per user.
+  - A Pursuit started from a tainted turn is stored `created_tainted` and its run starts tainted (as jobs do, M4), so
+    the D33 taint guard still applies to its tier 3–4 tools.
   - Each run gets a new thread titled after the Pursuit and, by default, a **new sandbox runner** bound to that thread
     (D37). If the user's setting `pursuitRunner` names one of their own personal runners, it runs there instead, and
     the D33 rules (approvals, taint guard) apply as on any personal runner.
@@ -36,12 +38,12 @@ its own thread and its own sandbox runner, stops at hard limits, and ends by pos
   - **Memory:** the user's own personal memory and household memory, as in any of their turns. Never another member's
     personal memory (already true through RLS).
 - **D60 · Safeguards.**
-  - Hard limits per Pursuit: `maxSteps` (default 60 tool steps) and `maxMinutes` (default 30 wall-clock). Hitting one
+  - Hard limits per Pursuit: `maxSteps` (default 60 tool steps) and `maxMinutes` (default 30 wall-clock). The deadline is fixed per run at claim (`deadline_at`). Hitting one
     ends the turn, which then gets one final no-tools step to write up what it has.
   - **Stop:** the user's Stop button sets `stop_requested_at`; the running pod checks it every 5 s and aborts the turn.
     The deliverable still posts, saying it was stopped.
   - **Kill switch:** an admin instance setting `pursuitsPaused`. While set, nothing new starts or is claimed, and running
-    Pursuits are stopped. SPEC §10.4 "pause all agents" also pauses Pursuits.
+    Pursuits are stopped; queued ones stay queued and run after the pause is lifted. SPEC §10.4 "pause all agents" also pauses Pursuits.
   - **Usage log:** `steps`, `usage` and `model` per Pursuit; admins see every user's Pursuits with usage, users see
     their own.
 - **D61 · Deliverable.**
