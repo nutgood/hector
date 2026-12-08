@@ -192,3 +192,17 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository }}/hector-sandbox
           DIGEST: ${{ steps.build-sandbox.outputs.digest }}
         run: cosign sign --yes "$IMAGE@$DIGEST"
+      - if: github.ref == 'refs/heads/main'
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.2
+          install: true
+          cache: true
+      - name: publish chart
+        if: github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          mise run helm:publish

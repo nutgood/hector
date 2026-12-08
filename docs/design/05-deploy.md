@@ -63,6 +63,9 @@ Jobs:
 4. `kind`: `mise run kind:up && mise run kind:smoke`.
 5. `image` (push to `main` and `v*` tags only; needs 1–4): build multi-arch, push to `ghcr.io/<repo>/hector-server`,
    and sign keylessly with cosign (`id-token: write`, `packages: write` on this job only).
+   On `main` it also pushes the chart to `oci://ghcr.io/<repo>/charts/hector` as `<chart version>-main.<run number>`
+   with `appVersion: sha-<commit>`, so a deployment that follows the newest prerelease always gets a chart and
+   images from the same green commit (`mise run helm:publish`).
 
 ## Egress proxy (M4.5)
 

@@ -104,6 +104,18 @@ fi
 kind delete cluster --name hector
 '''
 
+[tasks."helm:publish"]
+description = "Push the chart for a main build to ghcr, pinned to that commit's images"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+base=$(sed -n 's/^version: //p' deploy/helm/hector/Chart.yaml)
+version="${base}-main.${GITHUB_RUN_NUMBER}"
+out=$(mktemp -d)
+helm package deploy/helm/hector --version "$version" --app-version "sha-${GITHUB_SHA}" -d "$out"
+helm push "$out/hector-${version}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY}/charts"
+'''
+
 [tasks."helm:check"]
 shell = "bash -c"
 run = '''
