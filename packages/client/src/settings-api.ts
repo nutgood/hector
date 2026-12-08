@@ -1,5 +1,4 @@
 import type {
-  AdminSettings,
   ChatProbeResult,
   CreateProviderRequest,
   Model,
@@ -55,7 +54,7 @@ export function parseModels(text: string): string[] {
     .filter((part) => part.length > 0);
 }
 
-export function validateProviderDraft(draft: ProviderDraft): string[] {
+export function validateProviderDraft(draft: Omit<ProviderDraft, 'modelsAuto'> & { modelsAuto?: boolean }): string[] {
   const problems: string[] = [];
   if (draft.name.length === 0) {
     problems.push('Name is required.');
@@ -74,23 +73,32 @@ function draftBody(draft: ProviderDraft) {
     name: draft.name,
     kind: draft.kind,
     models: draft.models,
-    modelsAuto: draft.modelsAuto,
     enabled: draft.enabled,
+    ...(draft.modelsAuto ? { modelsAuto: true } : {}),
     ...(draft.kind === 'openai_compatible' ? { baseUrl: draft.baseUrl } : {}),
   };
 }
 
-export function createProvider(client: Api, draft: ProviderDraft, apiKey: string | null): Promise<Provider> {
+export function createProvider(
+  client: Api,
+  draft: Omit<ProviderDraft, 'modelsAuto'> & { modelsAuto?: boolean },
+  apiKey: string | null,
+): Promise<Provider> {
   const body: CreateProviderRequest = {
-    ...draftBody(draft),
+    ...draftBody({ ...draft, modelsAuto: draft.modelsAuto === true }),
     ...(apiKey === null ? {} : { apiKey }),
   };
   return client.request('/admin/providers', 'POST', ProviderResponse, body).then((data) => data.provider);
 }
 
-export function updateProvider(client: Api, id: string, draft: ProviderDraft, key: ApiKeyUpdate): Promise<Provider> {
+export function updateProvider(
+  client: Api,
+  id: string,
+  draft: Omit<ProviderDraft, 'modelsAuto'> & { modelsAuto?: boolean },
+  key: ApiKeyUpdate,
+): Promise<Provider> {
   const body: UpdateProviderRequest = {
-    ...draftBody(draft),
+    ...draftBody({ ...draft, modelsAuto: draft.modelsAuto === true }),
     ...(key.action === 'keep' ? {} : { apiKey: key.action === 'clear' ? null : key.value }),
   };
   return client

@@ -49,8 +49,10 @@ function usePursuitDetail(id: string) {
   useEffect(() => {
     void load();
     listRunners(api).then(setRunners, () => undefined);
-    fetchModels(api)
-      .then((data) => setModels(data.models), () => undefined);
+    fetchModels(api).then(
+      (data) => setModels(data.models),
+      () => undefined,
+    );
     return usePursuitStop.subscribe((state, previous) => {
       if (state.revision !== previous.revision) void load();
     });

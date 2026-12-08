@@ -1,8 +1,14 @@
 import { dateTime, modelLabel } from '@hector/client/format';
 import { statusWord, stepsText, tokensText, usageDetail, usageTotals } from '@hector/client/pursuit-format';
 import { fetchAdminSettings, listAdminPursuits, saveAdminSettings } from '@hector/client/pursuits-api';
-import { fetchModels } from '@hector/client/settings-api';
-import type { AdminPursuit, AdminSettings, UpdateAdminSettingsRequest, WebSearchProvider } from '@hector/protocol';
+import { fetchModels, saveDefaultModelChain } from '@hector/client/settings-api';
+import type {
+  AdminPursuit,
+  AdminSettings,
+  Model,
+  UpdateAdminSettingsRequest,
+  WebSearchProvider,
+} from '@hector/protocol';
 import { useState } from 'react';
 import { api } from '~/api';
 import { type Resource, useResource } from '~/hooks/useResource';
@@ -16,6 +22,7 @@ import { Switch } from '../ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { ConfirmDialog, type ConfirmRequest } from './ConfirmDialog';
 import { SettingsNumber } from './controls';
+import { AddModelMenu, ModelChainRows } from './ModelChainEditor';
 import {
   SettingsEmptyRow,
   SettingsGroup,
@@ -198,9 +205,35 @@ function UsageLog({ pursuits }: { pursuits: Resource<AdminPursuit[]> }) {
   );
 }
 
+function DefaultChainSection({ chain, models }: { chain: string[]; models: Model[] }) {
+  const [busy, setBusy] = useState(false);
+  const save = async (next: string[]) => {
+    setBusy(true);
+    const saved = await attempt('Could not save the default chain', () => saveDefaultModelChain(api, next));
+    setBusy(false);
+    if (saved !== undefined) notifySuccess('Default chain saved');
+  };
+  return (
+    <SettingsSection
+      title="Default chain"
+      description="Chats with no chain of their own start here; an empty default falls back to every enabled model."
+      headerAction={
+        <AddModelMenu chain={chain} models={models} disabled={busy} onAdd={(id) => void save([...chain, id])} />
+      }
+    >
+      {chain.length === 0 ? (
+        <SettingsEmptyRow>No default chain. Every enabled model is tried, providers in order.</SettingsEmptyRow>
+      ) : (
+        <ModelChainRows chain={chain} models={models} disabled={busy} onChange={(next) => void save(next)} />
+      )}
+    </SettingsSection>
+  );
+}
+
 export function AdminInstanceSettings() {
   const settings = useResource(() => fetchAdminSettings(api), []);
-  const models = useResource(() => fetchModels(api), []);
+  const catalog = useResource(() => fetchModels(api), []);
+  const models = catalog.data?.models ?? [];
   const pursuits = useResource(() => listAdminPursuits(api), []);
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const data = settings.data;
@@ -228,7 +261,7 @@ export function AdminInstanceSettings() {
 
   const embeddingLabel = (id: string | null) => {
     if (id === null) return 'None';
-    const label = modelLabel(id, models.data ?? []);
+    const label = modelLabel(id, models);
     return label.provider === null ? label.model : `${label.model} · ${label.provider}`;
   };
 
@@ -254,7 +287,7 @@ export function AdminInstanceSettings() {
                     <SelectItem hideIndicator value={NO_MODEL}>
                       None
                     </SelectItem>
-                    {(models.data ?? []).map((model) => (
+                    {models.map((model) => (
                       <SelectItem hideIndicator key={model.id} value={model.id}>
                         {model.modelId} · {model.providerName}
                       </SelectItem>
@@ -265,6 +298,7 @@ export function AdminInstanceSettings() {
             />
             <WebSearchRows settings={data} save={save} />
           </SettingsSection>
+          <DefaultChainSection chain={data.defaultModelChain} models={models} />
           <SettingsSection title="Pursuits">
             <SettingsRow
               title="Pause all Pursuits"

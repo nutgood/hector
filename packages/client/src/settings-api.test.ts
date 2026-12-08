@@ -159,7 +159,6 @@ test('createProvider posts the draft with the api key', async () => {
     kind: 'openai_compatible',
     baseUrl: 'http://models.test/v1',
     models: ['gpt-mini', 'gpt-large'],
-    modelsAuto: false,
     enabled: true,
     apiKey: 'sk-secret',
   });
@@ -176,7 +175,6 @@ test('createProvider omits the key and base url when unused', async () => {
     name: 'Primary',
     kind: 'openai',
     models: ['gpt-mini', 'gpt-large'],
-    modelsAuto: false,
     enabled: true,
   });
 });
@@ -229,7 +227,9 @@ for (const tc of modelsCases) {
 const adminSettingsBody: AdminSettings = adminSettings;
 
 test('probeProvider posts kind, endpoints, key and model to /admin/providers/probe', async () => {
-  const calls = useFetch(json(200, { models: { ok: true, models: ['gpt-mini'], latencyMs: 41 }, chat: { ok: true, latencyMs: 120 } }));
+  const calls = useFetch(
+    json(200, { models: { ok: true, models: ['gpt-mini'], latencyMs: 41 }, chat: { ok: true, latencyMs: 120 } }),
+  );
 
   const outcome = await probeProvider(client(), {
     kind: 'openai_compatible',
@@ -264,7 +264,12 @@ test('probeProvider probes a stored provider by id without resending the key', a
 });
 
 test('probeProvider reports bad_response with the upstream status', async () => {
-  useFetch(json(200, { models: { ok: true, models: [], latencyMs: 3 }, chat: { ok: false, error: 'bad_response', status: 503 } }));
+  useFetch(
+    json(200, {
+      models: { ok: true, models: [], latencyMs: 3 },
+      chat: { ok: false, error: 'bad_response', status: 503 },
+    }),
+  );
 
   const outcome = await probeProvider(client(), { providerId });
 
@@ -294,4 +299,32 @@ test('saveDefaultModelChain puts only the chain in the admin settings patch', as
   expect(calls[0]?.method).toBe('PUT');
   expect(parsedBody(calls[0])).toEqual({ defaultModelChain: [modelA, modelB] });
   expect(chain).toEqual([modelA, modelB]);
+});
+
+test('createProvider sends modelsAuto and empty models for an auto provider', async () => {
+  const calls = useFetch(json(201, { provider: { ...providerRow, modelsAuto: true } }));
+  const draft = { ...compatibleDraft, models: [], modelsAuto: true };
+
+  const provider = await createProvider(client(), draft, 'sk-secret');
+
+  const body = parsedBody(calls[0]);
+  expect(body.models).toEqual([]);
+  expect(body.modelsAuto).toBe(true);
+  expect(provider.modelsAuto).toBe(true);
+});
+
+test('updateProvider omits modelsAuto unless the provider is kept in sync', async () => {
+  const calls = useFetch(json(200, { provider: { ...providerRow, modelsAuto: true } }));
+
+  const provider = await updateProvider(
+    client(),
+    providerId,
+    { ...compatibleDraft, modelsAuto: true },
+    { action: 'keep' },
+  );
+
+  const body = parsedBody(calls[0]);
+  expect(body.modelsAuto).toBe(true);
+  expect('apiKey' in body).toBe(false);
+  expect(provider.modelsAuto).toBe(true);
 });
