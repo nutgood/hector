@@ -7,6 +7,7 @@ import { api } from '../app-context';
 import { useAppData } from '../chat-ui/app-data';
 import { errorText, relativeAge } from '../chat-ui/format';
 import { type InboxStatus, listInbox, markAllRead } from '../inbox-api';
+import { PursuitsIconButton } from '../pursuits-ui/pursuit-marks';
 import { SettingsPage } from '../settings-ui/settings-page';
 import {
   Button,
@@ -56,12 +57,14 @@ function InboxRow({
 function PhoneHeader() {
   const { space } = useTheme();
   const router = useRouter();
+  const { runningPursuits } = useAppData();
   return (
     <ScreenHeader
       left={<Wordmark size={18} />}
       right={
         <View style={[styles.row, { gap: space.xs }]}>
           <IconButton icon={MessageSquare} accessibilityLabel="Chats" onPress={() => router.push('/threads')} />
+          <PursuitsIconButton running={runningPursuits} onPress={() => router.navigate('/pursuits')} />
           <IconButton icon={BookText} accessibilityLabel="Memory" onPress={() => router.push('/memory')} />
           <IconButton icon={Settings} accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
         </View>

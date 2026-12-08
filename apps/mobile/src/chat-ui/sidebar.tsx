@@ -2,6 +2,8 @@ import { usePathname, useRouter } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { UnreadCount } from '../inbox-ui/unread-mark';
+import { runningLabel } from '../pursuits-ui/pursuit-format';
+import { RunningCount } from '../pursuits-ui/pursuit-marks';
 import { Avatar, Button, IconButton, Index, IndexRow, Rule, Text, useTheme, Wordmark } from '../ui';
 import { useAppData } from './app-data';
 import { ApprovalsBadge } from './approvals-badge';
@@ -16,7 +18,7 @@ export function Sidebar() {
   const { c, space, layout, border } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
-  const { me, threads, threadsLoaded, unreadCount } = useAppData();
+  const { me, threads, threadsLoaded, unreadCount, runningPursuits } = useAppData();
   const inset = space.lg;
 
   return (
@@ -44,6 +46,14 @@ export function Sidebar() {
             selected={pathname.startsWith('/inbox')}
             onPress={() => router.navigate('/inbox')}
             accessibilityLabel={unreadCount > 0 ? `Inbox, ${unreadCount} unread` : 'Inbox'}
+          />
+          <IndexRow
+            title="Pursuits"
+            trailing={<RunningCount count={runningPursuits} />}
+            dense
+            selected={pathname.startsWith('/pursuits')}
+            onPress={() => router.navigate('/pursuits')}
+            accessibilityLabel={runningPursuits > 0 ? `Pursuits, ${runningLabel(runningPursuits)}` : 'Pursuits'}
           />
           <IndexRow
             title="Memory"

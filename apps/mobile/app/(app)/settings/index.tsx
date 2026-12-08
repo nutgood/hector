@@ -1,112 +1,17 @@
-import type { Model } from '@hector/protocol';
-import { useRouter } from 'expo-router';
-import { ArrowDown, ArrowUp, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import type { PursuitSettings } from '@hector/protocol';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../src/app-context';
 import { fetchUserSettings, saveUserSettings } from '../../../src/approvals-api';
 import { useAppData } from '../../../src/chat-ui/app-data';
-import { errorText, modelLabel, ordinal } from '../../../src/chat-ui/format';
+import { errorText } from '../../../src/chat-ui/format';
+import { fetchAdminSettings } from '../../../src/pursuits-api';
+import { pursuitSettingsSummary } from '../../../src/pursuits-ui/pursuit-format';
 import { fetchModelChain, fetchProviders, saveModelChain } from '../../../src/settings-api';
+import { ChainEditor } from '../../../src/settings-ui/model-chain';
 import { runnerSummary } from '../../../src/settings-ui/runner-format';
 import { SettingsPage } from '../../../src/settings-ui/settings-page';
-import {
-  Avatar,
-  Button,
-  IconButton,
-  Index,
-  IndexRow,
-  Section,
-  Sheet,
-  Switch,
-  Text,
-  useIsWide,
-  useTheme,
-  useToast,
-} from '../../../src/ui';
-
-const CHAIN_MAX = 5;
-
-function moved(items: string[], index: number, delta: number): string[] {
-  const target = index + delta;
-  const item = items[index];
-  const other = items[target];
-  if (item === undefined || other === undefined) {
-    return items;
-  }
-  const next = [...items];
-  next[index] = other;
-  next[target] = item;
-  return next;
-}
-
-function ChainControls({
-  index,
-  count,
-  onMove,
-  onRemove,
-}: {
-  index: number;
-  count: number;
-  onMove: (delta: number) => void;
-  onRemove: () => void;
-}) {
-  return (
-    <View style={styles.controls}>
-      <IconButton icon={ArrowUp} accessibilityLabel="Move up" disabled={index === 0} onPress={() => onMove(-1)} />
-      <IconButton
-        icon={ArrowDown}
-        accessibilityLabel="Move down"
-        disabled={index === count - 1}
-        onPress={() => onMove(1)}
-      />
-      <IconButton icon={X} accessibilityLabel="Remove" disabled={count === 1} onPress={onRemove} />
-    </View>
-  );
-}
-
-function AddModelSheet({
-  visible,
-  onDismiss,
-  models,
-  onAdd,
-}: {
-  visible: boolean;
-  onDismiss: () => void;
-  models: Model[];
-  onAdd: (id: string) => void;
-}) {
-  const { space } = useTheme();
-  return (
-    <Sheet visible={visible} onDismiss={onDismiss} title="Add model" flush>
-      <View style={{ paddingVertical: space.lg }}>
-        {models.length === 0 ? (
-          <Text variant="body" tone="ink2" style={{ paddingHorizontal: space.xl }}>
-            Every available model is already in the chain.
-          </Text>
-        ) : (
-          <Index inset={space.xl}>
-            {models.map((model) => (
-              <IndexRow
-                key={model.id}
-                title={model.modelId}
-                monoTitle
-                description={model.providerName.toLowerCase()}
-                monoDescription
-                trailing={
-                  <Text variant="mono" tone="ink3">
-                    +
-                  </Text>
-                }
-                onPress={() => onAdd(model.id)}
-              />
-            ))}
-          </Index>
-        )}
-      </View>
-    </Sheet>
-  );
-}
+import { Avatar, Button, Index, IndexRow, Section, Switch, Text, useIsWide, useToast } from '../../../src/ui';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -115,31 +20,43 @@ export default function SettingsScreen() {
   const { me, models, runners } = useAppData();
   const [chain, setChain] = useState<string[]>([]);
   const [providerCount, setProviderCount] = useState<number | null>(null);
-  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bypass, setBypass] = useState<boolean | null>(null);
   const [bypassError, setBypassError] = useState<string | null>(null);
+  const [pursuits, setPursuits] = useState<PursuitSettings | null>(null);
+  const [pursuitsPaused, setPursuitsPaused] = useState<boolean | null>(null);
   const isAdmin = me?.role === 'admin';
 
   useEffect(() => {
     fetchModelChain(api).then(setChain, (cause: unknown) => setError(errorText(cause)));
   }, []);
 
-  useEffect(() => {
-    fetchUserSettings(api).then(
-      (settings) => setBypass(settings.bypassApprovals),
-      (cause: unknown) => setBypassError(errorText(cause)),
-    );
-  }, []);
-
-  useEffect(() => {
-    if (isAdmin) {
-      fetchProviders(api).then(
-        (items) => setProviderCount(items.length),
-        () => undefined,
+  useFocusEffect(
+    useCallback(() => {
+      fetchUserSettings(api).then(
+        (settings) => {
+          setBypass(settings.bypassApprovals);
+          setPursuits(settings.pursuits);
+        },
+        (cause: unknown) => setBypassError(errorText(cause)),
       );
-    }
-  }, [isAdmin]);
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isAdmin) {
+        fetchProviders(api).then(
+          (items) => setProviderCount(items.length),
+          () => undefined,
+        );
+        fetchAdminSettings(api).then(
+          (settings) => setPursuitsPaused(settings.pursuitsPaused),
+          () => undefined,
+        );
+      }
+    }, [isAdmin]),
+  );
 
   async function save(next: string[], message: string): Promise<void> {
     const previous = chain;
@@ -173,11 +90,12 @@ export default function SettingsScreen() {
     router.replace('/sign-in');
   }
 
-  const available = models.filter((model) => !chain.includes(model.id));
-  const adminOrdinal = '08';
-  const sessionOrdinal = isAdmin ? '09' : '08';
+  const adminOrdinal = '09';
+  const sessionOrdinal = isAdmin ? '10' : '09';
   const runnersMeta = `${runnerSummary(runners)} →`;
   const providerMeta = providerCount === null ? '→' : `${providerCount} configured →`;
+  const pursuitsMeta = pursuits === null ? '→' : `${pursuitSettingsSummary(pursuits)} →`;
+  const adminPursuitsMeta = pursuitsPaused === null ? '→' : `${pursuitsPaused ? 'paused' : 'active'} →`;
 
   return (
     <SettingsPage title="Settings" backLabel="chats">
@@ -197,48 +115,7 @@ export default function SettingsScreen() {
         <Text variant="body" tone="ink2">
           Hector tries these in order and falls back when one fails.
         </Text>
-        <View>
-          <Index>
-            {chain.map((entry, index) => {
-              const label = modelLabel(entry, models);
-              return (
-                <IndexRow
-                  key={entry}
-                  id={ordinal(index)}
-                  title={label.model}
-                  monoTitle
-                  description={label.provider ?? 'unknown provider'}
-                  monoDescription
-                  trailing={
-                    <ChainControls
-                      index={index}
-                      count={chain.length}
-                      onMove={(delta) => void save(moved(chain, index, delta), 'saved · fallback order')}
-                      onRemove={() =>
-                        void save(
-                          chain.filter((item) => item !== entry),
-                          `removed · ${label.model}`,
-                        )
-                      }
-                    />
-                  }
-                />
-              );
-            })}
-          </Index>
-          {error !== null ? (
-            <Text variant="meta" tone="danger" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-        </View>
-        <Button
-          label={chain.length >= CHAIN_MAX ? `Chain is full · ${CHAIN_MAX} max` : 'Add model'}
-          variant="secondary"
-          arrow={chain.length < CHAIN_MAX}
-          disabled={chain.length >= CHAIN_MAX || available.length === 0}
-          onPress={() => setAdding(true)}
-        />
+        <ChainEditor chain={chain} models={models} error={error} onSave={(next, message) => void save(next, message)} />
       </Section>
 
       <Section ordinal="03" label="Runners">
@@ -320,6 +197,21 @@ export default function SettingsScreen() {
         </Index>
       </Section>
 
+      <Section ordinal="08" label="Pursuits">
+        <Text variant="body" tone="ink2">
+          Hector looks into things on its own from your interests and posts what it finds to your inbox.
+        </Text>
+        <Index>
+          <IndexRow
+            title="Pursuits"
+            description="On or off, where they run, model and daily cap"
+            meta={wide ? pursuitsMeta : undefined}
+            detail={wide ? undefined : pursuitsMeta}
+            onPress={() => router.push('/settings/pursuits')}
+          />
+        </Index>
+      </Section>
+
       {isAdmin ? (
         <Section ordinal={adminOrdinal} label="Administration">
           <Index>
@@ -329,6 +221,13 @@ export default function SettingsScreen() {
               meta={wide ? providerMeta : undefined}
               detail={wide ? undefined : providerMeta}
               onPress={() => router.push('/settings/providers')}
+            />
+            <IndexRow
+              title="Pursuits"
+              description="Pause switch, limits and usage across members"
+              meta={wide ? adminPursuitsMeta : undefined}
+              detail={wide ? undefined : adminPursuitsMeta}
+              onPress={() => router.push('/settings/pursuits-admin')}
             />
           </Index>
         </Section>
@@ -340,21 +239,6 @@ export default function SettingsScreen() {
         </Text>
         <Button label="Sign out" variant="danger" onPress={() => void signOut()} />
       </Section>
-
-      <AddModelSheet
-        visible={adding}
-        onDismiss={() => setAdding(false)}
-        models={available}
-        onAdd={(id) => {
-          setAdding(false);
-          void save([...chain, id], `added · ${modelLabel(id, models).model}`);
-        }}
-      />
     </SettingsPage>
   );
 }
-
-const styles = StyleSheet.create({
-  controls: { flexDirection: 'row', alignItems: 'center', marginRight: -8 },
-  error: { marginTop: 12 },
-});

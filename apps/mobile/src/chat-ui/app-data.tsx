@@ -4,6 +4,7 @@ import { api } from '../app-context';
 import { listApprovals } from '../approvals-api';
 import { listThreads } from '../chat-api';
 import { fetchUnreadCount } from '../inbox-api';
+import { listPursuits } from '../pursuits-api';
 import { listRunners } from '../runners-api';
 import { fetchModels } from '../settings-api';
 
@@ -17,11 +18,13 @@ export interface AppData {
   runners: Runner[];
   pendingApprovals: Approval[];
   unreadCount: number;
+  runningPursuits: number;
   reloadThreads: () => Promise<void>;
   reloadModels: () => Promise<void>;
   reloadRunners: () => Promise<void>;
   reloadApprovals: () => Promise<void>;
   reloadUnread: () => Promise<void>;
+  reloadPursuits: () => Promise<void>;
 }
 
 const AppDataContext = createContext<AppData | null>(null);
@@ -48,6 +51,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [runners, setRunners] = useState<Runner[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<Approval[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [runningPursuits, setRunningPursuits] = useState(0);
 
   const reloadThreads = useCallback(async (): Promise<void> => {
     try {
@@ -73,16 +77,22 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     setUnreadCount(await fetchUnreadCount(api));
   }, []);
 
+  const reloadPursuits = useCallback(async (): Promise<void> => {
+    setRunningPursuits((await listPursuits(api, 'running')).length);
+  }, []);
+
   useEffect(() => {
     reloadRunners().catch(() => undefined);
     reloadApprovals().catch(() => undefined);
     reloadUnread().catch(() => undefined);
+    reloadPursuits().catch(() => undefined);
     const timer = setInterval(() => {
       reloadApprovals().catch(() => undefined);
       reloadUnread().catch(() => undefined);
+      reloadPursuits().catch(() => undefined);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [reloadRunners, reloadApprovals, reloadUnread]);
+  }, [reloadRunners, reloadApprovals, reloadUnread, reloadPursuits]);
 
   useEffect(() => {
     api.me().then(
@@ -102,11 +112,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       runners,
       pendingApprovals,
       unreadCount,
+      runningPursuits,
       reloadThreads,
       reloadModels,
       reloadRunners,
       reloadApprovals,
       reloadUnread,
+      reloadPursuits,
     }),
     [
       me,
@@ -116,11 +128,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       runners,
       pendingApprovals,
       unreadCount,
+      runningPursuits,
       reloadThreads,
       reloadModels,
       reloadRunners,
       reloadApprovals,
       reloadUnread,
+      reloadPursuits,
     ],
   );
 
