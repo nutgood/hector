@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { LucideIcon } from 'lucide-react-native';
-import { Platform, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
+import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Pressable } from './pressable';
 import { Spinner } from './spinner';
 import { Text } from './text';
@@ -61,7 +61,6 @@ export function Button({
           height: size === 'md' ? layout.controlHeight : layout.controlHeightSm,
           paddingHorizontal: size === 'md' ? space.xl : space.lg,
           borderRadius: radius.pill,
-          gap: size === 'md' ? space.sm : space.xs,
           borderWidth: 1,
           borderColor: 'transparent',
         },
@@ -81,22 +80,24 @@ export function Button({
           style={StyleSheet.absoluteFill}
         />
       ) : null}
-      {loading ? (
-        <Spinner size={iconSize} color={variant === 'primary' ? c.onAccent : c.accent} />
-      ) : Icon ? (
-        <Icon size={iconSize} color={foreground} strokeWidth={1.75} />
-      ) : null}
-      <Text
-        variant="body"
-        numberOfLines={1}
-        style={[
-          size === 'md' ? { fontFamily: fonts.semibold } : { ...type.label, fontFamily: fonts.semibold },
-          { color: foreground },
-          noSelect,
-        ]}
-      >
-        {label}
-      </Text>
+      <View style={[styles.content, { gap: size === 'md' ? space.sm : space.xs }]}>
+        {loading ? (
+          <Spinner size={iconSize} color={variant === 'primary' ? c.onAccent : c.accent} />
+        ) : Icon ? (
+          <Icon size={iconSize} color={foreground} strokeWidth={1.75} />
+        ) : null}
+        <Text
+          variant="body"
+          numberOfLines={1}
+          style={[
+            size === 'md' ? { fontFamily: fonts.semibold } : { ...type.label, fontFamily: fonts.semibold },
+            { color: foreground },
+            noSelect,
+          ]}
+        >
+          {label}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -108,5 +109,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignSelf: 'flex-start',
     overflow: 'hidden',
+  },
+  content: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
