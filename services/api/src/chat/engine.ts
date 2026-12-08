@@ -21,6 +21,7 @@ import { loadInstalledTools } from '../tools/installed-integrations';
 import { integrationTools } from '../tools/integrations';
 import { backgroundTools, jobToolsFor } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
+import { pursuitToolsFor } from '../tools/pursuits';
 import { type BackgroundTurn, createToolExecutor, type ToolDefinition, type TurnToolSetup } from '../tools/registry';
 import { loadRunnerTools, type RunnerBinding } from '../tools/runner';
 import { secretsRequestTool } from '../tools/secrets';
@@ -214,6 +215,7 @@ export async function loadTurnTools(deps: Deps, auth: UserContext, options: Turn
     ...integrationTools,
     ...jobToolsFor(options.background),
     ...(options.background === null ? [] : backgroundTools),
+    ...pursuitToolsFor(options.background),
     ...webTools(deps, settings.webSearch),
     ...(await loadRunnerTools(deps, auth, options.runner, mcp)),
     ...(await loadRemoteMcpTools(deps, settings.mcpServers, mcp)),

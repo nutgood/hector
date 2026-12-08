@@ -12,6 +12,7 @@ export interface BackgroundTurn {
   itemKind: 'job' | 'heartbeat';
   jobId: string;
   posted: number;
+  pursuitId?: string;
 }
 
 export interface ToolContext {

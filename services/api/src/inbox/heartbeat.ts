@@ -19,7 +19,9 @@ import type { BackgroundTurn } from '../tools/registry';
 import { discardThread, jobUser, runBackgroundTurn, scopedTools } from './job-run';
 import type { ClaimedJob } from './scheduler';
 
-const HEARTBEAT_TOOLS = ['inbox_post', 'memory_read', 'memory_search'];
+const HEARTBEAT_TOOLS = ['inbox_post', 'memory_read', 'memory_search', 'memory_write', 'pursuit_start'];
+const INTERESTS_PATH = 'interests.md';
+const INTERESTS_MAX_CHARS = 2000;
 const LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const THREAD_LIMIT = 10;
 const REPLY_MAX_CHARS = 500;
@@ -33,6 +35,11 @@ const INSTRUCTIONS = [
   'deadline, a connection between things. Use inbox_post for each one, at most 3. Post nothing rather than noise;',
   'most heartbeats should post nothing. Never repeat an open inbox item. Steer by the "More like" and "Less like"',
   'lines in personal/preferences.md.',
+  'Also maintain personal/interests.md: a short markdown list of topics the user keeps returning to or said they are',
+  'curious about, drawn from the threads below. Edit it with memory_write and keep it short.',
+  'You may start a Pursuit with pursuit_start, at most one per heartbeat, only for something concretely useful to this',
+  'user that is grounded in personal/interests.md, recent threads or household memory. Prefer doing nothing. Never',
+  'start a Pursuit that needs external actions taken without the user.',
 ].join(' ');
 
 function clip(text: string, max: number): string {
@@ -44,15 +51,29 @@ function section(heading: string, lines: string[]): string {
   return [`## ${heading}`, ...(lines.length === 0 ? ['(none)'] : lines)].join('\n');
 }
 
+const shownElsewhere = [...alwaysLoadedFiles, { scope: 'personal' as const, path: INTERESTS_PATH }];
+
+async function interestsContent(tx: Tx, userId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ content: memoryFiles.content })
+    .from(memoryFiles)
+    .where(
+      and(eq(memoryFiles.scope, 'personal'), eq(memoryFiles.ownerId, userId), eq(memoryFiles.path, INTERESTS_PATH)),
+    )
+    .limit(1);
+  const content = rows[0]?.content.trim() ?? '';
+  return content === '' ? [] : [content.slice(0, INTERESTS_MAX_CHARS)];
+}
+
 async function recentMemory(tx: Tx, since: Date): Promise<string[]> {
   const rows = await tx
     .select({ scope: memoryFiles.scope, path: memoryFiles.path, content: memoryFiles.content })
     .from(memoryFiles)
     .where(gte(memoryFiles.updatedAt, since))
     .orderBy(desc(memoryFiles.updatedAt))
-    .limit(MEMORY_FILE_LIMIT + alwaysLoadedFiles.length);
+    .limit(MEMORY_FILE_LIMIT + shownElsewhere.length);
   return rows
-    .filter((row) => !alwaysLoadedFiles.some((loc) => loc.scope === row.scope && loc.path === row.path))
+    .filter((row) => !shownElsewhere.some((loc) => loc.scope === row.scope && loc.path === row.path))
     .slice(0, MEMORY_FILE_LIMIT)
     .map((row) => `[${row.scope}/${row.path}]\n${clip(row.content, MEMORY_MAX_CHARS)}`);
 }
@@ -95,11 +116,12 @@ async function openInboxItems(tx: Tx): Promise<string[]> {
   return rows.map((row) => `- [${row.kind}, ${row.priority}] ${row.title}`);
 }
 
-export async function heartbeatPrompt(tx: Tx, now: Date): Promise<string> {
+export async function heartbeatPrompt(tx: Tx, userId: string, now: Date): Promise<string> {
   const since = new Date(now.getTime() - LOOKBACK_MS);
   return [
     INSTRUCTIONS,
     `Now: ${now.toISOString()}`,
+    section('Current personal/interests.md', await interestsContent(tx, userId)),
     section('Memory changed in the last 24 hours', await recentMemory(tx, since)),
     section('Threads in the last 24 hours', await recentThreads(tx, since)),
     section('Open inbox items', await openInboxItems(tx)),
@@ -108,7 +130,7 @@ export async function heartbeatPrompt(tx: Tx, now: Date): Promise<string> {
 
 export async function runHeartbeatJob(deps: Deps, job: ClaimedJob): Promise<void> {
   const user = jobUser(job);
-  const prompt = await withUser(deps.db.app, user, (tx) => heartbeatPrompt(tx, deps.clock.now()));
+  const prompt = await withUser(deps.db.app, user, (tx) => heartbeatPrompt(tx, user.userId, deps.clock.now()));
   const background: BackgroundTurn = { itemKind: 'heartbeat', jobId: job.id, posted: 0 };
   const { threadId, outcome } = await runBackgroundTurn(deps, job, {
     prompt,

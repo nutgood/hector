@@ -17,6 +17,7 @@ import { chainFromSettings } from '../routes/models';
 import { loadToolSettings } from '../settings/instance';
 import { backgroundTools } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
+import { pursuitToolsFor } from '../tools/pursuits';
 import type { BackgroundTurn } from '../tools/registry';
 import { deliverNewItem } from './dispatch';
 import type { ClaimedJob } from './scheduler';
@@ -78,7 +79,9 @@ export async function scopedTools(
   background: BackgroundTurn | null,
 ): Promise<TurnTools> {
   const { toolPolicy } = await loadToolSettings(deps, user);
-  const definitions = [...memoryTools, ...backgroundTools].filter((tool) => names.includes(tool.spec.name));
+  const definitions = [...memoryTools, ...backgroundTools, ...pursuitToolsFor(background)].filter((tool) =>
+    names.includes(tool.spec.name),
+  );
   return { definitions, toolPolicy, bypassApprovals: false, background, tainted: false };
 }
 

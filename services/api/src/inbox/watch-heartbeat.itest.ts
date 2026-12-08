@@ -474,7 +474,7 @@ test(
     }
     expect(sent).not.toContain('Old topic');
     const tools = (body.tools as { function: { name: string } }[]).map((tool) => tool.function.name).sort();
-    expect(tools).toEqual(['inbox_post', 'memory_read', 'memory_search']);
+    expect(tools).toEqual(['inbox_post', 'memory_read', 'memory_search', 'memory_write', 'pursuit_start']);
     expect((await itemsFor(actor)).map((item) => item.title)).toEqual(['Renew passport']);
     expect(await threadTitles(actor)).toEqual(['Old topic', 'Trip planning']);
     const row = await jobRow(id);
