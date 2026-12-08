@@ -126,6 +126,7 @@ cleanup() {
 }
 trap cleanup EXIT
 docker exec hector-dev-postgres-1 psql -U postgres -c "CREATE DATABASE $db OWNER hector_owner" >/dev/null
+docker exec hector-dev-postgres-1 psql -U postgres -d "$db" -c "CREATE EXTENSION IF NOT EXISTS vector" >/dev/null
 
 set +e
 docker run --rm --name hector-image-smoke-usage --entrypoint /app/hector-server \
