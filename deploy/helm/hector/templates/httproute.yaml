@@ -11,6 +11,13 @@ spec:
   hostnames:
     - {{ include "hector.publicHost" . | quote }}
   rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /runner/ws
+      backendRefs:
+        - name: {{ include "hector.fullname" . }}-broker
+          port: 8081
     - backendRefs:
         - name: {{ include "hector.fullname" . }}
           port: 80

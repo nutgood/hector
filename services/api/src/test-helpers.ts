@@ -8,6 +8,7 @@ import type { Deps } from './deps';
 import type { AppEnv } from './http/env';
 import type { IpRateLimiter } from './http/ip-rate-limit';
 import { createReadiness } from './http/readiness';
+import { type BrokerClient, BrokerError } from './runners/broker-client';
 
 export const testSecretKeyBase64 = 'QEb0qMe4/eyM+9uAoJICUwa23GwTft4N8y1dAmK/OjA=';
 
@@ -18,6 +19,7 @@ export interface TestOverrides {
   audit?: AuditWriter;
   rateLimiter?: PgRateLimiter;
   secretKey?: CryptoKey;
+  broker?: BrokerClient;
 }
 
 export interface PingState {
@@ -38,10 +40,23 @@ const allowAll: BucketDecision = { allowed: true, retryAfterSec: 0 };
 
 const defaultSecretKey = await importSecretKey(testSecretKeyBase64);
 
+export const testInternalToken = 'test-internal-token-0123456789abcdef';
+
+const offlineBroker: BrokerClient = {
+  async rpc() {
+    throw new BrokerError('runner_unavailable', 'Runner is not connected');
+  },
+  async online() {
+    return new Set();
+  },
+};
+
 export function testDeps(overrides: TestOverrides = {}): TestContext {
   const config = loadConfig({
     HECTOR_ENV: 'test',
     HECTOR_PUBLIC_URL: 'https://hector.test',
+    HECTOR_INTERNAL_TOKEN: testInternalToken,
+    HECTOR_BROKER_URL: 'http://127.0.0.1:8081',
     ...overrides.env,
   });
   const clock = overrides.clock ?? new FakeClock();
@@ -78,6 +93,7 @@ export function testDeps(overrides: TestOverrides = {}): TestContext {
     audit: overrides.audit ?? stubAudit,
     rateLimiter: overrides.rateLimiter ?? stubRateLimiter,
     secretKey: overrides.secretKey ?? defaultSecretKey,
+    broker: overrides.broker ?? offlineBroker,
   };
   return { deps, config, clock, logs, pingState, auditEvents };
 }

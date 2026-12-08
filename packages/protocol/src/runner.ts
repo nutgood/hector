@@ -1,0 +1,110 @@
+import { z } from 'zod';
+import { list, NameString, Timestamp } from './common';
+
+const frame = { v: z.literal(1) };
+const request = { ...frame, id: z.string().min(1) };
+const stringMap = z.record(z.string(), z.string());
+
+export const RunnerHello = z.strictObject({
+  ...frame,
+  type: z.literal('hello'),
+  runnerId: z.uuid(),
+  version: z.string(),
+  platform: z.string(),
+  capabilities: z.array(z.string()),
+  allowedDirs: z.array(z.string()),
+  models: z.array(z.strictObject({ id: z.string(), baseUrl: z.string() })).optional(),
+  mcp: z
+    .array(
+      z.strictObject({
+        server: z.string(),
+        tools: z.array(z.strictObject({ name: z.string(), description: z.string(), inputSchema: z.unknown() })),
+      }),
+    )
+    .optional(),
+});
+export type RunnerHello = z.infer<typeof RunnerHello>;
+
+export const RunnerRequest = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...request,
+    type: z.literal('exec'),
+    command: z.string(),
+    cwd: z.string(),
+    env: stringMap.optional(),
+    timeoutMs: z.number().int().positive().max(1_800_000).default(120_000),
+  }),
+  z.strictObject({ ...request, type: z.literal('fs.read'), path: z.string() }),
+  z.strictObject({ ...request, type: z.literal('fs.write'), path: z.string(), content: z.string(), mode: z.string() }),
+  z.strictObject({ ...request, type: z.literal('fs.list'), path: z.string() }),
+  z.strictObject({ ...request, type: z.literal('mcp.call'), server: z.string(), tool: z.string(), input: z.unknown() }),
+  z.strictObject({
+    ...request,
+    type: z.literal('infer'),
+    method: z.string(),
+    path: z.string(),
+    headers: stringMap,
+    body: z.string(),
+  }),
+  z.strictObject({ ...request, type: z.literal('cancel'), targetId: z.string() }),
+]);
+export type RunnerRequest = z.infer<typeof RunnerRequest>;
+
+export const RunnerChunk = z.strictObject({
+  ...request,
+  type: z.literal('chunk'),
+  stream: z.enum(['stdout', 'stderr', 'body']),
+  data: z.string(),
+});
+export type RunnerChunk = z.infer<typeof RunnerChunk>;
+export const RunnerResult = z.union([
+  z.strictObject({ ...request, type: z.literal('result'), ok: z.literal(true), value: z.unknown() }),
+  z.strictObject({
+    ...request,
+    type: z.literal('result'),
+    ok: z.literal(false),
+    error: z.strictObject({ code: z.string(), message: z.string() }),
+  }),
+]);
+export type RunnerResult = z.infer<typeof RunnerResult>;
+export const RunnerPing = z.strictObject({ ...frame, type: z.literal('ping') });
+export const RunnerPong = z.strictObject({ ...frame, type: z.literal('pong') });
+export const RunnerMessage = z.union([RunnerHello, RunnerChunk, RunnerResult, RunnerPing, RunnerPong]);
+
+export const RunnerPairStartRequest = z.strictObject({
+  name: NameString,
+  platform: z.string().min(1).max(200),
+  capabilities: z.array(z.string()).max(100),
+});
+export const RunnerPairStartResponse = z.object({
+  pairingId: z.uuid(),
+  userCode: z.string(),
+  pollSecret: z.string(),
+  expiresAt: Timestamp,
+});
+export const RunnerPairPollRequest = z.strictObject({ pairingId: z.uuid(), pollSecret: z.string() });
+export const RunnerPairPollResponse = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('pending') }),
+  z.object({ status: z.literal('approved'), runnerId: z.uuid(), token: z.string() }),
+]);
+export const RunnerPairApproveRequest = z.strictObject({ userCode: z.string(), name: NameString.optional() });
+export const Runner = z.object({
+  id: z.uuid(),
+  ownerId: z.uuid(),
+  name: NameString,
+  kind: z.enum(['personal', 'sandbox']),
+  platform: z.string(),
+  version: z.string(),
+  capabilities: z.array(z.string()),
+  allowedDirs: z.array(z.string()),
+  sharedWithHousehold: z.boolean(),
+  lastSeenAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  online: z.boolean(),
+});
+export const RunnerList = list(Runner);
+export const RunnerResponse = z.object({ runner: Runner });
+export const RunnerUpdateRequest = z.strictObject({
+  name: NameString.optional(),
+  sharedWithHousehold: z.boolean().optional(),
+});

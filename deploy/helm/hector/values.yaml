@@ -52,3 +52,4 @@ networkPolicy:
   enabled: true
   ingressNamespaceSelector: {}
   cnpgOperatorNamespace: cnpg-system
+  sandboxNamespace: hector-sandbox

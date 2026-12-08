@@ -15,6 +15,7 @@ import { meCredentialRouteSpecs, meCredentialRoutes } from './me-credentials';
 import { memoryRouteSpecs, memoryRoutes } from './memory';
 import { modelsRouteSpecs, modelsRoutes } from './models';
 import { providersRouteSpecs, providersRoutes } from './providers';
+import { runnersRouteSpecs, runnersRoutes } from './runners';
 import { settingsRouteSpecs, settingsRoutes } from './settings';
 import { threadsRouteSpecs, threadsRoutes } from './threads';
 import type { WsRouteOptions } from './ws';
@@ -41,6 +42,7 @@ export const routeSpecs: RouteSpec[] = [
   ...chatRouteSpecs,
   ...memoryRouteSpecs,
   ...settingsRouteSpecs,
+  ...runnersRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -64,4 +66,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', chatRoutes(deps));
   app.route('/', memoryRoutes(deps));
   app.route('/', settingsRoutes(deps));
+  app.route('/', runnersRoutes(deps));
 }

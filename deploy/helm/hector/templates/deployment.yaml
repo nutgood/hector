@@ -16,6 +16,8 @@ spec:
     spec:
       serviceAccountName: {{ include "hector.fullname" . }}
       automountServiceAccountToken: false
+      # service links would inject HECTOR_BROKER_PORT=tcp://... from the broker Service
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 30
       {{- with .Values.podSecurityContext }}
       securityContext:

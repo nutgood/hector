@@ -3,6 +3,7 @@ import type { Db } from '@hector/db';
 import type { AuditWriter } from './audit';
 import type { PgRateLimiter } from './auth/rate-limit';
 import type { Readiness } from './http/readiness';
+import type { BrokerClient } from './runners/broker-client';
 
 export interface Deps {
   config: Config;
@@ -13,4 +14,5 @@ export interface Deps {
   audit: AuditWriter;
   rateLimiter: PgRateLimiter;
   secretKey: CryptoKey;
+  broker: BrokerClient;
 }

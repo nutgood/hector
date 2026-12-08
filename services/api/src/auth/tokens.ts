@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export type TokenKind = 'access' | 'refresh' | 'invite' | 'native_code';
+export type TokenKind = 'access' | 'refresh' | 'invite' | 'native_code' | 'runner' | 'runner_poll';
 
 const tokenBytes = 32;
 
@@ -8,6 +8,8 @@ const tokenKinds: { kind: TokenKind; prefix: string; pattern: RegExp }[] = [
   { kind: 'access', prefix: 'hct_a_', pattern: /^hct_a_[A-Za-z0-9_-]{43}$/ },
   { kind: 'refresh', prefix: 'hct_r_', pattern: /^hct_r_[A-Za-z0-9_-]{43}$/ },
   { kind: 'invite', prefix: 'hci_', pattern: /^hci_[A-Za-z0-9_-]{43}$/ },
+  { kind: 'runner', prefix: 'hcr_', pattern: /^hcr_[A-Za-z0-9_-]{43}$/ },
+  { kind: 'runner_poll', prefix: 'hcp_', pattern: /^hcp_[A-Za-z0-9_-]{43}$/ },
   { kind: 'native_code', prefix: 'hcn_', pattern: /^hcn_[A-Za-z0-9_-]{43}$/ },
 ];
 
@@ -72,4 +74,15 @@ export function hashRecoveryCode(normalized: string): Uint8Array {
 
 function sha256(value: string): Uint8Array {
   return new Uint8Array(createHash('sha256').update(value, 'utf8').digest());
+}
+
+export function generateRunnerUserCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const code = Array.from(bytes, (byte) => crockfordAlphabet[byte & 31]).join('');
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+export function normalizeRunnerUserCode(input: string): string | null {
+  const code = input.toUpperCase().replace(/[-\s]/g, '').replaceAll('O', '0').replaceAll('I', '1').replaceAll('L', '1');
+  return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(code) ? code : null;
 }

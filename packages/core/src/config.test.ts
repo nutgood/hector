@@ -18,6 +18,7 @@ function captureConfigError(fn: () => unknown): ConfigError {
 
 const minimal = { HECTOR_PUBLIC_URL: 'https://example.com' };
 const secretKey = 'QEb0qMe4/eyM+9uAoJICUwa23GwTft4N8y1dAmK/OjA=';
+const internalToken = 'x'.repeat(32);
 
 test('minimal production config applies every default', () => {
   expect(loadConfig(minimal)).toEqual({
@@ -42,6 +43,9 @@ test('minimal production config applies every default', () => {
     secretKey: undefined,
     webDir: undefined,
     maxToolSteps: 25,
+    internalToken: undefined,
+    brokerUrl: undefined,
+    brokerPort: 8081,
   });
 });
 
@@ -66,6 +70,9 @@ test('every value can be overridden', () => {
     HECTOR_MIGRATIONS_DIR: './migrations',
     HECTOR_SECRET_KEY: secretKey,
     HECTOR_WEB_DIR: './web',
+    HECTOR_INTERNAL_TOKEN: internalToken,
+    HECTOR_BROKER_URL: 'http://hector-broker:8081/',
+    HECTOR_BROKER_PORT: '9091',
   });
   expect(config).toEqual({
     env: 'development',
@@ -92,6 +99,9 @@ test('every value can be overridden', () => {
     secretKey,
     webDir: './web',
     maxToolSteps: 200,
+    internalToken,
+    brokerUrl: 'http://hector-broker:8081',
+    brokerPort: 9091,
   });
 });
 
@@ -166,6 +176,11 @@ const invalidCases: [string, Record<string, string>, string][] = [
     { ...minimal, HECTOR_SECRET_KEY: Buffer.alloc(33, 7).toString('base64') },
     'HECTOR_SECRET_KEY',
   ],
+  ['HECTOR_INTERNAL_TOKEN too short', { ...minimal, HECTOR_INTERNAL_TOKEN: 'x'.repeat(31) }, 'HECTOR_INTERNAL_TOKEN'],
+  ['HECTOR_BROKER_URL with path', { ...minimal, HECTOR_BROKER_URL: 'http://broker:8081/rpc' }, 'HECTOR_BROKER_URL'],
+  ['HECTOR_BROKER_URL wrong scheme', { ...minimal, HECTOR_BROKER_URL: 'ws://broker:8081' }, 'HECTOR_BROKER_URL'],
+  ['HECTOR_BROKER_PORT zero', { ...minimal, HECTOR_BROKER_PORT: '0' }, 'HECTOR_BROKER_PORT'],
+  ['HECTOR_BROKER_PORT too big', { ...minimal, HECTOR_BROKER_PORT: '65536' }, 'HECTOR_BROKER_PORT'],
 ];
 
 for (const [name, env, variable] of invalidCases) {
@@ -245,27 +260,48 @@ const serveUrls = {
   HECTOR_DATABASE_URL_APP: 'postgres://a',
   HECTOR_DATABASE_URL_AUTH: 'postgres://b',
   HECTOR_SECRET_KEY: secretKey,
+  HECTOR_INTERNAL_TOKEN: internalToken,
+  HECTOR_BROKER_URL: 'http://broker:8081',
 };
 
 const requireCases: [string, Command, Record<string, string>, string[]][] = [
-  ['serve without any url', 'serve', {}, ['HECTOR_DATABASE_URL_APP', 'HECTOR_DATABASE_URL_AUTH', 'HECTOR_SECRET_KEY']],
+  [
+    'serve without any url',
+    'serve',
+    {},
+    [
+      'HECTOR_DATABASE_URL_APP',
+      'HECTOR_DATABASE_URL_AUTH',
+      'HECTOR_SECRET_KEY',
+      'HECTOR_INTERNAL_TOKEN',
+      'HECTOR_BROKER_URL',
+    ],
+  ],
   [
     'serve with app only',
     'serve',
     { HECTOR_DATABASE_URL_APP: 'postgres://a' },
-    ['HECTOR_DATABASE_URL_AUTH', 'HECTOR_SECRET_KEY'],
+    ['HECTOR_DATABASE_URL_AUTH', 'HECTOR_SECRET_KEY', 'HECTOR_INTERNAL_TOKEN', 'HECTOR_BROKER_URL'],
   ],
   [
-    'serve without secret key',
+    'serve without broker settings',
     'serve',
-    { HECTOR_DATABASE_URL_APP: 'postgres://a', HECTOR_DATABASE_URL_AUTH: 'postgres://b' },
-    ['HECTOR_SECRET_KEY'],
+    { HECTOR_DATABASE_URL_APP: 'postgres://a', HECTOR_DATABASE_URL_AUTH: 'postgres://b', HECTOR_SECRET_KEY: secretKey },
+    ['HECTOR_INTERNAL_TOKEN', 'HECTOR_BROKER_URL'],
   ],
   ['serve with everything', 'serve', serveUrls, []],
   ['migrate without url', 'migrate', {}, ['HECTOR_DATABASE_URL_MIGRATE']],
   ['migrate with url', 'migrate', { HECTOR_DATABASE_URL_MIGRATE: 'postgres://m' }, []],
   ['admin without url', 'admin', {}, ['HECTOR_DATABASE_URL_AUTH']],
   ['admin with auth url', 'admin', { HECTOR_DATABASE_URL_AUTH: 'postgres://b' }, []],
+  ['broker without anything', 'broker', {}, ['HECTOR_DATABASE_URL_AUTH', 'HECTOR_INTERNAL_TOKEN']],
+  ['broker without token', 'broker', { HECTOR_DATABASE_URL_AUTH: 'postgres://b' }, ['HECTOR_INTERNAL_TOKEN']],
+  [
+    'broker with everything',
+    'broker',
+    { HECTOR_DATABASE_URL_AUTH: 'postgres://b', HECTOR_INTERNAL_TOKEN: internalToken },
+    [],
+  ],
 ];
 
 for (const [name, command, urls, missing] of requireCases) {

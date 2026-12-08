@@ -1,15 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import {
   generateRecoveryCode,
+  generateRunnerUserCode,
   generateToken,
   hashRecoveryCode,
   hashToken,
   normalizeRecoveryCode,
+  normalizeRunnerUserCode,
   type TokenKind,
   tokenKind,
 } from './tokens';
 
-const allKinds: readonly TokenKind[] = ['access', 'refresh', 'invite', 'native_code'];
+const allKinds: readonly TokenKind[] = ['access', 'refresh', 'invite', 'native_code', 'runner', 'runner_poll'];
 
 function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('hex');
@@ -21,6 +23,8 @@ describe('generateToken and tokenKind', () => {
     refresh: 'hct_r_',
     invite: 'hci_',
     native_code: 'hcn_',
+    runner: 'hcr_',
+    runner_poll: 'hcp_',
   };
 
   for (const kind of allKinds) {
@@ -143,4 +147,14 @@ describe('hashRecoveryCode', () => {
     expect(first.length).toBe(32);
     expect(hex(hashRecoveryCode('ABCDEFGHJKMNPQ02'))).not.toBe(hex(first));
   });
+});
+
+test('runner codes use eight Crockford characters and normalize ambiguous input', () => {
+  for (let index = 0; index < 100; index++) {
+    const code = generateRunnerUserCode();
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(normalizeRunnerUserCode(code)).toBe(code.replace('-', ''));
+  }
+  expect(normalizeRunnerUserCode('oil0-abcd')).toBe('0110ABCD');
+  expect(normalizeRunnerUserCode('invalid')).toBeNull();
 });

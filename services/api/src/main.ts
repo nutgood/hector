@@ -17,9 +17,11 @@ import { runAdminCommand } from './cli/admin';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
 import { sweepEmbeddings } from './memory/embed-sweep';
+import { startBroker } from './runners/broker';
+import { createBrokerClient } from './runners/broker-client';
 import { createWsRuntime, startServer } from './server';
 
-const usage = 'usage: hector-server [serve|migrate|admin]';
+const usage = 'usage: hector-server [serve|broker|migrate|admin]';
 const TURN_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 function reportConfigError(err: ConfigError): void {
@@ -38,6 +40,10 @@ async function serve(config: Config): Promise<void> {
   if (config.secretKey === undefined) {
     throw new ConfigError(['HECTOR_SECRET_KEY: required for serve']);
   }
+  if (config.internalToken === undefined || config.brokerUrl === undefined) {
+    throw new ConfigError(['HECTOR_INTERNAL_TOKEN and HECTOR_BROKER_URL: required for serve']);
+  }
+  const broker = createBrokerClient({ url: config.brokerUrl, token: config.internalToken });
   const secretKey = await importSecretKey(config.secretKey);
   const logger = createLogger(config);
   const pools = createPools({ appUrl, authUrl, max: config.dbPoolMax });
@@ -50,6 +56,7 @@ async function serve(config: Config): Promise<void> {
     audit: createAuditWriter(pools.auth, systemClock, logger),
     rateLimiter: createPgRateLimiter(pools.auth, systemClock),
     secretKey,
+    broker,
   };
   const ws = createWsRuntime();
   const app = createApp(deps, {
@@ -89,6 +96,34 @@ async function serve(config: Config): Promise<void> {
   process.once('SIGINT', shutdown);
 }
 
+async function runBroker(config: Config): Promise<void> {
+  requireFor(config, 'broker');
+  const authUrl = config.databaseUrlAuth;
+  const internalToken = config.internalToken;
+  if (authUrl === undefined || internalToken === undefined) {
+    throw new ConfigError(['HECTOR_DATABASE_URL_AUTH and HECTOR_INTERNAL_TOKEN: required for broker']);
+  }
+  const logger = createLogger(config);
+  const { db, close } = createDb(authUrl, config.dbPoolMax);
+  const broker = startBroker({ db, clock: systemClock, logger, internalToken, port: config.brokerPort });
+  logger.info({ port: broker.port }, 'broker listening');
+  let closing = false;
+  const shutdown = (): void => {
+    if (closing) {
+      return;
+    }
+    closing = true;
+    void (async () => {
+      logger.info('broker shutting down');
+      await broker.stop();
+      await close();
+      process.exit(0);
+    })();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+}
+
 async function runMigrate(config: Config): Promise<number> {
   requireFor(config, 'migrate');
   const url = config.databaseUrlMigrate;
@@ -118,11 +153,15 @@ async function main(): Promise<void> {
     }
     throw err;
   }
-  if (command === 'serve') {
-    await serve(config);
-    return;
-  }
   try {
+    if (command === 'serve') {
+      await serve(config);
+      return;
+    }
+    if (command === 'broker') {
+      await runBroker(config);
+      return;
+    }
     if (command === 'migrate') {
       process.exit(await runMigrate(config));
     }

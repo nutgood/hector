@@ -28,6 +28,13 @@ spec:
     - host: {{ $host | quote }}
       http:
         paths:
+          - path: /runner/ws
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-broker
+                port:
+                  number: 8081
           - path: /
             pathType: Prefix
             backend:

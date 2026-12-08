@@ -8,6 +8,7 @@ export interface RateRule {
 }
 
 export const RATE_RULES = {
+  runnerPair: { capacity: 10, refillPerSec: 10 / 3600 },
   authIp: { capacity: 30, refillPerSec: 30 / 600 },
   inviteIp: { capacity: 10, refillPerSec: 10 / 3600 },
   recoveryIp: { capacity: 5, refillPerSec: 5 / 3600 },

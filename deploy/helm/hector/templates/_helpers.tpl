@@ -15,6 +15,17 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/component: api
 {{- end -}}
 
+{{- define "hector.brokerLabels" -}}
+{{ include "hector.commonLabels" . }}
+app.kubernetes.io/component: broker
+{{- end -}}
+
+{{- define "hector.brokerSelectorLabels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: broker
+{{- end -}}
+
 {{- define "hector.dbLabels" -}}
 {{ include "hector.commonLabels" . }}
 app.kubernetes.io/component: database
@@ -68,8 +79,43 @@ app.kubernetes.io/component: api
 {{- end }}
 {{- end -}}
 
+{{- define "hector.internalTokenEnv" -}}
+- name: HECTOR_INTERNAL_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "hector.fullname" . }}-internal-token
+      key: token
+{{- end -}}
+
+{{- define "hector.authDbEnv" -}}
+{{- if eq .Values.postgres.mode "cnpg" }}
+- name: HECTOR_DB_AUTH_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "hector.fullname" . }}-db-auth
+      key: password
+- name: HECTOR_DATABASE_URL_AUTH
+  value: "postgres://hector_auth:$(HECTOR_DB_AUTH_PASSWORD)@{{ include "hector.fullname" . }}-db-rw:5432/hector?sslmode=require"
+{{- else }}
+- name: HECTOR_DATABASE_URL_AUTH
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "postgres.external.existingSecret is required when postgres.mode is external" .Values.postgres.external.existingSecret | quote }}
+      key: authUrl
+{{- end }}
+{{- end -}}
+
+{{- define "hector.brokerEnv" -}}
+{{- include "hector.commonEnv" . }}
+{{ include "hector.internalTokenEnv" . }}
+{{- include "hector.authDbEnv" . }}
+{{- end -}}
+
 {{- define "hector.apiEnv" -}}
 {{- include "hector.commonEnv" . }}
+{{ include "hector.internalTokenEnv" . }}
+- name: HECTOR_BROKER_URL
+  value: "http://{{ include "hector.fullname" . }}-broker:8081"
 - name: HECTOR_SECRET_KEY
   valueFrom:
     secretKeyRef:

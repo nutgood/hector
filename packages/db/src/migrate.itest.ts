@@ -99,6 +99,7 @@ test('every table in public has row level security enabled', async () => {
         order by c.relname`,
   );
   expect(rows.map((row) => row.relname)).toEqual([
+    'approvals',
     'attachments',
     'audit_events',
     'devices',
@@ -113,6 +114,8 @@ test('every table in public has row level security enabled', async () => {
     'providers',
     'rate_buckets',
     'recovery_codes',
+    'runner_pairings',
+    'runners',
     'session_tokens',
     'threads',
     'users',

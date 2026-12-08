@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { runners } from './runner';
 import { bytea } from './types';
 import { users } from './users';
 
@@ -27,6 +28,8 @@ export const threads = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     title: text('title').notNull().default('New chat'),
     model: text('model'),
+    runnerId: uuid('runner_id').references(() => runners.id, { onDelete: 'set null' }),
+    cwd: text('cwd'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },

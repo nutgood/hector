@@ -27,9 +27,12 @@ export interface Config {
   secretKey: string | undefined;
   webDir: string | undefined;
   maxToolSteps: number;
+  internalToken: string | undefined;
+  brokerUrl: string | undefined;
+  brokerPort: number;
 }
 
-export type Command = 'serve' | 'migrate' | 'admin';
+export type Command = 'serve' | 'migrate' | 'admin' | 'broker';
 
 export class ConfigError extends Error {
   readonly issues: string[];
@@ -41,7 +44,7 @@ export class ConfigError extends Error {
   }
 }
 
-const publicUrlIssue = 'must be an http(s) origin without a path, query, hash or credentials';
+const originIssue = 'must be an http(s) origin without a path, query, hash or credentials';
 
 function httpUrl(value: string): URL | null {
   let url: URL;
@@ -98,7 +101,7 @@ const envSchema = z
         error: 'must be production, development or test',
       })
       .default('production'),
-    HECTOR_PUBLIC_URL: z.string({ error: 'is required' }).refine(isBareOrigin, { error: publicUrlIssue }),
+    HECTOR_PUBLIC_URL: z.string({ error: 'is required' }).refine(isBareOrigin, { error: originIssue }),
     HECTOR_HTTP_PORT: integerVar(1, 65535, '8080'),
     HECTOR_MAX_TOOL_STEPS: integerVar(1, 200, '25'),
     HECTOR_DATABASE_URL_APP: postgresUrl.optional(),
@@ -128,6 +131,9 @@ const envSchema = z
     HECTOR_SHUTDOWN_TIMEOUT_MS: integerVar(1000, 300_000, '20000'),
     HECTOR_MIGRATIONS_DIR: z.string().optional(),
     HECTOR_WEB_DIR: z.string().optional(),
+    HECTOR_INTERNAL_TOKEN: z.string().min(32, { error: 'must be at least 32 characters' }).optional(),
+    HECTOR_BROKER_URL: z.string().refine(isBareOrigin, { error: originIssue }).optional(),
+    HECTOR_BROKER_PORT: integerVar(1, 65535, '8081'),
     HECTOR_SECRET_KEY: z
       .string()
       .refine(
@@ -169,7 +175,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   }
   const raw = parsed.data;
   const url = httpUrl(raw.HECTOR_PUBLIC_URL);
-  if (url === null) throw new ConfigError([`HECTOR_PUBLIC_URL: ${publicUrlIssue}`]);
+  if (url === null) throw new ConfigError([`HECTOR_PUBLIC_URL: ${originIssue}`]);
   return {
     env: raw.HECTOR_ENV,
     publicUrl: url.origin,
@@ -195,6 +201,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     secretKey: raw.HECTOR_SECRET_KEY,
     webDir: raw.HECTOR_WEB_DIR,
     maxToolSteps: Number(raw.HECTOR_MAX_TOOL_STEPS),
+    internalToken: raw.HECTOR_INTERNAL_TOKEN,
+    brokerUrl: raw.HECTOR_BROKER_URL === undefined ? undefined : new URL(raw.HECTOR_BROKER_URL).origin,
+    brokerPort: Number(raw.HECTOR_BROKER_PORT),
   };
 }
 
@@ -203,9 +212,15 @@ const commandRequirements: Record<Command, { variable: string; value: (config: C
     { variable: 'HECTOR_DATABASE_URL_APP', value: (config) => config.databaseUrlApp },
     { variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth },
     { variable: 'HECTOR_SECRET_KEY', value: (config) => config.secretKey },
+    { variable: 'HECTOR_INTERNAL_TOKEN', value: (config) => config.internalToken },
+    { variable: 'HECTOR_BROKER_URL', value: (config) => config.brokerUrl },
   ],
   migrate: [{ variable: 'HECTOR_DATABASE_URL_MIGRATE', value: (config) => config.databaseUrlMigrate }],
   admin: [{ variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth }],
+  broker: [
+    { variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth },
+    { variable: 'HECTOR_INTERNAL_TOKEN', value: (config) => config.internalToken },
+  ],
 };
 
 export function requireFor(config: Config, command: Command): void {

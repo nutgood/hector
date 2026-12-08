@@ -25,12 +25,13 @@ helm upgrade --install "$ns" deploy/helm/hector \
   --kube-context "$ctx" -n "$ns" --create-namespace \
   -f deploy/kind/values.yaml --wait --timeout 10m
 
-kubectl --context "$ctx" -n "$ns" wait --for=condition=Available "deployment/$ns" --timeout=10m
+kubectl --context "$ctx" -n "$ns" wait --for=condition=Available "deployment/$ns" "deployment/$ns-broker" --timeout=10m
 
 # tag dev is reused and pullPolicy is Never, so only a restart re-pulls the just-loaded image
 if [ "$existed" = 1 ]; then
-  kubectl --context "$ctx" -n "$ns" rollout restart "deployment/$ns"
+  kubectl --context "$ctx" -n "$ns" rollout restart "deployment/$ns" "deployment/$ns-broker"
   kubectl --context "$ctx" -n "$ns" rollout status "deployment/$ns" --timeout=10m
+  kubectl --context "$ctx" -n "$ns" rollout status "deployment/$ns-broker" --timeout=10m
 fi
 
 mock_image=oven/bun:1.4.5

@@ -72,3 +72,5 @@ sections your task names. Plan and task cards: `docs/plan/`. Agents never edit `
 
 Conventional commits, one line, no body, no co-authors. Scopes: `api`, `auth`, `db`, `core`, `protocol`,
 `testkit`, `helm`, `kind`, `ci`, `docs`, `build`.
+
+`services/api/src/runners/store.ts` may also import the auth pool for pairing and broker operations.

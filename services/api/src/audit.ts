@@ -22,7 +22,9 @@ export type AuditAction =
   | 'admin.signout_all'
   | 'provider.created'
   | 'provider.updated'
-  | 'provider.deleted';
+  | 'provider.deleted'
+  | 'runner.paired'
+  | 'runner.revoked';
 
 export interface AuditEventInput {
   action: AuditAction;
