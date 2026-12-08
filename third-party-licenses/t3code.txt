@@ -1,4 +1,4 @@
-Hector's clients includes code from T3 Code (https://github.com/pingdotgg/t3code),
+Hector's clients include code from T3 Code (https://github.com/pingdotgg/t3code),
 used under the MIT License below. Hector is not affiliated with or endorsed by T3 Tools Inc.
 
 MIT License
