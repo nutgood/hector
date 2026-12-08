@@ -27,6 +27,11 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- with .Values.providers.existingSecret }}
+        - name: providers
+          secret:
+            secretName: {{ . | quote }}
+        {{- end }}
       initContainers:
         - name: migrate
           image: {{ include "hector.image" . }}
@@ -74,3 +79,8 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- with .Values.providers.existingSecret }}
+            - name: providers
+              mountPath: /etc/hector/providers
+              readOnly: true
+            {{- end }}

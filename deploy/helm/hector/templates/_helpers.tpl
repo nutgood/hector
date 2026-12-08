@@ -159,6 +159,13 @@ app.kubernetes.io/component: api
       key: key
 {{- end -}}
 
+{{- define "hector.providersEnv" -}}
+{{- with .Values.providers.existingSecret }}
+- name: HECTOR_PROVIDERS_FILE
+  value: /etc/hector/providers/providers.json
+{{- end }}
+{{- end -}}
+
 {{- define "hector.egressEnv" -}}
 {{- include "hector.commonEnv" . }}
 {{ include "hector.secretKeyEnv" . }}
@@ -215,6 +222,7 @@ app.kubernetes.io/component: api
 {{ include "hector.sandboxEnv" . }}
 {{- include "hector.pushEnv" . }}
 {{ include "hector.secretKeyEnv" . }}
+{{- include "hector.providersEnv" . }}
 - name: HECTOR_TRUSTED_PROXIES
   value: {{ join "," .Values.trustedProxies | quote }}
 {{- if eq .Values.postgres.mode "cnpg" }}

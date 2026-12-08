@@ -39,6 +39,10 @@ gateway:
   parentRefs: []
 secretKey:
   existingSecret: ""
+# a Secret with a providers.json key declaring providers and the default model chain; when set it is mounted
+# read-only at /etc/hector/providers/ and HECTOR_PROVIDERS_FILE points at it
+providers:
+  existingSecret: ""
 # generate the VAPID pair once with `hector-server push vapid-keys`; existingSecret holds the keys
 # vapidPublicKey, vapidPrivateKey and expoAccessToken instead of the values below
 push:
