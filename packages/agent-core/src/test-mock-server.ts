@@ -1,3 +1,10 @@
+export type MockToolCallScript = { id: string; name: string; args: string[] };
+
+export type MockStepScript = {
+  deltas?: string[];
+  toolCalls?: MockToolCallScript[];
+};
+
 export type MockScript = {
   deltas: string[];
   usage?: { input: number; output: number };
@@ -5,6 +12,7 @@ export type MockScript = {
   errorBody?: string;
   errorAfter?: number;
   chunkDelayMs?: number;
+  steps?: MockStepScript[];
 };
 
 type ModelLog = { count: number; bodies: Record<string, unknown>[]; disconnects: number };
@@ -45,6 +53,10 @@ export function startMockModelServer(): MockModelServer {
         );
       }
       const delay = script.chunkDelayMs ?? 5;
+      const step =
+        script.steps === undefined ? undefined : script.steps[Math.min(log.count - 1, script.steps.length - 1)];
+      const deltas = step?.deltas ?? (step === undefined ? script.deltas : []);
+      const toolCalls = step?.toolCalls ?? [];
       const frame = (delta: unknown, finishReason: string | null = null): string =>
         `data: ${JSON.stringify({
           id: `chatcmpl-${model}`,
@@ -74,7 +86,7 @@ export function startMockModelServer(): MockModelServer {
           };
           try {
             send(frame({ role: 'assistant', content: '' }));
-            for (const [index, delta] of script.deltas.entries()) {
+            for (const [index, delta] of deltas.entries()) {
               await Bun.sleep(delay);
               if (stopped) return;
               send(frame({ content: delta }));
@@ -84,8 +96,18 @@ export function startMockModelServer(): MockModelServer {
                 throw new Error(`mock stream failure after ${index + 1} deltas`);
               }
             }
+            for (const [index, call] of toolCalls.entries()) {
+              await Bun.sleep(delay);
+              if (stopped) return;
+              send(frame({ tool_calls: [{ index, id: call.id, function: { name: call.name } }] }));
+              for (const fragment of call.args) {
+                await Bun.sleep(delay);
+                if (stopped) return;
+                send(frame({ tool_calls: [{ index, function: { arguments: fragment } }] }));
+              }
+            }
             if (stopped) return;
-            send(frame({}, 'stop'));
+            send(frame({}, toolCalls.length > 0 ? 'tool_calls' : 'stop'));
             if (script.usage !== undefined) send(usageFrame());
             send('data: [DONE]\n\n');
             controller.close();

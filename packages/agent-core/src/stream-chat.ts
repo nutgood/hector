@@ -1,14 +1,31 @@
 import {
   APICallError,
   type FilePart,
+  type FinishReason,
+  isStepCount,
+  type JSONValue,
   type LanguageModelUsage,
   type ModelMessage,
   StreamProviderError,
   streamText,
   type TextPart,
+  type ToolResultPart,
+  type ToolSet,
+  tool,
+  zodSchema,
 } from 'ai';
 import { languageModel } from './providers';
-import type { ChatMessage, ModelRef, ProviderConfig, StreamEvent, TokenUsage } from './types';
+import type {
+  ChatAttachment,
+  ChatMessage,
+  ChatToolResult,
+  ModelRef,
+  ProviderConfig,
+  StepFinishReason,
+  StreamEvent,
+  TokenUsage,
+  ToolSpec,
+} from './types';
 
 const PROVIDER_ERROR_MESSAGE = 'The model provider returned an error';
 const NO_OUTPUT_MESSAGE = 'No model produced a response';
@@ -25,10 +42,12 @@ export async function* streamChat(input: {
   system: string;
   messages: ChatMessage[];
   signal: AbortSignal;
+  tools?: ToolSpec[];
   fetch?: typeof fetch;
   onProviderError?: (info: ProviderErrorInfo) => void;
 }): AsyncGenerator<StreamEvent> {
   let lastError: unknown;
+  const tools = toToolSet(input.tools);
   const report = (model: string, error: unknown): void => {
     input.onProviderError?.({ model, status: providerErrorStatus(error), name: errorName(error) });
   };
@@ -48,15 +67,25 @@ export async function* streamChat(input: {
         abortSignal: input.signal,
         maxRetries: 0,
         onError: () => {},
+        stopWhen: isStepCount(1),
+        ...(tools === undefined ? {} : { tools }),
       });
       for await (const part of result.fullStream) {
         if (input.signal.aborted) return;
-        if (part.type === 'text-delta') {
+        if (part.type === 'text-delta' || part.type === 'tool-call') {
           if (!started) {
             started = true;
             yield { type: 'start', model };
           }
+        }
+        if (part.type === 'text-delta') {
           yield { type: 'delta', text: part.text };
+        } else if (part.type === 'tool-call') {
+          yield { type: 'tool-call', id: part.toolCallId, name: part.toolName, input: part.input };
+        } else if (part.type === 'finish-step') {
+          if (tools !== undefined) {
+            yield { type: 'step-finish', reason: toStepFinishReason(part.finishReason), usage: toUsage(part.usage) };
+          }
         } else if (part.type === 'finish') {
           usage = toUsage(part.totalUsage);
         } else if (part.type === 'abort') {
@@ -91,15 +120,56 @@ export async function* streamChat(input: {
   yield { type: 'error', message: lastError === undefined ? NO_OUTPUT_MESSAGE : PROVIDER_ERROR_MESSAGE };
 }
 
-function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
-  return messages.map((message) =>
-    message.role === 'assistant'
-      ? { role: 'assistant' as const, content: message.content }
-      : { role: 'user' as const, content: toUserContent(message) },
-  );
+function toToolSet(tools: ToolSpec[] | undefined): ToolSet | undefined {
+  if (tools === undefined || tools.length === 0) return undefined;
+  const set: ToolSet = {};
+  for (const spec of tools) {
+    set[spec.name] = tool({
+      description: spec.description,
+      inputSchema: zodSchema(spec.inputSchema),
+    });
+  }
+  return set;
 }
 
-function toUserContent(message: ChatMessage): (TextPart | FilePart)[] {
+function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
+  return messages.map(toModelMessage);
+}
+
+function toModelMessage(message: ChatMessage): ModelMessage {
+  if (message.role === 'tool') {
+    return {
+      role: 'tool',
+      content: message.results.map((result) => ({
+        type: 'tool-result',
+        toolCallId: result.id,
+        toolName: result.name,
+        output: toToolResultOutput(result),
+      })),
+    };
+  }
+  if ('parts' in message) {
+    return {
+      role: 'assistant',
+      content: message.parts.map((part) =>
+        part.type === 'text'
+          ? { type: 'text' as const, text: part.text }
+          : { type: 'tool-call' as const, toolCallId: part.id, toolName: part.name, input: part.input },
+      ),
+    };
+  }
+  if (message.role === 'assistant') {
+    return { role: 'assistant', content: message.content };
+  }
+  return { role: 'user', content: toUserContent(message) };
+}
+
+function toToolResultOutput(result: ChatToolResult): ToolResultPart['output'] {
+  const value = (result.output ?? null) as JSONValue;
+  return result.isError ? { type: 'error-json', value } : { type: 'json', value };
+}
+
+function toUserContent(message: { content: string; attachments: ChatAttachment[] }): (TextPart | FilePart)[] {
   const parts: (TextPart | FilePart)[] = [];
   if (message.content !== '') {
     parts.push({ type: 'text', text: message.content });
@@ -113,6 +183,11 @@ function toUserContent(message: ChatMessage): (TextPart | FilePart)[] {
     });
   }
   return parts;
+}
+
+function toStepFinishReason(reason: FinishReason): StepFinishReason {
+  if (reason === 'tool-calls' || reason === 'stop' || reason === 'length') return reason;
+  return 'other';
 }
 
 function toUsage(usage: LanguageModelUsage): TokenUsage {

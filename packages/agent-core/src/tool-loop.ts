@@ -1,0 +1,119 @@
+import { type ProviderErrorInfo, streamChat } from './stream-chat';
+import type {
+  AssistantPart,
+  ChatMessage,
+  ChatToolResult,
+  ModelRef,
+  ProviderConfig,
+  StreamEvent,
+  TokenUsage,
+  ToolCallRequest,
+  ToolResult,
+  ToolSpec,
+} from './types';
+
+export type ToolLoopEvent =
+  | StreamEvent
+  | { type: 'tool-result'; id: string; name: string; output: unknown; isError: boolean };
+
+export type ToolLoopStopReason = 'stop' | 'max-steps' | 'error' | 'aborted';
+
+export type ToolLoopResult = {
+  messages: ChatMessage[];
+  finalModel: string | null;
+  usage: TokenUsage;
+  stopReason: ToolLoopStopReason;
+};
+
+export async function runToolLoop(input: {
+  chain: ModelRef[];
+  providers: Map<string, ProviderConfig>;
+  system: string;
+  messages: ChatMessage[];
+  tools?: ToolSpec[];
+  executeTool: (call: ToolCallRequest) => Promise<ToolResult>;
+  maxSteps: number;
+  signal: AbortSignal;
+  fetch?: typeof fetch;
+  onEvent: (event: ToolLoopEvent) => void;
+  onProviderError?: (info: ProviderErrorInfo) => void;
+}): Promise<ToolLoopResult> {
+  const messages = [...input.messages];
+  let chain = input.chain;
+  let usage: TokenUsage = { inputTokens: null, outputTokens: null };
+  let finalModel: string | null = null;
+  const done = (stopReason: ToolLoopStopReason): ToolLoopResult => ({
+    messages,
+    finalModel,
+    usage,
+    stopReason,
+  });
+  for (let step = 1; step <= input.maxSteps; step += 1) {
+    if (input.signal.aborted) return done('aborted');
+    let text = '';
+    const calls: ToolCallRequest[] = [];
+    let failed = false;
+    let finished = false;
+    for await (const event of streamChat({
+      chain,
+      providers: input.providers,
+      system: input.system,
+      messages,
+      signal: input.signal,
+      tools: input.tools,
+      fetch: input.fetch,
+      onProviderError: input.onProviderError,
+    })) {
+      input.onEvent(event);
+      if (event.type === 'start') {
+        finalModel = event.model;
+        const chosen = input.chain.find((ref) => `${ref.providerId}/${ref.modelId}` === event.model);
+        if (chosen !== undefined) chain = [chosen];
+      } else if (event.type === 'delta') {
+        text += event.text;
+      } else if (event.type === 'tool-call') {
+        calls.push({ id: event.id, name: event.name, input: event.input });
+      } else if (event.type === 'finish') {
+        finished = true;
+        finalModel = event.model;
+        usage = addUsage(usage, event.usage);
+      } else if (event.type === 'error') {
+        failed = true;
+      }
+    }
+    if (input.signal.aborted) return done('aborted');
+    if (failed) return done('error');
+    if (!finished) return done('aborted');
+    const parts: AssistantPart[] = [];
+    if (text !== '') parts.push({ type: 'text', text });
+    for (const call of calls) {
+      parts.push({ type: 'tool-call', id: call.id, name: call.name, input: call.input });
+    }
+    if (parts.length > 0) messages.push({ role: 'assistant', parts });
+    if (calls.length === 0) return done('stop');
+    const results: ChatToolResult[] = [];
+    for (const call of calls) {
+      const result = await input.executeTool(call);
+      results.push({ id: call.id, name: call.name, output: result.output, isError: result.isError });
+      input.onEvent({
+        type: 'tool-result',
+        id: call.id,
+        name: call.name,
+        output: result.output,
+        isError: result.isError,
+      });
+    }
+    messages.push({ role: 'tool', results });
+    if (input.signal.aborted) return done('aborted');
+    if (step === input.maxSteps) return done('max-steps');
+  }
+  return done('max-steps');
+}
+
+function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    inputTokens: a.inputTokens === null && b.inputTokens === null ? null : (a.inputTokens ?? 0) + (b.inputTokens ?? 0),
+    outputTokens:
+      a.outputTokens === null && b.outputTokens === null ? null : (a.outputTokens ?? 0) + (b.outputTokens ?? 0),
+  };
+}
