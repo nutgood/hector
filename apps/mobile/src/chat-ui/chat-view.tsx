@@ -65,6 +65,7 @@ function optimisticUserMessage(content: string, attachments: AttachmentInfo[]): 
     id: 'pending-user',
     role: 'user',
     content,
+    parts: [{ type: 'text', text: content }],
     attachments,
     model: null,
     status: 'complete',
