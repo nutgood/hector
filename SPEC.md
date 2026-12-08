@@ -292,9 +292,12 @@ The MVP is **M0–M5** (the point where Hermes and Open WebUI get switched off).
 - **Agent loop:** write our own loop on top of the provider SDKs, or reuse an existing agent runtime?
   - *Decided (D21):* Vercel AI SDK v7 (`ai` 7.1.1 plus `@ai-sdk/*`) as the provider and MCP layer, plus a thin loop of our own in `packages/agent-core`, so every tool call passes our policy gate. Confirmed by hands-on Bun spikes against AI SDK, pi-mono and LangGraph.
 - **Egress proxy for secrets:** build our own (Bun) or adapt an existing one? How do we handle protocols other than HTTP (IMAP, CalDAV over HTTP is fine)?
+  - *Decided (D51):* our own Bun proxy, HTTP(S) only: placeholder injection for integrations, a host-restricted CONNECT tunnel for unmodified MCP servers. Non-HTTP protocols are deferred.
 - **Native plugin sandboxing:** native plugins hook into the control plane (inbox sources, UI cards). Should they run out of process (in a sandbox pod that talks over RPC) so a plugin can't touch control-plane memory?
+  - *Decided (D52):* native plugins are deferred past M4.5; when they come, they run out of process. M4.5 integrations are MCP servers only.
 - **Attaching to the everyday browser:** build our own extension bridge, or reuse an existing one (BrowserMCP, mcp-chrome)?
 - **Integrations for the first connected sources:** email (IMAP vs. Gmail), calendar (CalDAV vs. Google)?
+  - *Decided (M4.5):* calendar over CalDAV first (Fastmail). Email waits for non-HTTP egress or a JMAP/Gmail API integration.
 - **Push for the Tauri app:** native macOS notifications through a WebSocket that stays connected, or a proper APNs setup?
 - **Cleaning up Pursuit artifacts:** how long sandboxes and workspaces are kept after a Pursuit finishes.
 

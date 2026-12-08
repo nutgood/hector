@@ -39,7 +39,7 @@ versions pinned.
 | M3 Runners & tools ✅ (2026-12-08; one codex review, 6 findings fixed) | [phase-03-runners.md](phase-03-runners.md) | Pair a Mac or Linux box, run shell/fs/MCP tools with trust and approvals, sandbox pods on k8s, local inference through a paired Mac, web search and fetch. |
 | M3.5 Browser ✅ (2026-12-08; review by Claude after codex was filtered, 7 findings fixed; UI codex ≥ 9) | [phase-03b-browser.md](phase-03b-browser.md) | A dedicated per-person Chrome on runners driven by the agent, live view and takeover in the app, headless Chromium in sandboxes. |
 | M4 Inbox & scheduling ✅ (2026-12-08; one codex review, 9 findings fixed; UI codex ≥ 9) | [phase-04-inbox.md](phase-04-inbox.md) | Scheduled jobs, watches and heartbeat post to an inbox. Content-free pushes, quiet hours, digests and feedback. |
-| M4.5 Vault & self-extension | — | |
+| M4.5 Vault & self-extension | [phase-045-vault.md](phase-045-vault.md) | Secure card and vault, OAuth, egress proxy injecting secrets, integrations built, tested, approved and installed with history and household publishing, skills. Fastmail calendar over CalDAV works end to end in kind. |
 | M5 Pursuits | — | |
 
 ## M0 lanes
