@@ -19,7 +19,9 @@ export function decideApproval(
   decision: ApprovalDecisionRequest['decision'],
 ): Promise<Approval> {
   const body: ApprovalDecisionRequest = { decision };
-  return client.request(`/approvals/${id}`, 'POST', ApprovalResponse, body).then((data) => data.approval);
+  return client
+    .request(`/approvals/${encodeURIComponent(id)}`, 'POST', ApprovalResponse, body)
+    .then((data) => data.approval);
 }
 
 export function fetchUserSettings(client: Api): Promise<UserSettings> {

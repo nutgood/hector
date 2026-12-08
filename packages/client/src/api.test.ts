@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import type { TokenPair, TokenStore } from './api';
-import { ApiError, createApi, isSignedOutError } from './api';
+import { ApiError, createApi, hasDotSegment, isSignedOutError } from './api';
 
 const realFetch = globalThis.fetch;
 const realNavigator = globalThis.navigator;
@@ -286,5 +286,63 @@ const signedOutCases: Record<string, [unknown, boolean]> = {
 for (const [name, [error, expected]] of Object.entries(signedOutCases)) {
   test(`isSignedOutError: ${name}`, () => {
     expect(isSignedOutError(error)).toBe(expected);
+  });
+}
+
+test('a cold web load with only a refresh cookie refreshes and retries', async () => {
+  globalThis.navigator = {} as Navigator;
+  let refreshed = false;
+  const calls = useFetch((url) => {
+    if (url.endsWith('/api/v1/me')) {
+      return refreshed ? json(200, mePayload) : sessionExpired();
+    }
+    if (url.endsWith('/api/v1/auth/refresh')) {
+      refreshed = true;
+      return json(200, { session: { deviceId, accessExpiresAt: stamp, refreshExpiresAt: stamp } });
+    }
+    throw new Error(`unexpected request ${url}`);
+  });
+  const api = createApi({ baseUrl: 'http://api.test', mode: 'web', tokenStore: makeStore(null).store });
+
+  const result = await api.me();
+
+  expect(result.user.displayName).toBe('Test Person');
+  expect(calls.map((call) => new URL(call.url).pathname)).toEqual(['/api/v1/me', '/api/v1/auth/refresh', '/api/v1/me']);
+  expect(calls.every((call) => call.credentials === 'include')).toBe(true);
+});
+
+test('a network error during a native refresh keeps the stored tokens', async () => {
+  useFetch((url) => {
+    if (url.endsWith('/api/v1/me')) {
+      return sessionExpired();
+    }
+    throw new TypeError('Network request failed');
+  });
+  const { store, state } = makeStore({ accessToken: 'hct_a_first', refreshToken: 'hct_r_first' });
+  const api = createApi({ baseUrl: 'http://api.test', mode: 'native', tokenStore: store });
+
+  const caught = await api.me().then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+  expect(caught).toBeInstanceOf(TypeError);
+  expect(state.tokens).toEqual({ accessToken: 'hct_a_first', refreshToken: 'hct_r_first' });
+});
+
+const dotSegmentCases: Record<string, [string, boolean]> = {
+  'a plain path': ['/approvals/2b1a1f2c-0d7e-4c43-a3e9-52f71d0f4f11', false],
+  'an encoded slash': ['/approvals/..%2Fadmin%2Fsignout-all', false],
+  'a dotted file name': ['/memory/files/user/notes.v2.md', false],
+  'dots in the query': ['/memory/search?q=..', false],
+  'a parent segment': ['/approvals/..', true],
+  'a current segment': ['/approvals/./x', true],
+  'a percent-encoded parent segment': ['/approvals/%2E%2e/x', true],
+  'a mixed parent segment': ['/approvals/.%2E', true],
+};
+
+for (const [name, [path, expected]] of Object.entries(dotSegmentCases)) {
+  test(`hasDotSegment: ${name}`, () => {
+    expect(hasDotSegment(path)).toBe(expected);
   });
 }

@@ -206,6 +206,30 @@ test(
 );
 
 test(
+  'requireSession: an expired access cookie dropped by the browser with a refresh cookie left asks for a refresh',
+  async () => {
+    const clock = new FakeClock();
+    const ctx = makeCtx(clock);
+    const app = probeApp(ctx);
+    const userId = await seedUser('member');
+    const session = await newSession(ctx, userId, 'web');
+
+    const refreshOnlyRes = await app.request('/probe', {
+      headers: { Cookie: `__Host-hector_rt=${session.refreshToken}` },
+    });
+    expect(refreshOnlyRes.status).toBe(401);
+    expect(await errorBody(refreshOnlyRes)).toEqual({ code: 'session_expired', message: 'Session expired' });
+
+    const bearerWithCookieRes = await app.request('/probe', {
+      headers: { Authorization: 'Basic nope', Cookie: `__Host-hector_rt=${session.refreshToken}` },
+    });
+    expect(bearerWithCookieRes.status).toBe(401);
+    expect((await errorBody(bearerWithCookieRes)).code).toBe('unauthorized');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
   'requireAdmin: member 403 forbidden, admin 200',
   async () => {
     const clock = new FakeClock();

@@ -1,6 +1,6 @@
-import { createFileRoute, Outlet, redirect, useLocation, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Outlet, redirect, useLocation } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { loadSession } from '~/api';
+import { loadSession, reloadToSignIn } from '~/api';
 import { useAppDataPolling } from '~/app-data';
 import { useChatDataLoader } from '~/chat/chat-data';
 import { ThreadActionDialogs } from '~/chat/ThreadActionDialogs';
@@ -23,14 +23,13 @@ export const Route = createFileRoute('/_app')({
 });
 
 function useSignedOutRedirect(): void {
-  const navigate = useNavigate();
   const href = useLocation({ select: (location) => location.href });
   const signedOut = useSession((state) => state.signedOut);
   useEffect(() => {
     if (signedOut) {
-      void navigate({ to: '/sign-in', search: { redirect: href }, replace: true });
+      reloadToSignIn(href);
     }
-  }, [signedOut, href, navigate]);
+  }, [signedOut, href]);
 }
 
 function AppLayout() {

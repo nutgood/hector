@@ -15,11 +15,13 @@ export function listRunners(client: Api): Promise<Runner[]> {
 }
 
 export function updateRunner(client: Api, id: string, update: RunnerUpdateRequest): Promise<Runner> {
-  return client.request(`/runners/${id}`, 'PATCH', RunnerResponse, update).then((data) => data.runner);
+  return client
+    .request(`/runners/${encodeURIComponent(id)}`, 'PATCH', RunnerResponse, update)
+    .then((data) => data.runner);
 }
 
 export function revokeRunner(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/runners/${id}`, 'DELETE');
+  return client.requestVoid(`/runners/${encodeURIComponent(id)}`, 'DELETE');
 }
 
 export function approvePairing(client: Api, userCode: string, name?: string): Promise<void> {
@@ -37,7 +39,9 @@ export function setThreadRunner(
   binding: { runnerId: string | null; cwd: string | null },
 ): Promise<Thread> {
   const body: UpdateThreadRequest = { runnerId: binding.runnerId, cwd: binding.cwd };
-  return client.request(`/threads/${threadId}`, 'PATCH', ThreadResponse, body).then((data) => data.thread);
+  return client
+    .request(`/threads/${encodeURIComponent(threadId)}`, 'PATCH', ThreadResponse, body)
+    .then((data) => data.thread);
 }
 
 export function formatUserCode(input: string): string {

@@ -23,6 +23,7 @@ import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { api } from '~/api';
 import { type Resource, useResource } from '~/hooks/useResource';
 import { attempt, errorMessage, notifySuccess } from '~/lib/notify';
+import { saveBlob } from '~/lib/save-blob';
 import { cn } from '~/lib/utils';
 import { memoryRouteParams } from '~/memory-route';
 import { FieldLabel } from '../settings/controls';
@@ -299,13 +300,7 @@ export function MemoryHeaderActions() {
   const download = async () => {
     setExporting(true);
     await attempt('Could not export memory', async () => {
-      const blob = await exportMemory(api);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = EXPORT_FILENAME;
-      link.click();
-      URL.revokeObjectURL(url);
+      saveBlob(await exportMemory(api), EXPORT_FILENAME);
       notifySuccess('Memory exported', EXPORT_FILENAME);
     });
     setExporting(false);

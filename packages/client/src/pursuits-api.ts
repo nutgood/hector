@@ -24,11 +24,13 @@ export function listPursuits(client: Api, status?: PursuitStatus): Promise<Pursu
 }
 
 export function fetchPursuit(client: Api, id: string): Promise<PursuitDetail> {
-  return client.request(`/pursuits/${id}`, 'GET', PursuitDetailSchema);
+  return client.request(`/pursuits/${encodeURIComponent(id)}`, 'GET', PursuitDetailSchema);
 }
 
 export function stopPursuit(client: Api, id: string): Promise<Pursuit> {
-  return client.request(`/pursuits/${id}/stop`, 'POST', PursuitResponse).then((data) => data.pursuit);
+  return client
+    .request(`/pursuits/${encodeURIComponent(id)}/stop`, 'POST', PursuitResponse)
+    .then((data) => data.pursuit);
 }
 
 export function listAdminPursuits(client: Api, status?: PursuitStatus): Promise<AdminPursuit[]> {

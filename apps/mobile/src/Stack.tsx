@@ -1,6 +1,5 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useCallback } from 'react';
 import { SignInScreen } from './features/auth/SignInScreen';
 import { HomeScreen } from './features/home/HomeScreen';
 import { InboxItemScreen } from './features/inbox/InboxItemScreen';
@@ -25,6 +24,7 @@ import { ThreadScreen } from './features/threads/ThreadScreen';
 import { modalRoute, pageRoute, sheetRoute } from './lib/route-options';
 import { useTheme } from './lib/theme';
 import type { RootParamList } from './navigation';
+import { createNotificationTaps } from './notifications/notification-taps';
 import type { NotificationTarget } from './notifications/notification-target';
 import { useNotificationTaps } from './notifications/push-client';
 import { useSession } from './session';
@@ -33,18 +33,22 @@ const Stack = createNativeStackNavigator<RootParamList>();
 
 export const navigationRef = createNavigationContainerRef<RootParamList>();
 
+function openNotificationTarget(target: NotificationTarget): boolean {
+  if (!navigationRef.isReady() || !navigationRef.getRootState()?.routeNames.includes('InboxItem')) {
+    return false;
+  }
+  if (target.kind === 'item') {
+    navigationRef.navigate('InboxItem', { itemId: target.itemId });
+  } else {
+    navigationRef.navigate('Home', { tab: 'inbox' });
+  }
+  return true;
+}
+
+export const notificationTaps = createNotificationTaps(openNotificationTarget);
+
 export function NotificationRouter() {
-  const open = useCallback((target: NotificationTarget) => {
-    if (!navigationRef.isReady()) {
-      return;
-    }
-    if (target.kind === 'item') {
-      navigationRef.navigate('InboxItem', { itemId: target.itemId });
-    } else {
-      navigationRef.navigate('Home', { tab: 'inbox' });
-    }
-  }, []);
-  useNotificationTaps(open);
+  useNotificationTaps(notificationTaps.receive);
   return null;
 }
 

@@ -23,13 +23,23 @@ export type Block =
 export type LinkTarget = { kind: 'app'; path: string } | { kind: 'web'; href: string };
 
 const MAX_DEPTH = 8;
+const APP_ORIGIN = 'https://app.invalid';
 const WEB_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+function appTarget(path: string): LinkTarget | null {
+  try {
+    const url = new URL(path, APP_ORIGIN);
+    return url.origin === APP_ORIGIN ? { kind: 'app', path: `${url.pathname}${url.search}${url.hash}` } : null;
+  } catch {
+    return null;
+  }
+}
 
 export function linkTarget(href: string): LinkTarget | null {
   const trimmed = href.trim();
   if (trimmed.startsWith('/')) {
-    return trimmed.startsWith('//') || trimmed.startsWith('/\\') ? null : { kind: 'app', path: trimmed };
+    return appTarget(trimmed);
   }
   if (!/^(https?:\/\/|mailto:)/i.test(trimmed)) {
     return null;

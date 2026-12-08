@@ -72,9 +72,11 @@ export function updateProvider(client: Api, id: string, draft: ProviderDraft, ke
     ...draftBody(draft),
     ...(key.action === 'keep' ? {} : { apiKey: key.action === 'clear' ? null : key.value }),
   };
-  return client.request(`/admin/providers/${id}`, 'PATCH', ProviderResponse, body).then((data) => data.provider);
+  return client
+    .request(`/admin/providers/${encodeURIComponent(id)}`, 'PATCH', ProviderResponse, body)
+    .then((data) => data.provider);
 }
 
 export function deleteProvider(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/admin/providers/${id}`, 'DELETE');
+  return client.requestVoid(`/admin/providers/${encodeURIComponent(id)}`, 'DELETE');
 }

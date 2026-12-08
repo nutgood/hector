@@ -14,6 +14,7 @@ import { Checkbox } from '~/components/ui/checkbox';
 import { Label } from '~/components/ui/label';
 import { Spinner } from '~/components/ui/spinner';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
+import { saveBlob } from '~/lib/save-blob';
 import { useSession } from '~/session';
 import { toRegistrationOptions } from '~/webauthn';
 
@@ -26,12 +27,7 @@ function codesText(codes: string[]): string {
 }
 
 function downloadCodes(codes: string[]): void {
-  const url = URL.createObjectURL(new Blob([codesText(codes)], { type: 'text/plain' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'hector-recovery-codes.txt';
-  link.click();
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([codesText(codes)], { type: 'text/plain' }), 'hector-recovery-codes.txt');
 }
 
 function firstName(name: string): string {

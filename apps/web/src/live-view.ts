@@ -1,3 +1,5 @@
+import { IdParam } from '@hector/protocol';
+
 export const LIVE_VIEW_ROUTE = '/runners/$id/live';
 
 export type LiveViewSearch = { takeover?: string; reason?: string; host?: string };
@@ -7,7 +9,7 @@ function text(value: unknown, max: number): string | undefined {
 }
 
 export function parseLiveViewSearch(search: Record<string, unknown>): LiveViewSearch {
-  const takeover = text(search.takeover, 64);
+  const takeover = IdParam.safeParse({ id: search.takeover }).success ? text(search.takeover, 64) : undefined;
   const reason = text(search.reason, 300);
   const host = text(search.host, 253);
   return {

@@ -1,4 +1,5 @@
 import { type BrowserInputEvent, BrowserKey, BrowserLiveServerMessage } from '@hector/protocol';
+import { isSignedOutError } from './api';
 
 export const LiveClose = { ended: 1000, badMessage: 4400, sessionExpired: 4401, failed: 4502 } as const;
 
@@ -19,6 +20,25 @@ export function liveSocketUrl(base: string, runnerId: string): string {
   const root = base.endsWith('/') ? base.slice(0, -1) : base;
   const ws = root.replace(/^http(s?):\/\//i, (_match, secure: string) => `ws${secure.toLowerCase()}://`);
   return `${ws}/api/v1/runners/${encodeURIComponent(runnerId)}/browser/live`;
+}
+
+export type LiveSessionCheck = 'open' | 'cancelled' | { code: number; reason: string };
+
+export async function checkLiveSession(
+  ensureSession: () => Promise<unknown>,
+  isCancelled: () => boolean,
+): Promise<LiveSessionCheck> {
+  try {
+    await ensureSession();
+  } catch (error) {
+    if (isCancelled()) {
+      return 'cancelled';
+    }
+    return isSignedOutError(error)
+      ? { code: LiveClose.sessionExpired, reason: 'session_expired' }
+      : { code: LiveClose.failed, reason: 'session_check_failed' };
+  }
+  return isCancelled() ? 'cancelled' : 'open';
 }
 
 export function parseLiveMessage(data: unknown): BrowserLiveServerMessage | null {

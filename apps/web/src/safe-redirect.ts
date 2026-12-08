@@ -4,3 +4,7 @@ export function safeRedirect(target: string | undefined): string {
   }
   return target;
 }
+
+export function signInHref(redirect?: string): string {
+  return redirect === undefined ? '/sign-in' : `/sign-in?${new URLSearchParams({ redirect }).toString()}`;
+}

@@ -1,12 +1,16 @@
 import { expect, test } from 'bun:test';
+import { ApiError } from './api';
 import {
   actualZoom,
+  checkLiveSession,
   clampPan,
   closeText,
   fpsLabel,
   frameBox,
   isTransientClose,
   keyEvent,
+  LiveClose,
+  type LiveSessionCheck,
   letterbox,
   liveSocketUrl,
   liveStatus,
@@ -221,3 +225,40 @@ test('status line reads like the design', () => {
   expect(liveStatus({ runnerName: 'mac-mini', frame: null, fps: null })).toBe('live · mac-mini');
   expect([fpsLabel(null), fpsLabel(0.5), fpsLabel(1.6)]).toEqual(['– fps', '0.5 fps', '2 fps']);
 });
+
+test('checkLiveSession refreshes the session before the socket opens', async () => {
+  const order: string[] = [];
+  const check = await checkLiveSession(
+    async () => {
+      order.push('me');
+    },
+    () => false,
+  );
+  order.push('open');
+  expect(check).toBe('open');
+  expect(order).toEqual(['me', 'open']);
+});
+
+const liveSessionCases: Record<string, [unknown, boolean, LiveSessionCheck]> = {
+  'a signed-out session closes as expired': [
+    new ApiError(401, 'session_expired', 'gone'),
+    false,
+    { code: LiveClose.sessionExpired, reason: 'session_expired' },
+  ],
+  'a network error closes as failed': [
+    new TypeError('offline'),
+    false,
+    { code: LiveClose.failed, reason: 'session_check_failed' },
+  ],
+  'a view closed during the check stays quiet': [new TypeError('offline'), true, 'cancelled'],
+};
+
+for (const [name, [error, cancelled, expected]] of Object.entries(liveSessionCases)) {
+  test(`checkLiveSession: ${name}`, async () => {
+    const check = await checkLiveSession(
+      () => Promise.reject(error),
+      () => cancelled,
+    );
+    expect(check).toEqual(expected);
+  });
+}

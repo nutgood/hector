@@ -28,15 +28,19 @@ export function listSecrets(client: Api): Promise<Secret[]> {
 }
 
 export function answerSecretRequest(client: Api, approvalId: string, body: AnswerSecretRequest): Promise<Secret> {
-  return client.request(`/secrets/requests/${approvalId}`, 'POST', SecretResponse, body).then((data) => data.secret);
+  return client
+    .request(`/secrets/requests/${encodeURIComponent(approvalId)}`, 'POST', SecretResponse, body)
+    .then((data) => data.secret);
 }
 
 export function updateSecret(client: Api, name: string, body: UpdateSecretRequest): Promise<Secret> {
-  return client.request(`/secrets/${name}`, 'PUT', SecretResponse, body).then((data) => data.secret);
+  return client
+    .request(`/secrets/${encodeURIComponent(name)}`, 'PUT', SecretResponse, body)
+    .then((data) => data.secret);
 }
 
 export function revokeSecret(client: Api, name: string): Promise<void> {
-  return client.requestVoid(`/secrets/${name}`, 'DELETE');
+  return client.requestVoid(`/secrets/${encodeURIComponent(name)}`, 'DELETE');
 }
 
 export function startOAuth(client: Api, approvalId: string): Promise<string> {

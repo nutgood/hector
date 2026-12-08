@@ -1,6 +1,18 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { FakeClock } from '@hector/core';
-import { and, eq, inboxItems, memoryFiles, messages, pushTargets, type Tx, threads, users, withUser } from '@hector/db';
+import {
+  and,
+  devices,
+  eq,
+  inboxItems,
+  memoryFiles,
+  messages,
+  pushTargets,
+  type Tx,
+  threads,
+  users,
+  withUser,
+} from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { InboxFeedback, InboxPriority, NotificationSettings } from '@hector/protocol';
 import type { Hono } from 'hono';
@@ -435,6 +447,36 @@ test(
     resetSent(actor);
     await postItem(actor, { title: 'Next blocker', priority: 'blocker' });
     expect(sentTo(actor).map((push) => push.target.kind)).toEqual(['webpush']);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'a signed-out device gets no pushes even though its target row remains',
+  async () => {
+    const actor = await makeActor('2026-12-07T12:00:00.000Z');
+    await registerTargets(actor);
+    const other = await seedSession(tdb.auth, { userId: actor.userId, now: actor.clock.now() });
+    await withUser(tdb.app, { userId: actor.userId, role: 'member' }, (tx) =>
+      tx
+        .insert(pushTargets)
+        .values({ userId: actor.userId, deviceId: other.deviceId, kind: 'expo', token: EXPO_TOKEN }),
+    );
+    await postItem(actor, { title: 'Before sign-out', priority: 'blocker' });
+    expect(actor.expo.sent).toHaveLength(2);
+
+    resetSent(actor);
+    await tdb.auth
+      .update(devices)
+      .set({ revokedAt: actor.clock.now(), revokedReason: 'logout' })
+      .where(eq(devices.id, other.deviceId));
+    await postItem(actor, { title: 'After sign-out', priority: 'blocker' });
+    expect(
+      sentTo(actor)
+        .map((push) => push.target.kind)
+        .sort(),
+    ).toEqual(['expo', 'webpush']);
+    expect(actor.expo.sent).toHaveLength(1);
   },
   TIMEOUT_MS,
 );

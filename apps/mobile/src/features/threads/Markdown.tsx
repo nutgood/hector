@@ -1,7 +1,9 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, type TextStyle, View, type ViewStyle } from 'react-native';
+import { useLinkTo } from '@react-navigation/native';
+import { isValidElement, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Linking, ScrollView, StyleSheet, Text, type TextStyle, View, type ViewStyle } from 'react-native';
 import { type MarkedStyles, Renderer, useMarkdown } from 'react-native-marked';
 import { fonts, type Palette, typography, useTheme } from '../../lib/theme';
+import { imageText, type LinkHandlers, linkPress } from './markdown-links';
 
 const CURSOR = '▍';
 
@@ -28,12 +30,60 @@ function splitCursor(text: string, color: string): ReactNode {
   );
 }
 
+function nodeText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(nodeText).join('');
+  }
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return nodeText(node.props.children);
+  }
+  return '';
+}
+
 class ThreadRenderer extends Renderer {
   private readonly c: Palette;
+  private readonly handlers: LinkHandlers;
 
-  constructor(c: Palette) {
+  constructor(c: Palette, handlers: LinkHandlers) {
     super({ selectable: true });
     this.c = c;
+    this.handlers = handlers;
+  }
+
+  override link(children: string | ReactNode[], href: string, styles?: TextStyle): ReactNode {
+    const press = linkPress(href, this.handlers);
+    if (press === null) {
+      return (
+        <Text selectable key={this.getKey()} style={[styles, { color: this.c.foreground, textDecorationLine: 'none' }]}>
+          {nodeText(children)}
+        </Text>
+      );
+    }
+    return (
+      <Text selectable key={this.getKey()} accessibilityRole="link" onPress={press} style={styles}>
+        {children}
+      </Text>
+    );
+  }
+
+  override image(_uri: string, alt?: string, _style?: unknown, title?: string): ReactNode {
+    const text = imageText(alt, title);
+    if (text.length === 0) {
+      return null;
+    }
+    return (
+      <Text selectable key={this.getKey()} style={{ color: this.c.foregroundMuted, fontFamily: fonts.regular }}>
+        {text}
+      </Text>
+    );
+  }
+
+  override linkImage(href: string, _imageUrl: string, alt?: string, _style?: unknown, title?: string): ReactNode {
+    const text = imageText(alt, title) || href;
+    return this.link(text, href, { ...typography.body, fontFamily: fonts.regular, color: this.c.primaryText });
   }
 
   override text(text: string | ReactNode[], styles?: TextStyle): ReactNode {
@@ -213,14 +263,24 @@ export interface MarkdownProps {
 
 export function Markdown({ value, streaming = false }: MarkdownProps) {
   const { c, scheme } = useTheme();
+  const linkTo = useLinkTo();
   const options = useMemo(
     () => ({
-      renderer: new ThreadRenderer(c),
+      renderer: new ThreadRenderer(c, {
+        openWeb: (href) => void Linking.openURL(href).catch(() => undefined),
+        openApp: (path) => {
+          try {
+            linkTo(path);
+          } catch {
+            // linkTo throws for a path no screen handles; such a link does nothing.
+          }
+        },
+      }),
       styles: markedStyles(c),
       colorScheme: scheme,
       theme: { colors: { code: c.mdCodeBackground, link: c.primaryText, text: c.foreground, border: c.border } },
     }),
-    [c, scheme],
+    [c, scheme, linkTo],
   );
   const blocks = useMarkdown(streaming ? `${value}${CURSOR}` : value, options);
   return <View style={styles.root}>{blocks}</View>;

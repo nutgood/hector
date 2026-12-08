@@ -76,6 +76,15 @@ test('decideApproval posts the decision', async () => {
   });
 });
 
+test('decideApproval keeps a crafted id inside the approvals path', async () => {
+  const { client, calls } = fakeClient(404, { error: { code: 'not_found', message: 'no', requestId: 'r' } });
+  await expect(decideApproval(client, '../admin/signout-all', 'approve')).rejects.toMatchObject({ status: 404 });
+  expect(calls[0]?.url).toBe('http://api.test/api/v1/approvals/..%2Fadmin%2Fsignout-all');
+  expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/v1/approvals/..%2Fadmin%2Fsignout-all');
+  await expect(decideApproval(client, '..', 'approve')).rejects.toMatchObject({ code: 'bad_request' });
+  expect(calls.length).toBe(1);
+});
+
 test('decideApproval surfaces a conflict', async () => {
   const { client } = fakeClient(409, {
     error: { code: 'conflict', message: 'Approval is already decided', requestId: 'r1' },

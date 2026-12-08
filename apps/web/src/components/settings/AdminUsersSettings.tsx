@@ -11,7 +11,6 @@ import {
 } from '@hector/client/admin-api';
 import { dateTime, timeAgo } from '@hector/client/format';
 import { CreateInviteRequest, type Invite, type Role, type User } from '@hector/protocol';
-import { useNavigate } from '@tanstack/react-router';
 import { MailPlusIcon, UserIcon } from 'lucide-react';
 import { useState } from 'react';
 import { api, signOut } from '~/api';
@@ -251,7 +250,6 @@ function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void 
 }
 
 export function AdminUsersSettings() {
-  const navigate = useNavigate();
   const me = useSession((state) => state.user);
   const users = useResource(() => listUsers(api), []);
   const invites = useResource(() => listInvites(api), []);
@@ -301,7 +299,6 @@ export function AdminUsersSettings() {
         attempt('Could not sign everyone out', async () => {
           await signOutEveryone(api);
           await signOut().catch(() => undefined);
-          await navigate({ to: '/sign-in', replace: true });
         }),
     });
 

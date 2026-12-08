@@ -25,11 +25,13 @@ export function fetchUnreadCount(client: Api): Promise<number> {
 }
 
 export function patchInboxItem(client: Api, id: string, patch: InboxPatch): Promise<InboxItem> {
-  return client.request(`/inbox/${id}`, 'PATCH', InboxItemResponse, patch).then((data) => data.item);
+  return client
+    .request(`/inbox/${encodeURIComponent(id)}`, 'PATCH', InboxItemResponse, patch)
+    .then((data) => data.item);
 }
 
 export function getInboxItem(client: Api, id: string): Promise<InboxItem> {
-  return client.request(`/inbox/${id}`, 'GET', InboxItemResponse).then((data) => data.item);
+  return client.request(`/inbox/${encodeURIComponent(id)}`, 'GET', InboxItemResponse).then((data) => data.item);
 }
 
 export async function openInboxItem(client: Api, id: string): Promise<InboxItem> {

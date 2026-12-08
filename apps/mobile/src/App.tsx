@@ -19,7 +19,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastHost } from './components/ui/Toast';
 import { fonts, type Palette, useTheme } from './lib/theme';
 import type { RootParamList } from './navigation';
-import { NotificationRouter, navigationRef, RootStack } from './Stack';
+import { NotificationRouter, navigationRef, notificationTaps, RootStack } from './Stack';
 import { SessionProvider, useSession } from './session';
 import { AppDataProvider } from './state/app-data';
 
@@ -78,7 +78,13 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     return null;
   }
   const navigation = (
-    <NavigationContainer ref={navigationRef} linking={linking} theme={navigationTheme(c, scheme === 'dark')}>
+    <NavigationContainer
+      ref={navigationRef}
+      linking={linking}
+      theme={navigationTheme(c, scheme === 'dark')}
+      onReady={notificationTaps.flush}
+      onStateChange={notificationTaps.flush}
+    >
       <RootStack />
     </NavigationContainer>
   );

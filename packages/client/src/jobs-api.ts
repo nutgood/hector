@@ -11,15 +11,15 @@ export function createJob(client: Api, input: JobCreate): Promise<Job> {
 }
 
 export function patchJob(client: Api, id: string, patch: JobPatch): Promise<Job> {
-  return client.request(`/jobs/${id}`, 'PATCH', JobResponse, patch).then((data) => data.job);
+  return client.request(`/jobs/${encodeURIComponent(id)}`, 'PATCH', JobResponse, patch).then((data) => data.job);
 }
 
 export function deleteJob(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/jobs/${id}`, 'DELETE');
+  return client.requestVoid(`/jobs/${encodeURIComponent(id)}`, 'DELETE');
 }
 
 export function runJobNow(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/jobs/${id}/run`, 'POST');
+  return client.requestVoid(`/jobs/${encodeURIComponent(id)}/run`, 'POST');
 }
 
 export interface FieldErrors {

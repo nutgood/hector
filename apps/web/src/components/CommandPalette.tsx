@@ -106,7 +106,7 @@ function usePaletteGroups(close: () => void, query: string): PaletteGroup<Palett
           icon: <LogOutIcon className={ITEM_ICON_CLASS} />,
           run: () => {
             close();
-            void signOut().finally(() => navigate({ to: '/sign-in', replace: true }));
+            void signOut();
           },
         },
       ],

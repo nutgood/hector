@@ -183,7 +183,6 @@ function initialsOf(name: string): string {
 }
 
 function AccountMenu() {
-  const navigate = useNavigate();
   const user = useSession((state) => state.user);
   const theme = useThemePreference();
   const name = user?.displayName ?? 'Account';
@@ -211,7 +210,7 @@ function AccountMenu() {
         <MenuSeparator />
         <MenuItem
           onClick={() => {
-            void signOut().finally(() => navigate({ to: '/sign-in', replace: true }));
+            void signOut();
           }}
         >
           <LogOutIcon />

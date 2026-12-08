@@ -1,5 +1,6 @@
 import { sameOriginBaseUrl } from '@hector/client/api';
 import {
+  checkLiveSession,
   isTransientClose,
   LiveClose,
   type LiveFrame,
@@ -51,8 +52,14 @@ export function useBrowserLive(runnerId: string | null): BrowserLive {
 
     const close = (closed: LiveClosed) => setState((current) => ({ ...current, phase: 'closed', closed }));
 
-    const connect = () => {
+    const connect = async () => {
       setState((current) => ({ ...current, phase: 'connecting', closed: null }));
+      const check = await checkLiveSession(api.me, () => stopped);
+      if (check === 'cancelled') return;
+      if (check !== 'open') {
+        close(check);
+        return;
+      }
       const socket = new WebSocket(liveSocketUrl(sameOriginBaseUrl(), runnerId));
       socketRef.current = socket;
       socket.onmessage = (event: MessageEvent) => {
@@ -85,7 +92,7 @@ export function useBrowserLive(runnerId: string | null): BrowserLive {
       };
     };
 
-    connect();
+    void connect();
     const tick = setInterval(() => {
       const fps = measuredFps(timesRef.current, Date.now());
       setState((current) => (current.fps === fps ? current : { ...current, fps }));

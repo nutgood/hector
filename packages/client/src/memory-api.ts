@@ -34,7 +34,7 @@ export function isConflict(error: unknown): boolean {
 
 export function memoryFilePath(scope: MemoryScope, path: string): string {
   const segments = path.split('/').map(encodeURIComponent).join('/');
-  return `/memory/files/${scope}/${segments}`;
+  return `/memory/files/${encodeURIComponent(scope)}/${segments}`;
 }
 
 export function listMemoryFiles(client: Api, scope?: MemoryScope): Promise<MemoryFileEntry[]> {

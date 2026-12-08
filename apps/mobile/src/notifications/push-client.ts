@@ -3,7 +3,7 @@ import { registerPushTarget, removePushTargets } from '@hector/client/inbox-api'
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { type NotificationTarget, notificationTarget } from './notification-target';
 import { easProjectId } from './push-project';
 
@@ -54,18 +54,13 @@ export async function disablePush(client: Api): Promise<PushState> {
   return 'off';
 }
 
-export function useNotificationTaps(open: (target: NotificationTarget) => void): void {
+export function useNotificationTaps(receive: (id: string, target: NotificationTarget) => void): void {
   const response = Notifications.useLastNotificationResponse();
-  const handled = useRef<string | null>(null);
   useEffect(() => {
     if (response === null || response === undefined) {
       return;
     }
-    const id = response.notification.request.identifier;
-    if (handled.current === id) {
-      return;
-    }
-    handled.current = id;
-    open(notificationTarget(response.notification.request.content.data));
-  }, [response, open]);
+    const { identifier, content } = response.notification.request;
+    receive(identifier, notificationTarget(content.data));
+  }, [response, receive]);
 }

@@ -17,7 +17,6 @@ import { fetchUserSettings, saveUserSettings } from '@hector/client/approvals-ap
 import { timeAgo } from '@hector/client/format';
 import type { Device, Passkey } from '@hector/protocol';
 import { startRegistration } from '@simplewebauthn/browser';
-import { useNavigate } from '@tanstack/react-router';
 import {
   DownloadIcon,
   KeyRoundIcon,
@@ -32,6 +31,7 @@ import { useState } from 'react';
 import { api, signOut } from '~/api';
 import { useResource } from '~/hooks/useResource';
 import { attempt, notifySuccess } from '~/lib/notify';
+import { saveBlob } from '~/lib/save-blob';
 import { useSession } from '~/session';
 import { setThemePreference, type ThemePreference, useThemePreference } from '~/theme';
 import { toRegistrationOptions } from '~/webauthn';
@@ -163,7 +163,6 @@ function DeviceIcon({ device }: { device: Device }) {
 }
 
 function DevicesSection({ confirm }: { confirm: (request: ConfirmRequest) => void }) {
-  const navigate = useNavigate();
   const devices = useResource(() => listDevices(api), []);
   const now = new Date();
   const active = activeDevices(devices.data ?? []);
@@ -190,7 +189,6 @@ function DevicesSection({ confirm }: { confirm: (request: ConfirmRequest) => voi
         attempt('Could not sign out everywhere', async () => {
           await revokeOtherDevices(api, devices.data ?? []);
           await signOut();
-          await navigate({ to: '/sign-in', replace: true });
         }),
     });
 
@@ -390,12 +388,7 @@ function PasskeysSection({ confirm }: { confirm: (request: ConfirmRequest) => vo
 }
 
 function downloadText(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([text], { type: 'text/plain' }), name);
 }
 
 function RecoveryCodesDialog({ codes, onClose }: { codes: string[] | null; onClose: () => void }) {

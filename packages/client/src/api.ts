@@ -101,6 +101,13 @@ function lockManagerFor(mode: 'web' | 'native'): LockManagerLike | null {
   return locks as LockManagerLike;
 }
 
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+
+export function hasDotSegment(path: string): boolean {
+  const pathname = path.split(/[?#]/, 1)[0] ?? '';
+  return pathname.split('/').some((segment) => DOT_SEGMENT.test(segment));
+}
+
 export function toApiError(response: Response, payload: unknown): ApiError {
   const parsed = ErrorBody.safeParse(payload);
   if (parsed.success) {
@@ -118,6 +125,9 @@ export function createApi({ baseUrl, mode, tokenStore, fetchImpl, onSignedOut }:
   }
 
   async function send(path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+    if (hasDotSegment(path)) {
+      throw new ApiError(400, 'bad_request', 'invalid request path');
+    }
     const isForm = body instanceof FormData;
     const headers: Record<string, string> = {};
     if (body !== undefined && !isForm) {
@@ -193,7 +203,7 @@ export function createApi({ baseUrl, mode, tokenStore, fetchImpl, onSignedOut }:
       const data = await parseOk(response, RefreshResponse);
       await rememberSession(data.session);
     } catch (error) {
-      if (mode === 'native') {
+      if (mode === 'native' && isSignedOutError(error)) {
         await tokenStore.save(null);
       }
       throw error;

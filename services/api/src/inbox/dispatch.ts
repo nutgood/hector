@@ -1,7 +1,9 @@
 import {
   and,
   asc,
+  devices,
   eq,
+  gt,
   gte,
   inArray,
   inboxItems,
@@ -110,10 +112,17 @@ async function sendToTarget(deps: Deps, row: PushTargetRow, item: PushableItem):
   }
 }
 
+async function activePushTargets(tx: Tx, userId: string, now: Date): Promise<PushTargetRow[]> {
+  const rows = await tx
+    .select()
+    .from(pushTargets)
+    .innerJoin(devices, eq(devices.id, pushTargets.deviceId))
+    .where(and(eq(pushTargets.userId, userId), isNull(devices.revokedAt), gt(devices.expiresAt, now)));
+  return rows.map((row) => row.push_targets);
+}
+
 export async function sendPush(deps: Deps, user: UserContext, item: PushableItem): Promise<{ allFailed: boolean }> {
-  const rows = await withUser(deps.db.app, user, (tx) =>
-    tx.select().from(pushTargets).where(eq(pushTargets.userId, user.userId)),
-  );
+  const rows = await withUser(deps.db.app, user, (tx) => activePushTargets(tx, user.userId, deps.clock.now()));
   const outcomes = await Promise.all(rows.map((row) => sendToTarget(deps, row, item)));
   const allFailed = outcomes.includes('failed') && !outcomes.includes('sent');
   const gone = rows.filter((_, index) => outcomes[index] === 'gone').map((row) => row.id);

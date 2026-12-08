@@ -29,7 +29,7 @@ export function listDevices(client: Api): Promise<Device[]> {
 }
 
 export function revokeDevice(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/me/devices/${id}`, 'DELETE');
+  return client.requestVoid(`/me/devices/${encodeURIComponent(id)}`, 'DELETE');
 }
 
 export function listPasskeys(client: Api): Promise<Passkey[]> {
@@ -38,11 +38,13 @@ export function listPasskeys(client: Api): Promise<Passkey[]> {
 
 export function renamePasskey(client: Api, id: string, name: string): Promise<Passkey> {
   const body: RenamePasskeyRequest = { name };
-  return client.request(`/me/passkeys/${id}`, 'PATCH', PasskeyResponse, body).then((data) => data.passkey);
+  return client
+    .request(`/me/passkeys/${encodeURIComponent(id)}`, 'PATCH', PasskeyResponse, body)
+    .then((data) => data.passkey);
 }
 
 export function deletePasskey(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/me/passkeys/${id}`, 'DELETE');
+  return client.requestVoid(`/me/passkeys/${encodeURIComponent(id)}`, 'DELETE');
 }
 
 export function passkeyOptions(client: Api): Promise<{ challengeId: string; options: WebAuthnJson }> {

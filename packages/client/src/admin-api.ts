@@ -14,7 +14,9 @@ export function listUsers(client: Api): Promise<User[]> {
 
 export function setUserEnabled(client: Api, id: string, enabled: boolean): Promise<User> {
   const action = enabled ? 'enable' : 'disable';
-  return client.request(`/admin/users/${id}/${action}`, 'POST', UserResponse).then((data) => data.user);
+  return client
+    .request(`/admin/users/${encodeURIComponent(id)}/${action}`, 'POST', UserResponse)
+    .then((data) => data.user);
 }
 
 export function listInvites(client: Api): Promise<Invite[]> {
@@ -26,7 +28,7 @@ export function createInvite(client: Api, body: CreateInviteRequest): Promise<Cr
 }
 
 export function revokeInvite(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/admin/invites/${id}`, 'DELETE');
+  return client.requestVoid(`/admin/invites/${encodeURIComponent(id)}`, 'DELETE');
 }
 
 export function signOutEveryone(client: Api): Promise<void> {

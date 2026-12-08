@@ -20,6 +20,7 @@ import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppMemoryRouteImport } from './routes/_app.memory'
 import { Route as AppJobsRouteImport } from './routes/_app.jobs'
+import { Route as AppThreadsIndexRouteImport } from './routes/_app.threads.index'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppPursuitsIndexRouteImport } from './routes/_app.pursuits.index'
 import { Route as AppMemoryIndexRouteImport } from './routes/_app.memory.index'
@@ -94,6 +95,11 @@ const AppMemoryRoute = AppMemoryRouteImport.update({
 const AppJobsRoute = AppJobsRouteImport.update({
   id: '/jobs',
   path: '/jobs',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppThreadsIndexRoute = AppThreadsIndexRouteImport.update({
+  id: '/threads/',
+  path: '/threads/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/memory/': typeof AppMemoryIndexRoute
   '/pursuits/': typeof AppPursuitsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/threads/': typeof AppThreadsIndexRoute
   '/memory/$scope/$': typeof AppMemoryScopeSplatRoute
   '/runners/$id/live': typeof AppRunnersIdLiveRoute
 }
@@ -264,6 +271,7 @@ export interface FileRoutesByTo {
   '/memory': typeof AppMemoryIndexRoute
   '/pursuits': typeof AppPursuitsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/threads': typeof AppThreadsIndexRoute
   '/memory/$scope/$': typeof AppMemoryScopeSplatRoute
   '/runners/$id/live': typeof AppRunnersIdLiveRoute
 }
@@ -299,6 +307,7 @@ export interface FileRoutesById {
   '/_app/memory/': typeof AppMemoryIndexRoute
   '/_app/pursuits/': typeof AppPursuitsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/threads/': typeof AppThreadsIndexRoute
   '/_app/memory/$scope/$': typeof AppMemoryScopeSplatRoute
   '/_app/runners/$id/live': typeof AppRunnersIdLiveRoute
 }
@@ -334,6 +343,7 @@ export interface FileRouteTypes {
     | '/memory/'
     | '/pursuits/'
     | '/settings/'
+    | '/threads/'
     | '/memory/$scope/$'
     | '/runners/$id/live'
   fileRoutesByTo: FileRoutesByTo
@@ -365,6 +375,7 @@ export interface FileRouteTypes {
     | '/memory'
     | '/pursuits'
     | '/settings'
+    | '/threads'
     | '/memory/$scope/$'
     | '/runners/$id/live'
   id:
@@ -399,6 +410,7 @@ export interface FileRouteTypes {
     | '/_app/memory/'
     | '/_app/pursuits/'
     | '/_app/settings/'
+    | '/_app/threads/'
     | '/_app/memory/$scope/$'
     | '/_app/runners/$id/live'
   fileRoutesById: FileRoutesById
@@ -490,6 +502,13 @@ declare module '@tanstack/react-router' {
       path: '/jobs'
       fullPath: '/jobs'
       preLoaderRoute: typeof AppJobsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/threads/': {
+      id: '/_app/threads/'
+      path: '/threads'
+      fullPath: '/threads/'
+      preLoaderRoute: typeof AppThreadsIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings/': {
@@ -702,6 +721,7 @@ interface AppRouteChildren {
   AppThreadsIdRoute: typeof AppThreadsIdRoute
   AppInboxIndexRoute: typeof AppInboxIndexRoute
   AppPursuitsIndexRoute: typeof AppPursuitsIndexRoute
+  AppThreadsIndexRoute: typeof AppThreadsIndexRoute
   AppRunnersIdLiveRoute: typeof AppRunnersIdLiveRoute
 }
 
@@ -715,6 +735,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppThreadsIdRoute: AppThreadsIdRoute,
   AppInboxIndexRoute: AppInboxIndexRoute,
   AppPursuitsIndexRoute: AppPursuitsIndexRoute,
+  AppThreadsIndexRoute: AppThreadsIndexRoute,
   AppRunnersIdLiveRoute: AppRunnersIdLiveRoute,
 }
 

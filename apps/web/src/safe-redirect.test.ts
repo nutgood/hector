@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { safeRedirect } from './safe-redirect';
+import { safeRedirect, signInHref } from './safe-redirect';
 
 const cases: Record<string, [string | undefined, string]> = {
   'no target goes home': [undefined, '/'],
@@ -15,3 +15,8 @@ for (const [name, [target, expected]] of Object.entries(cases)) {
     expect(safeRedirect(target)).toBe(expected);
   });
 }
+
+test('signInHref keeps the return path as one encoded parameter', () => {
+  expect(signInHref()).toBe('/sign-in');
+  expect(signInHref('/threads/abc?x=1&y=2')).toBe('/sign-in?redirect=%2Fthreads%2Fabc%3Fx%3D1%26y%3D2');
+});

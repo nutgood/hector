@@ -3,7 +3,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { LAST_SEEN_WRITE_INTERVAL_MS } from './constants';
-import { readAccessToken } from './sessions';
+import { readAccessToken, readRefreshCookie } from './sessions';
 import { findAccessSession, touchDevice } from './store';
 import { hashToken } from './tokens';
 
@@ -15,6 +15,9 @@ export interface AuthenticatedRequest {
 export async function authenticateRequest(deps: Deps, c: Context<AppEnv>): Promise<AuthenticatedRequest> {
   const found = readAccessToken(c, deps.config);
   if (found === null) {
+    if (c.req.header('Authorization') === undefined && readRefreshCookie(c, deps.config) !== null) {
+      throw new HttpError(401, 'session_expired', 'Session expired');
+    }
     throw new HttpError(401, 'unauthorized', 'Authentication required');
   }
   const tokenHash = hashToken(found.token);

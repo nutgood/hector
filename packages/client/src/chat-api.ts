@@ -67,23 +67,27 @@ export function createThread(client: Api, input: CreateThreadRequest = {}): Prom
 }
 
 export function getThread(client: Api, id: string): Promise<ThreadDetail> {
-  return client.request(`/threads/${id}`, 'GET', ThreadDetail);
+  return client.request(`/threads/${encodeURIComponent(id)}`, 'GET', ThreadDetail);
 }
 
 export function renameThread(client: Api, id: string, title: string): Promise<Thread> {
-  return client.request(`/threads/${id}`, 'PATCH', ThreadResponse, { title }).then((data) => data.thread);
+  return client
+    .request(`/threads/${encodeURIComponent(id)}`, 'PATCH', ThreadResponse, { title })
+    .then((data) => data.thread);
 }
 
 export function setThreadModel(client: Api, id: string, model: string | null): Promise<Thread> {
-  return client.request(`/threads/${id}`, 'PATCH', ThreadResponse, { model }).then((data) => data.thread);
+  return client
+    .request(`/threads/${encodeURIComponent(id)}`, 'PATCH', ThreadResponse, { model })
+    .then((data) => data.thread);
 }
 
 export function deleteThread(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/threads/${id}`, 'DELETE');
+  return client.requestVoid(`/threads/${encodeURIComponent(id)}`, 'DELETE');
 }
 
 export function cancelTurn(client: Api, id: string): Promise<void> {
-  return client.requestVoid(`/threads/${id}/cancel`, 'POST');
+  return client.requestVoid(`/threads/${encodeURIComponent(id)}/cancel`, 'POST');
 }
 
 export function decodeBase64(text: string): Uint8Array<ArrayBuffer> {
@@ -125,7 +129,7 @@ async function sendOk(client: Api, path: string, method: string, body?: unknown,
 }
 
 export async function downloadAttachment(client: Api, id: string): Promise<Uint8Array<ArrayBuffer>> {
-  const response = await sendOk(client, `/attachments/${id}`, 'GET');
+  const response = await sendOk(client, `/attachments/${encodeURIComponent(id)}`, 'GET');
   return new Uint8Array(await response.arrayBuffer());
 }
 
@@ -146,7 +150,7 @@ export async function sendMessage(
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await sendOk(client, `/threads/${threadId}/messages`, 'POST', body, signal);
+  const response = await sendOk(client, `/threads/${encodeURIComponent(threadId)}/messages`, 'POST', body, signal);
   const reader = readerOf(response);
   if (reader === null) {
     for (const event of parseSseChunks(await response.text()).events) {
