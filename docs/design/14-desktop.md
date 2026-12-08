@@ -9,7 +9,7 @@ Hector server; it adds sign-in hand-off, a tray badge, a hotkey and notification
 
 - **D63 · Shell.** `apps/desktop`: Tauri 2 (`@tauri-apps/cli` 2.12.6, `@tauri-apps/api` 2.12.5, Rust `tauri` 2.x
   matching), macOS first.
-  - First run shows a small bundled setup page: the server URL (https only, checked with `GET /api/v1/health`), saved in
+  - First run shows a small bundled setup page: the server URL (https only, checked with `GET /healthz` (by the shell, redirects off)), saved in
     the app's config. The main window then loads `<server>/` — the same web app browsers get, with cookies.
   - No local copy of the web app, no custom protocol, no Node in the shell.
   - Window state persists (`tauri-plugin-window-state` 2.5.0). Optional start at login (`tauri-plugin-autostart` 2.7.0).
@@ -30,14 +30,15 @@ Hector server; it adds sign-in hand-off, a tray badge, a hotkey and notification
   No file system, shell or other plugin access for remote content. The web app talks to it through a small
   `desktop-bridge.ts` that is a no-op outside the shell.
 - **D66 · Menu bar and hotkey.**
-  - A tray icon with a small badge for open blockers plus unread inbox items, and a menu: Open Hector, New chat,
+  - A tray icon with a small badge showing the larger of open blockers and unread inbox items (a blocker is also an
+    unread item, so summing would double count), and a menu: Open Hector, New chat,
     Inbox, Pursuits, Quit.
   - A global shortcut (default ⌥Space, `tauri-plugin-global-shortcut` 2.4.1) shows the window focused on a new chat;
     pressing it again hides it. Configurable in the app's own settings page.
 - **D67 · Desktop notifications** (answers SPEC §12 "Push for the Tauri app"): no APNs. While the app runs, the web
   app's user WebSocket receives a new `inbox` event (item id and priority, no content) and the shell shows a native
   notification ("Needs you" / "New in your inbox", `tauri-plugin-notification` 2.8.1) following the same D46 rules
-  the server applies — it only shows what the server marks as pushed. Clicking opens `/inbox/<id>`. When the app isn't
+  the server applies — it only shows what the server marks as pushed. Clicking opens `/inbox/<id>`. Notifications are skipped while the Hector window is focused. When the app isn't
   running, the phone gets the push as before.
 
 ## Polish (M6)
