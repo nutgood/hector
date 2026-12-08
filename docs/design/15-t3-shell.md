@@ -49,4 +49,5 @@ Decisions D68–D72. Hector's server, API, protocol and the Tauri desktop shell 
 
 ## Not changing
 
-Server, database, protocol, API contracts, the Tauri shell (it loads the new web app), the CLI.
+Server, database, protocol, API contracts (one exception: the inbox now pins every unarchived blocker, read or not,
+and the Unread filter includes pending blockers — a blocker is resolved by archiving), the Tauri shell (it loads the new web app), the CLI.
