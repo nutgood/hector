@@ -62,3 +62,9 @@ Binding for implementation tasks unless a later entry supersedes it. Decisions t
 | D54 | `integration_install` is tier 4 and always asks, even with bypass or an admin allow. A version with the same permissions as the installed one installs automatically. Installed tools are `<integration>__<tool>` with manifest tiers and taint the turn. | SPEC §7.4, §10.3. |
 | D55 | Each `(user, integration)` runs on its own on-demand sandbox pod whose NetworkPolicy allows only the egress proxy and the broker. | Reuses D37. |
 | D56 | Skills are markdown files under `skills/` in memory, indexed in the system prompt and read with `memory_read`. Routines are the M4 scheduling tools. | |
+| D57 | **M5:** the interest model is `interests.md` in personal memory, maintained by the heartbeat and by 👍/👎 on Pursuit deliverables. | Spec: `13-pursuits.md`. No scoring or embeddings. |
+| D58 | Pursuits start through a tier-2 `pursuit_start` tool, offered only in heartbeat turns and inside Pursuits (depth ≤ 2), with per-user queued and per-day caps. No approval. | SPEC §9 "just does it". |
+| D59 | A Pursuit is a background turn claimed by the M4 scheduler, in its own thread with its own sandbox runner by default (or the user's chosen personal runner, under D33). | Reuses D24, D37, D42. |
+| D60 | Safeguards: per-Pursuit step and minute limits with a final write-up step, Stop, an admin pause that also stops running Pursuits, and usage per Pursuit. | SPEC §9 "light safeguards". |
+| D61 | Each Pursuit posts one `pursuit` inbox item ("Noticed → did → here it is") with artifacts copied from the workspace by `pursuit_attach`. | |
+| D62 | **Decided (SPEC §12 "Cleaning up Pursuit artifacts"):** the sandbox pod goes when the Pursuit ends, its PVC 7 days later; attachments and the thread stay until the user deletes them. | |
