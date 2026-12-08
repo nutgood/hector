@@ -15,3 +15,4 @@
 | B-01 review | B-03 | `browser_take_screenshot` images reach the model as "[image content omitted]"; pass the image through for the tool-row thumbnail. |
 | B-01 review | B-04 | sandbox Chromium may need `--no-sandbox` and a writable tmp on the read-only root fs. |
 | I-04 review | later | Expo push receipts aren't polled, so `DeviceNotRegistered` reported only in a receipt never prunes the target. The delivery pass checks every active user each 15 s tick; throttle if the user count grows. |
+| B-02 review | later | live view only re-resolves the page when the watched target closes (switching tabs keeps the old one); no max duration for a live session; no modifier key combos. |
