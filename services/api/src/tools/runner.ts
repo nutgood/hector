@@ -132,7 +132,7 @@ function shellTool(runner: UsableRunner, base: string | null): ToolDefinition {
         { type: 'exec', command, cwd: workdir, timeoutMs: (timeoutSec ?? 120) * 1000 },
         {
           onChunk: (chunk) => {
-            if (chunk.stream === 'body') return;
+            if (chunk.stream !== 'stdout' && chunk.stream !== 'stderr') return;
             const data = capture.add(chunk.stream, chunk.data);
             if (data !== '') ctx.emit({ type: 'tool-output', id: ctx.callId, stream: chunk.stream, data });
           },
