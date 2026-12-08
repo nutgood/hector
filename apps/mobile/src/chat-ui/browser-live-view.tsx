@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   type GestureResponderEvent,
   Image,
+  KeyboardAvoidingView,
   type LayoutChangeEvent,
   Modal,
   Platform,
@@ -15,8 +16,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  actualZoom,
+  clampPan,
   closeKind,
   closeText,
+  frameBox,
   frameUri,
   keyEvent,
   letterbox,
@@ -27,7 +31,18 @@ import {
   textEvent,
   toPagePoint,
 } from '../browser-live';
-import { Button, Ellipsis, IconButton, Pressable, Rule, Text, useIsWide, useTheme } from '../ui';
+import {
+  Button,
+  Ellipsis,
+  IconButton,
+  Pressable,
+  Rule,
+  Segmented,
+  type SegmentedOption,
+  Text,
+  useIsWide,
+  useTheme,
+} from '../ui';
 import { palettes } from '../ui/theme';
 import { takeoverTitle } from './browser-tools';
 import { type BrowserLiveState, useBrowserLive } from './use-browser-live';
@@ -124,21 +139,73 @@ interface FrameSurfaceProps {
   watching: boolean;
   onReconnect: () => void;
   wide: boolean;
-  caption?: ReactNode;
+  zoomed: boolean;
 }
 
-const CAPTION_SPACE = 52;
+type Drag = { origin: Point; last: Point; moved: boolean; touch: boolean };
 
-function FrameSurface({ state, queue, watching, onReconnect, wide, caption }: FrameSurfaceProps) {
+const NO_PAN: Point = { x: 0, y: 0 };
+
+function FrameSurface({ state, queue, watching, onReconnect, wide, zoomed }: FrameSurfaceProps) {
   const { c, space, border } = useTheme();
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const [focused, setFocused] = useState(false);
+  const [pan, setPanState] = useState<Point>(NO_PAN);
   const nodeRef = useRef<ViewInstance>(null);
-  const latest = useRef({ size, frame: state.frame, queue });
-  latest.current = { size, frame: state.frame, queue };
-  const gesture = useRef<{ x: number; y: number; pageX: number; pageY: number; moved: boolean } | null>(null);
+  const zoom = zoomed && state.frame !== null ? actualZoom(size, state.frame) : 1;
+  const latest = useRef({ size, frame: state.frame, queue, zoom, pan });
+  latest.current = { ...latest.current, size, frame: state.frame, queue, zoom };
+  const drag = useRef<Drag | null>(null);
+  const suppressClick = useRef(false);
+  const touchOrigin = useRef<Point>(NO_PAN);
   const interactive = state.phase === 'live' && state.frame !== null;
+
+  const setPan = useCallback((next: Point): void => {
+    latest.current.pan = next;
+    setPanState(next);
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: toggling zoom recentres the page.
+  useEffect(() => setPan(NO_PAN), [zoomed, setPan]);
+
+  const pagePoint = useCallback((point: Point): Point | null => {
+    const { size: view, frame, zoom: level, pan: offset } = latest.current;
+    return frame === null ? null : toPagePoint(point, view, frame, level, offset);
+  }, []);
+
+  const startDrag = useCallback((point: Point, touch: boolean): void => {
+    drag.current = { origin: point, last: point, moved: false, touch };
+  }, []);
+
+  const moveDrag = useCallback(
+    (point: Point): void => {
+      const current = drag.current;
+      const { size: view, frame, queue: input, zoom: level, pan: offset } = latest.current;
+      if (current === null || frame === null) {
+        return;
+      }
+      if (!current.moved && Math.hypot(point.x - current.origin.x, point.y - current.origin.y) < TAP_SLOP) {
+        return;
+      }
+      const dx = point.x - current.last.x;
+      const dy = point.y - current.last.y;
+      drag.current = { ...current, last: point, moved: true };
+      if (level > 1) {
+        setPan(clampPan(view, frame, level, { x: offset.x + dx, y: offset.y + dy }));
+      } else if (current.touch) {
+        const scale = frameBox(view, frame).scale || 1;
+        input.scroll(-dx / scale, -dy / scale, pagePoint(current.origin));
+      }
+    },
+    [pagePoint, setPan],
+  );
+
+  const endDrag = useCallback((): Drag | null => {
+    const current = drag.current;
+    drag.current = null;
+    return current;
+  }, []);
 
   useEffect(() => {
     const node: unknown = nodeRef.current;
@@ -150,25 +217,42 @@ function FrameSurface({ state, queue, watching, onReconnect, wide, caption }: Fr
       const rect = node.getBoundingClientRect();
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
+    const onPointerDown = (event: PointerEvent): void => {
+      if (latest.current.frame === null || !event.isPrimary) {
+        return;
+      }
+      startDrag(local(event), event.pointerType !== 'mouse');
+    };
+    const onPointerMove = (event: PointerEvent): void => {
+      if (drag.current !== null && event.isPrimary) {
+        moveDrag(local(event));
+      }
+    };
+    const onPointerUp = (): void => {
+      suppressClick.current = endDrag()?.moved === true;
+    };
     const onClick = (event: MouseEvent): void => {
-      const { size: view, frame, queue: input } = latest.current;
-      if (frame === null) {
+      if (suppressClick.current) {
+        suppressClick.current = false;
+        return;
+      }
+      if (latest.current.frame === null) {
         return;
       }
       node.focus();
-      const point = toPagePoint(local(event), view, frame);
+      const point = pagePoint(local(event));
       if (point !== null) {
-        input.event({ type: 'click', x: point.x, y: point.y });
+        latest.current.queue.event({ type: 'click', x: point.x, y: point.y });
       }
     };
     const onWheel = (event: WheelEvent): void => {
-      const { size: view, frame, queue: input } = latest.current;
+      const { frame, queue: input } = latest.current;
       if (frame === null) {
         return;
       }
       event.preventDefault();
       const { dx, dy } = wheelPixels(event, frame.h);
-      input.scroll(dx, dy, toPagePoint(local(event), view, frame));
+      input.scroll(dx, dy, pagePoint(local(event)));
     };
     const onKey = (event: KeyboardEvent): void => {
       if (latest.current.frame === null) {
@@ -182,19 +266,27 @@ function FrameSurface({ state, queue, watching, onReconnect, wide, caption }: Fr
     };
     const onFocus = (): void => setFocused(true);
     const onBlur = (): void => setFocused(false);
+    node.addEventListener('pointerdown', onPointerDown);
+    node.addEventListener('pointermove', onPointerMove);
+    node.addEventListener('pointerup', onPointerUp);
+    node.addEventListener('pointercancel', onPointerUp);
     node.addEventListener('click', onClick);
     node.addEventListener('wheel', onWheel, { passive: false });
     node.addEventListener('keydown', onKey);
     node.addEventListener('focus', onFocus);
     node.addEventListener('blur', onBlur);
     return () => {
+      node.removeEventListener('pointerdown', onPointerDown);
+      node.removeEventListener('pointermove', onPointerMove);
+      node.removeEventListener('pointerup', onPointerUp);
+      node.removeEventListener('pointercancel', onPointerUp);
       node.removeEventListener('click', onClick);
       node.removeEventListener('wheel', onWheel);
       node.removeEventListener('keydown', onKey);
       node.removeEventListener('focus', onFocus);
       node.removeEventListener('blur', onBlur);
     };
-  }, []);
+  }, [startDrag, moveDrag, endDrag, pagePoint]);
 
   const nativeTouch =
     Platform.OS === 'web'
@@ -203,98 +295,93 @@ function FrameSurface({ state, queue, watching, onReconnect, wide, caption }: Fr
           onStartShouldSetResponder: () => latest.current.frame !== null,
           onResponderGrant: (event: GestureResponderEvent) => {
             const { locationX, locationY, pageX, pageY } = event.nativeEvent;
-            gesture.current = { x: locationX, y: locationY, pageX, pageY, moved: false };
+            touchOrigin.current = { x: pageX - locationX, y: pageY - locationY };
+            startDrag({ x: locationX, y: locationY }, true);
           },
           onResponderMove: (event: GestureResponderEvent) => {
-            const start = gesture.current;
-            const { size: view, frame, queue: input } = latest.current;
-            if (start === null || frame === null) {
-              return;
-            }
-            const dx = event.nativeEvent.pageX - start.pageX;
-            const dy = event.nativeEvent.pageY - start.pageY;
-            if (!start.moved && Math.hypot(dx, dy) < TAP_SLOP) {
-              return;
-            }
-            const scale = letterbox(view, frame).scale || 1;
-            input.scroll(-dx / scale, -dy / scale, toPagePoint(start, view, frame));
-            gesture.current = { ...start, pageX: event.nativeEvent.pageX, pageY: event.nativeEvent.pageY, moved: true };
+            moveDrag({
+              x: event.nativeEvent.pageX - touchOrigin.current.x,
+              y: event.nativeEvent.pageY - touchOrigin.current.y,
+            });
           },
           onResponderRelease: () => {
-            const start = gesture.current;
-            gesture.current = null;
-            const { size: view, frame, queue: input } = latest.current;
-            if (start === null || start.moved || frame === null) {
+            const current = endDrag();
+            if (current === null || current.moved) {
               return;
             }
-            const point = toPagePoint(start, view, frame);
+            const point = pagePoint(current.origin);
             if (point !== null) {
-              input.event({ type: 'click', x: point.x, y: point.y });
+              latest.current.queue.event({ type: 'click', x: point.x, y: point.y });
             }
           },
         };
 
-  const box = state.frame === null ? null : letterbox(size, state.frame);
+  const box = state.frame === null ? null : frameBox(size, state.frame, zoom, pan);
   const edge = border.hairline * 2;
-  const fit = letterbox(
-    { width: area.width - edge, height: area.height - edge - (caption === undefined ? 0 : CAPTION_SPACE) },
-    state.frame ?? PLACEHOLDER_FRAME,
+  const fit = letterbox({ width: area.width - edge, height: area.height - edge }, state.frame ?? PLACEHOLDER_FRAME);
+  const surface = (
+    <View
+      ref={nodeRef}
+      accessibilityLabel="Live browser view"
+      onLayout={(event: LayoutChangeEvent) => {
+        const { width, height } = event.nativeEvent.layout;
+        setSize({ width, height });
+      }}
+      style={[
+        styles.surface,
+        wide ? { width: fit.width, height: fit.height, backgroundColor: FRAME_BG } : styles.flex,
+        Platform.OS === 'web' ? webFrame(interactive, zoom > 1, focused ? c.accent : null, border.hairline) : null,
+      ]}
+      {...nativeTouch}
+    >
+      {state.frame !== null && box !== null ? (
+        <Image
+          source={{ uri: frameUri(state.frame) }}
+          fadeDuration={0}
+          resizeMode="stretch"
+          pointerEvents="none"
+          accessibilityIgnoresInvertColors
+          style={[styles.frame, { left: box.x, top: box.y, width: box.width, height: box.height }]}
+        />
+      ) : null}
+      {state.phase !== 'live' ? (
+        <View pointerEvents="box-none" style={[styles.overlay, { gap: space.md, padding: space.xl }]}>
+          <FrameMessage state={state} watching={watching} onReconnect={onReconnect} dimmed={state.frame !== null} />
+        </View>
+      ) : null}
+    </View>
   );
+
+  if (!wide) {
+    return (
+      <View
+        style={[
+          styles.flex,
+          styles.letterbox,
+          { borderWidth: border.hairline, borderColor: c.line, backgroundColor: c.sunken },
+        ]}
+      >
+        {surface}
+      </View>
+    );
+  }
   return (
     <View
       onLayout={(event: LayoutChangeEvent) => {
         const { width, height } = event.nativeEvent.layout;
         setArea({ width, height });
       }}
-      style={[styles.area, { justifyContent: wide ? 'center' : 'flex-start' }]}
+      style={styles.area}
     >
-      <View style={{ width: fit.width + edge, gap: space.md }}>
-        <View style={{ borderWidth: border.hairline, borderColor: c.line }}>
-          <View
-            ref={nodeRef}
-            accessibilityLabel="Live browser view"
-            onLayout={(event: LayoutChangeEvent) => {
-              const { width, height } = event.nativeEvent.layout;
-              setSize({ width, height });
-            }}
-            style={[
-              styles.surface,
-              { width: fit.width, height: fit.height, backgroundColor: FRAME_BG },
-              Platform.OS === 'web' ? webFrame(interactive, focused ? c.accent : null, border.hairline) : null,
-            ]}
-            {...nativeTouch}
-          >
-            {state.frame !== null && box !== null ? (
-              <Image
-                source={{ uri: frameUri(state.frame) }}
-                fadeDuration={0}
-                resizeMode="stretch"
-                pointerEvents="none"
-                accessibilityIgnoresInvertColors
-                style={[styles.frame, { left: box.x, top: box.y, width: box.width, height: box.height }]}
-              />
-            ) : null}
-            {state.phase !== 'live' ? (
-              <View pointerEvents="box-none" style={[styles.overlay, { gap: space.md, padding: space.xl }]}>
-                <FrameMessage
-                  state={state}
-                  watching={watching}
-                  onReconnect={onReconnect}
-                  dimmed={state.frame !== null}
-                />
-              </View>
-            ) : null}
-          </View>
-        </View>
-        {caption}
-      </View>
+      <View style={{ borderWidth: border.hairline, borderColor: c.line }}>{surface}</View>
     </View>
   );
 }
 
-function webFrame(interactive: boolean, ring: string | null, width: number) {
+function webFrame(interactive: boolean, zoomed: boolean, ring: string | null, width: number) {
   return {
-    cursor: interactive ? 'crosshair' : 'default',
+    cursor: interactive ? (zoomed ? 'grab' : 'crosshair') : 'default',
+    touchAction: 'none',
     outlineStyle: 'solid',
     outlineWidth: ring === null ? 0 : width,
     outlineColor: ring ?? FRAME_BG,
@@ -503,6 +590,13 @@ function KeyboardRow({ queue, disabled }: { queue: InputQueue; disabled: boolean
   );
 }
 
+type ZoomMode = 'fit' | 'actual';
+
+const ZOOM_OPTIONS: SegmentedOption<ZoomMode>[] = [
+  { value: 'fit', label: 'fit' },
+  { value: 'actual', label: '1:1' },
+];
+
 export interface LivePanelProps {
   state: BrowserLiveState;
   send: Send;
@@ -534,6 +628,7 @@ export function LivePanel({
   const disabled = state.phase !== 'live';
   const title = takeover === null ? 'Live view' : `Take over · ${takeoverTitle(takeover.reason, takeover.host)}`;
   const gutter = wide ? space.xl : space.lg;
+  const [zoom, setZoom] = useState<ZoomMode>('fit');
 
   let actions: ReactNode;
   if (takeover === null) {
@@ -574,7 +669,10 @@ export function LivePanel({
   }
 
   return (
-    <View style={[styles.flex, { backgroundColor: c.bg, paddingTop: wide ? 0 : insets.top }]}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[styles.flex, { backgroundColor: c.bg, paddingTop: wide ? 0 : insets.top }]}
+    >
       <View style={[styles.row, { height: layout.rowMinHeight, paddingLeft: gutter, paddingRight: space.md }]}>
         <Text variant="monoStrong" numberOfLines={1} style={styles.flex}>
           {title}
@@ -592,24 +690,27 @@ export function LivePanel({
           watching={watching}
           onReconnect={onReconnect}
           wide={wide}
-          caption={
-            wide ? undefined : (
-              <View style={{ gap: space.xs }}>
-                <StatusLine state={state} runnerName={runnerName} watching={watching} />
-                <Text variant="meta" tone="ink3">
-                  tap to click · drag to scroll · type below
-                </Text>
-              </View>
-            )
-          }
+          zoomed={!wide && zoom === 'actual'}
         />
       </View>
       {wide ? null : (
-        <View style={{ paddingHorizontal: gutter, paddingTop: space.md }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: space.md, paddingBottom: space.md, gap: space.md }}>
+          <View style={{ gap: space.xs }}>
+            <View style={[styles.row, { gap: space.md }]}>
+              <View style={styles.flex}>
+                <StatusLine state={state} runnerName={runnerName} watching={watching} />
+              </View>
+              <Segmented options={ZOOM_OPTIONS} value={zoom} onChange={setZoom} />
+            </View>
+            <Text variant="meta" tone="ink3" numberOfLines={1}>
+              {zoom === 'actual'
+                ? 'tap to click · drag to pan · fit to scroll'
+                : 'tap to click · drag to scroll · 1:1 to zoom'}
+            </Text>
+          </View>
           <KeyboardRow queue={queue} disabled={disabled} />
         </View>
       )}
-      {wide ? null : <View style={{ height: space.md }} />}
       <Rule />
       <View
         style={[
@@ -633,7 +734,7 @@ export function LivePanel({
         ) : null}
         {actions}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -697,7 +798,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   host: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   full: { flex: 1, alignSelf: 'stretch' },
-  area: { flex: 1, alignItems: 'center', overflow: 'hidden' },
+  area: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  letterbox: { minHeight: 120, overflow: 'hidden' },
   surface: { overflow: 'hidden' },
   frame: { position: 'absolute' },
   overlay: {

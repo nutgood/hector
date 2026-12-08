@@ -11,6 +11,9 @@ export type LiveFrame = Extract<BrowserLiveServerMessage, { type: 'frame' }>;
 export type Size = { width: number; height: number };
 export type Point = { x: number; y: number };
 export type Letterbox = { x: number; y: number; width: number; height: number; scale: number };
+export type FrameSize = { w: number; h: number };
+
+const NO_PAN: Point = { x: 0, y: 0 };
 
 export function liveSocketUrl(base: string, runnerId: string): string {
   const root = base.endsWith('/') ? base.slice(0, -1) : base;
@@ -67,7 +70,7 @@ export function closeText(code: number, reason: string, watching: boolean): stri
   return `${detail} · ${code}`;
 }
 
-export function letterbox(view: Size, frame: { w: number; h: number }): Letterbox {
+export function letterbox(view: Size, frame: FrameSize): Letterbox {
   if (view.width <= 0 || view.height <= 0 || frame.w <= 0 || frame.h <= 0) {
     return { x: 0, y: 0, width: 0, height: 0, scale: 0 };
   }
@@ -77,8 +80,44 @@ export function letterbox(view: Size, frame: { w: number; h: number }): Letterbo
   return { x: (view.width - width) / 2, y: (view.height - height) / 2, width, height, scale };
 }
 
-export function toPagePoint(point: Point, view: Size, frame: { w: number; h: number }): Point | null {
-  const box = letterbox(view, frame);
+export function actualZoom(view: Size, frame: FrameSize): number {
+  const fit = letterbox(view, frame).scale;
+  return fit === 0 ? 1 : Math.max(1, 1 / fit);
+}
+
+function clampAxis(view: number, content: number, pan: number): number {
+  const limit = Math.max(0, (content - view) / 2);
+  return Math.max(-limit, Math.min(limit, pan));
+}
+
+export function clampPan(view: Size, frame: FrameSize, zoom: number, pan: Point): Point {
+  const scale = letterbox(view, frame).scale * Math.max(1, zoom);
+  return {
+    x: clampAxis(view.width, frame.w * scale, pan.x),
+    y: clampAxis(view.height, frame.h * scale, pan.y),
+  };
+}
+
+export function frameBox(view: Size, frame: FrameSize, zoom = 1, pan: Point = NO_PAN): Letterbox {
+  const fit = letterbox(view, frame);
+  if (fit.scale === 0) {
+    return fit;
+  }
+  const scale = fit.scale * Math.max(1, zoom);
+  const width = frame.w * scale;
+  const height = frame.h * scale;
+  const offset = clampPan(view, frame, zoom, pan);
+  return {
+    x: (view.width - width) / 2 + offset.x,
+    y: (view.height - height) / 2 + offset.y,
+    width,
+    height,
+    scale,
+  };
+}
+
+export function toPagePoint(point: Point, view: Size, frame: FrameSize, zoom = 1, pan: Point = NO_PAN): Point | null {
+  const box = frameBox(view, frame, zoom, pan);
   if (box.scale === 0) {
     return null;
   }

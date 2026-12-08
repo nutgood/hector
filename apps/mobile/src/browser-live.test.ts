@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
 import {
+  actualZoom,
+  clampPan,
   closeText,
   fpsLabel,
+  frameBox,
   isTransientClose,
   keyEvent,
   letterbox,
@@ -82,6 +85,57 @@ const points: Record<string, [{ x: number; y: number }, { width: number; height:
 for (const [name, [point, view, expected]] of Object.entries(points)) {
   test(`toPagePoint maps ${name}`, () => {
     expect(toPagePoint(point, view, frame)).toEqual(expected as ReturnType<typeof toPagePoint>);
+  });
+}
+
+const phone = { width: 400, height: 500 };
+
+test('actualZoom shows page pixels one to one and never shrinks below fit', () => {
+  expect(actualZoom(phone, frame)).toBe(3.2);
+  expect(actualZoom({ width: 2000, height: 800 }, frame)).toBe(1);
+  expect(actualZoom({ width: 0, height: 0 }, frame)).toBe(1);
+});
+
+test('frameBox at zoom 1 is the letterbox and ignores pan', () => {
+  expect(frameBox(phone, frame, 1, { x: 90, y: -40 })).toEqual(letterbox(phone, frame));
+});
+
+test('frameBox zooms around the centre and pans within the edges', () => {
+  expect(frameBox(phone, frame, 3.2)).toEqual({ x: -440, y: -150, width: 1280, height: 800, scale: 1 });
+  expect(frameBox(phone, frame, 3.2, { x: 100, y: -50 })).toEqual({
+    x: -340,
+    y: -200,
+    width: 1280,
+    height: 800,
+    scale: 1,
+  });
+  expect(frameBox(phone, frame, 3.2, { x: 5000, y: -5000 })).toEqual({
+    x: 0,
+    y: -300,
+    width: 1280,
+    height: 800,
+    scale: 1,
+  });
+});
+
+test('clampPan keeps the zoomed page covering the view and centres a short axis', () => {
+  expect(clampPan(phone, frame, 3.2, { x: -9000, y: 9000 })).toEqual({ x: -440, y: 150 });
+  expect(clampPan(phone, frame, 1.5, { x: 50, y: 50 })).toEqual({ x: 50, y: 0 });
+  expect(clampPan(phone, frame, 1, { x: 50, y: 50 })).toEqual({ x: 0, y: 0 });
+});
+
+const zoomedPoints: Record<string, [{ x: number; y: number }, number, { x: number; y: number }, unknown]> = {
+  'the view centre at 1:1': [{ x: 200, y: 250 }, 3.2, { x: 0, y: 0 }, { x: 640, y: 400 }],
+  'the top-left of the view at 1:1': [{ x: 0, y: 0 }, 3.2, { x: 0, y: 0 }, { x: 440, y: 150 }],
+  'a panned view showing the left edge': [{ x: 10, y: 250 }, 3.2, { x: 440, y: 0 }, { x: 10, y: 400 }],
+  'a pan past the edge, clamped': [{ x: 10, y: 250 }, 3.2, { x: 9000, y: 0 }, { x: 10, y: 400 }],
+  'a panned view showing the bottom-right': [{ x: 399, y: 499 }, 3.2, { x: -440, y: -150 }, { x: 1279, y: 799 }],
+  'a 1.5× zoom with a bar above the image': [{ x: 200, y: 20 }, 1.5, { x: 0, y: 0 }, null],
+  'a 1.5× zoom panned to its left edge': [{ x: 200, y: 250 }, 1.5, { x: 100, y: 0 }, { x: 427, y: 400 }],
+};
+for (const [name, [point, zoom, pan, expected]] of Object.entries(zoomedPoints)) {
+  test(`toPagePoint with zoom maps ${name}`, () => {
+    expect(toPagePoint(point, phone, frame, zoom, pan)).toEqual(expected as ReturnType<typeof toPagePoint>);
   });
 }
 
