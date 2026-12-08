@@ -469,15 +469,26 @@ test(
 );
 
 test(
-  'an empty model chain gets 400 bad_request and stores nothing',
+  'a new user with no chain gets a streamed answer from the implicit default',
   async () => {
+    mock.setScript('chat-model', { deltas: ['auto ', 'answer'], usage: { input: 3, output: 2 } });
     const actor = await makeActor('member');
     const threadId = await createThreadOk(actor);
 
-    const res = await send(actor, threadId, { content: 'hello' });
-    expect(res.status).toBe(400);
-    expect(await errorBody(res)).toBe('bad_request');
-    expect((await getThread(actor, threadId)).messages).toEqual([]);
+    const events = await readEvents(await send(actor, threadId, { content: 'hello' }));
+    expect(events.map((event) => event.type)).toEqual(['start', 'delta', 'delta', 'finish']);
+    expect(events[0]?.model).toBe(modelRef('chat-model'));
+    expect(
+      events
+        .filter((event) => event.type === 'delta')
+        .map((event) => event.text)
+        .join(''),
+    ).toBe('auto answer');
+
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('complete');
+    expect(assistant.content).toBe('auto answer');
+    expect(assistant.model).toBe(modelRef('chat-model'));
   },
   TEST_TIMEOUT_MS,
 );
@@ -636,8 +647,9 @@ test(
 );
 
 test(
-  'a chain whose entries are all filtered out gets 400 No model configured',
+  'a chain whose entries are all filtered out falls back to the implicit default',
   async () => {
+    mock.setScript('chat-model', { deltas: ['after removal'], usage: { input: 1, output: 1 } });
     const admin = await makeActor('admin');
     const fourthId = await createProviderOk(admin, {
       name: 'Fourth',
@@ -652,12 +664,13 @@ test(
     await patchProviderOk(admin, fourthId, { enabled: false });
 
     const threadId = await createThreadOk(actor);
-    const res = await send(actor, threadId, { content: 'hello' });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error?: { code?: string; message?: string } };
-    expect(body.error?.code).toBe('bad_request');
-    expect(body.error?.message).toBe('No model configured');
-    expect((await getThread(actor, threadId)).messages).toEqual([]);
+    const events = await readEvents(await send(actor, threadId, { content: 'hello' }));
+    expect(events[0]?.model).toBe(modelRef('chat-model'));
+    expect(events.at(-1)?.type).toBe('finish');
+
+    const assistant = lastAssistant(await getThread(actor, threadId));
+    expect(assistant.status).toBe('complete');
+    expect(assistant.content).toBe('after removal');
   },
   TEST_TIMEOUT_MS,
 );

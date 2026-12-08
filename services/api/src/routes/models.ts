@@ -3,10 +3,12 @@ import { asc, eq, providers, type Tx, users, withUser } from '@hector/db';
 import { type Model, ModelChain, ModelChainRequest, ModelList } from '@hector/protocol';
 import { Hono } from 'hono';
 import { requireSession } from '../auth/require-session';
+import { resolveChain } from '../chat/chain';
 import type { Deps } from '../deps';
 import type { AppEnv } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
+import { readDefaultModelChain } from '../settings/instance';
 
 export const modelsRouteSpecs = defineRoutes([
   {
@@ -71,12 +73,17 @@ export function modelsRoutes(deps: Deps): Hono<AppEnv> {
     if (auth === undefined) {
       throw new HttpError(401, 'unauthorized', 'Authentication required');
     }
-    const rows = await withUser(deps.db.app, { userId: auth.userId, role: auth.role }, (tx) =>
-      tx
-        .select({ id: providers.id, name: providers.name, models: providers.models })
-        .from(providers)
-        .where(eq(providers.enabled, true))
-        .orderBy(asc(providers.createdAt)),
+    const { rows, instanceDefault } = await withUser(
+      deps.db.app,
+      { userId: auth.userId, role: auth.role },
+      async (tx) => ({
+        rows: await tx
+          .select({ id: providers.id, name: providers.name, models: providers.models, runnerId: providers.runnerId })
+          .from(providers)
+          .where(eq(providers.enabled, true))
+          .orderBy(asc(providers.createdAt)),
+        instanceDefault: await readDefaultModelChain(tx),
+      }),
     );
     const items: Model[] = rows.flatMap((row) =>
       row.models.map((modelId) => ({
@@ -85,7 +92,10 @@ export function modelsRoutes(deps: Deps): Hono<AppEnv> {
         modelId,
       })),
     );
-    return c.json(ModelList.parse({ items }));
+    const defaultChain = resolveChain(null, [], instanceDefault, new Map(rows.map((row) => [row.id, row]))).map(
+      (ref) => `${ref.providerId}${modelIdSeparator}${ref.modelId}`,
+    );
+    return c.json(ModelList.parse({ items, defaultChain }));
   });
 
   routes.get('/api/v1/me/model-chain', async (c) => {

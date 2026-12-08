@@ -1,6 +1,6 @@
 import { open, seal } from '@hector/core';
 import { eq, instanceSettings, type Tx, withUser } from '@hector/db';
-import { McpServerName, ToolPolicy, WebSearchProvider } from '@hector/protocol';
+import { DefaultModelChain, McpServerName, ToolPolicy, WebSearchProvider } from '@hector/protocol';
 import { z } from 'zod';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
@@ -45,6 +45,12 @@ export async function readSetting<T extends z.ZodType>(tx: Tx, key: string, sche
   if (row === undefined) return null;
   const parsed = schema.safeParse(row.value);
   return parsed.success ? parsed.data : null;
+}
+
+export const DEFAULT_MODEL_CHAIN_KEY = 'defaultModelChain';
+
+export async function readDefaultModelChain(tx: Tx): Promise<string[]> {
+  return (await readSetting(tx, DEFAULT_MODEL_CHAIN_KEY, DefaultModelChain)) ?? [];
 }
 
 export async function writeSetting(tx: Tx, key: string, value: unknown, now: Date): Promise<void> {

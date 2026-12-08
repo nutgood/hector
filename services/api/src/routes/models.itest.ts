@@ -85,6 +85,7 @@ const adminProvider = {
 
 let enabledProviderId = '';
 let disabledProviderId = '';
+let extraProviderId = '';
 
 beforeAll(async () => {
   const admin = await makeActor('admin');
@@ -135,6 +136,7 @@ describe('model chain', () => {
     async () => {
       const admin = await makeActor('admin');
       const extra = await createProvider(admin, { name: 'Extra', kind: 'openai', models: ['gpt-c'], enabled: true });
+      extraProviderId = extra.id;
       const alice = await makeActor('member');
       const bob = await makeActor('member');
       await tdb.auth
@@ -200,6 +202,90 @@ describe('model chain', () => {
         expect([name, res.status]).toEqual([name, 400]);
         expect([name, (await errorBody(res)).code]).toEqual([name, 'validation_failed']);
       }
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+const implicitChain = () => [`${enabledProviderId}/gpt-a`, `${enabledProviderId}/gpt-b`, `${extraProviderId}/gpt-c`];
+
+async function getModels(actor: Harness): Promise<{ items: unknown[]; defaultChain: string[] }> {
+  const res = await actor.app.request('/api/v1/models', { headers: bearer(actor.access) });
+  expect(res.status).toBe(200);
+  return (await res.json()) as { items: unknown[]; defaultChain: string[] };
+}
+
+async function getAdminSettings(admin: Harness): Promise<{ status: number; defaultModelChain: string[] }> {
+  const res = await admin.app.request('/api/v1/admin/settings', { headers: bearer(admin.access) });
+  const body = (await res.json()) as { defaultModelChain?: string[] };
+  return { status: res.status, defaultModelChain: body.defaultModelChain ?? [] };
+}
+
+async function putAdminSettings(admin: Harness, body: unknown): Promise<Response> {
+  return admin.app.request('/api/v1/admin/settings', {
+    method: 'PUT',
+    headers: jsonBearer(admin.access),
+    body: JSON.stringify(body),
+  });
+}
+
+describe('admin default model chain', () => {
+  test(
+    'with no setting stored the models list resolves the implicit chain',
+    async () => {
+      const member = await makeActor('member');
+      const admin = await makeActor('admin');
+      expect(await getAdminSettings(admin)).toEqual({ status: 200, defaultModelChain: [] });
+      expect((await getModels(member)).defaultChain).toEqual(implicitChain());
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a stored default chain replaces the implicit one for every user',
+    async () => {
+      const admin = await makeActor('admin');
+      const stored = await putAdminSettings(admin, { defaultModelChain: [`${extraProviderId}/gpt-c`] });
+      expect(stored.status).toBe(200);
+      expect(((await stored.json()) as { defaultModelChain: string[] }).defaultModelChain).toEqual([
+        `${extraProviderId}/gpt-c`,
+      ]);
+      expect(await getAdminSettings(admin)).toEqual({ status: 200, defaultModelChain: [`${extraProviderId}/gpt-c`] });
+      expect((await getModels(await makeActor('member'))).defaultChain).toEqual([`${extraProviderId}/gpt-c`]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'entries that are not currently enabled and malformed or oversized chains get 400',
+    async () => {
+      const admin = await makeActor('admin');
+      const six = Array.from({ length: 6 }, (_, i) => `${enabledProviderId}/gpt-${i % 2 === 0 ? 'a' : 'b'}`);
+      const cases: [string, unknown][] = [
+        ['an unknown provider', [`${crypto.randomUUID()}/gpt-a`]],
+        ['a model the provider does not offer', [`${enabledProviderId}/gpt-z`]],
+        ['a disabled provider model', [`${disabledProviderId}/claude-x`]],
+        ['a malformed entry', ['primary/gpt-a']],
+        ['six entries', six],
+      ];
+      for (const [name, chain] of cases) {
+        const res = await putAdminSettings(admin, { defaultModelChain: chain });
+        expect([name, res.status]).toEqual([name, 400]);
+        expect([name, (await errorBody(res)).code]).toEqual([name, 'validation_failed']);
+      }
+      expect(await getAdminSettings(admin)).toEqual({ status: 200, defaultModelChain: [`${extraProviderId}/gpt-c`] });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'an empty chain clears the setting and the implicit chain returns',
+    async () => {
+      const admin = await makeActor('admin');
+      const cleared = await putAdminSettings(admin, { defaultModelChain: [] });
+      expect(cleared.status).toBe(200);
+      expect(((await cleared.json()) as { defaultModelChain: string[] }).defaultModelChain).toEqual([]);
+      expect((await getModels(await makeActor('member'))).defaultChain).toEqual(implicitChain());
     },
     TEST_TIMEOUT_MS,
   );

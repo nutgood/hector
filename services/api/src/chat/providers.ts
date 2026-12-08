@@ -1,5 +1,5 @@
 import { open } from '@hector/core';
-import { and, eq, inArray, isNull, providers, withUser } from '@hector/db';
+import { and, asc, eq, inArray, isNull, providers, withUser } from '@hector/db';
 import { ProviderKind, type ProviderKind as ProviderKindType } from '@hector/protocol';
 import type { Deps } from '../deps';
 
@@ -48,7 +48,8 @@ export async function loadProviderConfigs(
   const rows = await deps.db.auth
     .select()
     .from(providers)
-    .where(and(eq(providers.enabled, true), scope));
+    .where(and(eq(providers.enabled, true), scope))
+    .orderBy(asc(providers.createdAt));
   for (const row of rows) {
     configs.set(row.id, {
       id: row.id,

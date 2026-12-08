@@ -87,7 +87,7 @@ function parsedBody(call: RecordedCall | undefined): Record<string, unknown> {
 }
 
 test('fetchModels gets /models and returns the items', async () => {
-  const calls = useFetch(json(200, { items: [modelRow] }));
+  const calls = useFetch(json(200, { items: [modelRow], defaultChain: [] }));
 
   const models = await fetchModels(client());
 

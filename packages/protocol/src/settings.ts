@@ -44,12 +44,16 @@ export const McpServerInputList = z
   .max(20)
   .refine((servers) => new Set(servers.map((server) => server.name)).size === servers.length, 'duplicate server name');
 
+export const DefaultModelChain = z.array(ModelId).max(5);
+export type DefaultModelChain = z.infer<typeof DefaultModelChain>;
+
 export const AdminSettings = z.object({
   embeddingModel: ModelId.nullable(),
   webSearch: WebSearchSettings.nullable(),
   toolPolicy: ToolPolicy,
   mcpServers: z.array(McpServerSettings),
   trustedMcpServers: z.array(McpServerName),
+  defaultModelChain: DefaultModelChain,
   pursuitsPaused: z.boolean(),
   maxSteps: PursuitMaxSteps,
   maxMinutes: PursuitMaxMinutes,
@@ -69,6 +73,7 @@ export const UpdateAdminSettingsRequest = z.strictObject({
   toolPolicy: ToolPolicy.optional(),
   mcpServers: McpServerInputList.optional(),
   trustedMcpServers: z.array(McpServerName).max(100).optional(),
+  defaultModelChain: DefaultModelChain.optional(),
   pursuitsPaused: z.boolean().optional(),
   maxSteps: PursuitMaxSteps.optional(),
   maxMinutes: PursuitMaxMinutes.optional(),

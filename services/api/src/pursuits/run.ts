@@ -2,21 +2,21 @@ import type { ToolLoopStopReason } from '@hector/agent-core';
 import { HttpError } from '@hector/core';
 import { eq, messages, pursuits, threads, users, withUser } from '@hector/db';
 import type { Role } from '@hector/protocol';
+import { resolveChain } from '../chat/chain';
 import {
-  buildChain,
   finalizeTurn,
   loadTurnTools,
   markTurnCrashed,
   runTurn,
   type TurnOutcome,
   type TurnTools,
-  usableChain,
 } from '../chat/engine';
 import { loadProviderConfigs } from '../chat/providers';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { finalText } from '../inbox/job-run';
 import { chainFromSettings } from '../routes/models';
+import { readDefaultModelChain } from '../settings/instance';
 import { jobTools } from '../tools/jobs';
 import { findUsableRunner } from '../tools/runner-access';
 import { FAILED_PURSUIT_TEXT, finishPursuit, type PursuitEnd } from './deliverable';
@@ -65,6 +65,7 @@ interface StartedPursuit {
   assistantId: string;
   settings: Record<string, unknown>;
   instance: PursuitInstanceSettings;
+  instanceDefault: string[];
 }
 
 async function startPursuitThread(deps: Deps, user: UserContext, pursuit: ClaimedPursuit): Promise<StartedPursuit> {
@@ -95,6 +96,7 @@ async function startPursuitThread(deps: Deps, user: UserContext, pursuit: Claime
       assistantId: assistant.id,
       settings: userRows[0]?.settings ?? {},
       instance: await readPursuitInstanceSettings(tx),
+      instanceDefault: await readDefaultModelChain(tx),
     };
   });
 }
@@ -222,7 +224,7 @@ async function runPursuitTurn(
 ): Promise<TurnOutcome> {
   const providers = await loadProviderConfigs(deps, user);
   const chosen = pursuitSettingsFrom(started.settings).pursuitModel ?? chainFromSettings(started.settings);
-  const chain = usableChain(buildChain(null, chosen), providers);
+  const chain = resolveChain(null, chosen, started.instanceDefault, providers);
   const args = { threadId: started.threadId, assistantId: started.assistantId, setTitle: null };
   if (chain.length === 0) {
     const outcome: TurnOutcome = { content: '', model: null, usage: null, status: 'error', error: NO_MODEL_ERROR };

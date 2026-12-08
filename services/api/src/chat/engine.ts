@@ -53,7 +53,7 @@ export function buildChain(threadModel: string | null, userChain: string[]): Mod
   return chain;
 }
 
-export function usableChain(chain: ModelRef[], configs: Map<string, ProviderRuntimeConfig>): ModelRef[] {
+export function usableChain(chain: ModelRef[], configs: Map<string, { models: string[] }>): ModelRef[] {
   return chain.filter((ref) => {
     const config = configs.get(ref.providerId);
     return config !== undefined && config.models.includes(ref.modelId);

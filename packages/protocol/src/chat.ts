@@ -81,7 +81,10 @@ export const Model = z.object({
 });
 export type Model = z.infer<typeof Model>;
 
-export const ModelList = list(Model);
+export const ModelList = z.object({
+  items: z.array(Model),
+  defaultChain: z.array(ModelId),
+});
 export type ModelList = z.infer<typeof ModelList>;
 
 export const ModelChain = z.object({ chain: z.array(ModelId) });

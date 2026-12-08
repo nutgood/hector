@@ -130,10 +130,16 @@ test('ProviderList and ProviderResponse round-trip', () => {
 const model = { id: modelId, providerName: 'Lab', modelId: 'gpt-4o-mini' };
 
 test('ModelList round-trips', () => {
-  expect(ModelList.parse({ items: [model] })).toEqual({ items: [model] });
+  expect(ModelList.parse({ items: [model], defaultChain: [modelId] })).toEqual({
+    items: [model],
+    defaultChain: [modelId],
+  });
 });
 
-rejects('ModelList', ModelList, [['a malformed model id', { items: [{ ...model, id: 'lab/gpt' }] }]]);
+rejects('ModelList', ModelList, [
+  ['a malformed model id', { items: [{ ...model, id: 'lab/gpt' }], defaultChain: [] }],
+  ['a malformed default chain entry', { items: [model], defaultChain: ['lab/gpt'] }],
+]);
 
 accepts('ModelChain', ModelChain, [
   ['an empty chain', { chain: [] }],

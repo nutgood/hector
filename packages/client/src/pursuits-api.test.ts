@@ -41,6 +41,7 @@ const adminSettings: AdminSettings = {
   toolPolicy: {},
   mcpServers: [],
   trustedMcpServers: [],
+  defaultModelChain: [],
   pursuitsPaused: false,
   maxSteps: 60,
   maxMinutes: 30,

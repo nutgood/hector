@@ -31,6 +31,8 @@ import {
   readPursuitInstanceSettings,
 } from '../pursuits/settings';
 import {
+  DEFAULT_MODEL_CHAIN_KEY,
+  readDefaultModelChain,
   readSetting,
   type StoredMcpServer,
   StoredMcpServers,
@@ -116,6 +118,7 @@ async function readAdminSettings(tx: Tx): Promise<AdminSettings> {
       hasHeaders: server.headersEnc !== undefined,
     })),
     trustedMcpServers: (await readSetting(tx, 'trustedMcpServers', TrustedMcpServers)) ?? [],
+    defaultModelChain: await readDefaultModelChain(tx),
     ...(await readPursuitInstanceSettings(tx)),
   });
 }
@@ -201,6 +204,10 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
       }
       if (body.trustedMcpServers !== undefined) {
         await writeSetting(tx, 'trustedMcpServers', [...new Set(body.trustedMcpServers)], deps.clock.now());
+      }
+      if (body.defaultModelChain !== undefined) {
+        await assertChainEnabled(tx, body.defaultModelChain);
+        await writeSetting(tx, DEFAULT_MODEL_CHAIN_KEY, body.defaultModelChain, deps.clock.now());
       }
       for (const field of ['pursuitsPaused', 'maxSteps', 'maxMinutes'] as const) {
         const value = body[field];

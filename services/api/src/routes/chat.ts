@@ -5,7 +5,8 @@ import { IdParam, MessagePart, MessageRole, SendMessageRequest, StreamEvent } fr
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { requireSession } from '../auth/require-session';
-import { buildChain, loadTurnTools, markTurnCrashed, NEW_THREAD_TITLE, runTurn, usableChain } from '../chat/engine';
+import { resolveChain } from '../chat/chain';
+import { loadTurnTools, markTurnCrashed, NEW_THREAD_TITLE, runTurn } from '../chat/engine';
 import { loadProviderConfigs } from '../chat/providers';
 import { limitReplayedScreenshots } from '../chat/replay';
 import { beginTurn, cancelTurn } from '../chat/turns';
@@ -13,6 +14,7 @@ import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
+import { readDefaultModelChain } from '../settings/instance';
 import type { RunnerBinding } from '../tools/runner';
 import { chainFromSettings } from './models';
 
@@ -52,6 +54,7 @@ const TITLE_MAX_LENGTH = 60;
 interface TurnPlan {
   threadModel: string | null;
   userChain: string[];
+  instanceDefault: string[];
   setTitle: string | null;
   runner: RunnerBinding;
   bypassApprovals: boolean;
@@ -144,6 +147,7 @@ async function planTurn(deps: Deps, auth: AuthContext, threadId: string, body: S
     return {
       threadModel: thread.model,
       userChain: chainFromSettings(userRow.settings),
+      instanceDefault: await readDefaultModelChain(tx),
       setTitle: thread.title === NEW_THREAD_TITLE && title !== '' ? title.slice(0, TITLE_MAX_LENGTH) : null,
       runner: { runnerId: thread.runnerId, cwd: thread.cwd },
       bypassApprovals: userRow.settings.bypassApprovals === true,
@@ -262,7 +266,7 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
     const body = await readJson(c, SendMessageRequest);
     const plan = await planTurn(deps, auth, threadId, body);
     const providers = await loadProviderConfigs(deps, auth);
-    const chain = usableChain(buildChain(plan.threadModel, plan.userChain), providers);
+    const chain = resolveChain(plan.threadModel, plan.userChain, plan.instanceDefault, providers);
     if (chain.length === 0) {
       throw new HttpError(400, 'bad_request', 'No model configured');
     }

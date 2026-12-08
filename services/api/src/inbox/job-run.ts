@@ -1,20 +1,19 @@
 import { HttpError } from '@hector/core';
 import { eq, inboxItems, messages, threads, users, withUser } from '@hector/db';
+import { resolveChain } from '../chat/chain';
 import {
-  buildChain,
   finalizeTurn,
   loadTurnTools,
   markTurnCrashed,
   runTurn,
   type TurnOutcome,
   type TurnTools,
-  usableChain,
 } from '../chat/engine';
 import { loadProviderConfigs } from '../chat/providers';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { chainFromSettings } from '../routes/models';
-import { loadToolSettings } from '../settings/instance';
+import { loadToolSettings, readDefaultModelChain } from '../settings/instance';
 import { backgroundTools } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
 import { pursuitToolsFor } from '../tools/pursuits';
@@ -29,6 +28,7 @@ interface JobThread {
   threadId: string;
   assistantId: string;
   settings: Record<string, unknown>;
+  instanceDefault: string[];
 }
 
 async function startJobThread(deps: Deps, user: UserContext, job: ClaimedJob, prompt: string): Promise<JobThread> {
@@ -53,7 +53,12 @@ async function startJobThread(deps: Deps, user: UserContext, job: ClaimedJob, pr
       .returning({ id: messages.id });
     const assistant = assistantRows[0];
     if (assistant === undefined) throw new HttpError(500, 'internal', 'Message insert returned no row');
-    return { threadId: thread.id, assistantId: assistant.id, settings: userRows[0]?.settings ?? {} };
+    return {
+      threadId: thread.id,
+      assistantId: assistant.id,
+      settings: userRows[0]?.settings ?? {},
+      instanceDefault: await readDefaultModelChain(tx),
+    };
   });
 }
 
@@ -87,7 +92,7 @@ export async function scopedTools(
 
 async function runJobTurn(deps: Deps, user: UserContext, started: JobThread, turn: JobTurn): Promise<TurnOutcome> {
   const providers = await loadProviderConfigs(deps, user);
-  const chain = usableChain(buildChain(null, chainFromSettings(started.settings)), providers);
+  const chain = resolveChain(null, chainFromSettings(started.settings), started.instanceDefault, providers);
   const args = { threadId: started.threadId, assistantId: started.assistantId, setTitle: null };
   if (chain.length === 0) {
     const outcome: TurnOutcome = { content: '', model: null, usage: null, status: 'error', error: NO_MODEL_ERROR };
