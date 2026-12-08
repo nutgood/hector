@@ -43,6 +43,7 @@ versions pinned.
 | M5 Pursuits ✅ (2026-12-08; review by Claude, 6 findings fixed; UI codex ≥ 9; kind smoke 18/18) | [phase-05-pursuits.md](phase-05-pursuits.md) | The heartbeat starts Pursuits from `interests.md`; they run in their own sandbox within step and time limits, can be stopped or paused globally, and post a deliverable with artifacts; Pursuits screen and admin usage log. |
 | M6 Desktop & polish ✅ (2026-12-08; review by Claude, 7 findings fixed; UI codex ≥ 9; kind smoke 18/18) | [phase-06-desktop.md](phase-06-desktop.md) | Tauri macOS app with browser sign-in hand-off, tray badge, global hotkey and notifications; release packaging of the runner browser; app polish (push projectId, sheet footers; Android out of scope). Modal runners deferred. |
 | M7 T3 Code shell ✅ (2026-12-08; review by Claude, 11 findings fixed; UI codex ≥ 9 on web and iOS vs T3) | [phase-07-t3-shell.md](phase-07-t3-shell.md) | Web (and Tauri desktop) on a React DOM app built from T3 Code's web shell, iOS on T3 Code's mobile patterns, both as close to T3's look as its trademark policy allows; every screen rebuilt; the Expo web export retired. |
+| M8 Providers | [phase-08-providers.md](phase-08-providers.md) | A fresh install with one provider chats with no chain set; admins test providers, detect models and keep them in sync; providers and the default chain can be declared in a mounted Secret; kind smoke covers a config-declared auto provider. |
 
 ## M0 lanes
 
