@@ -8,3 +8,4 @@
 | M3-05 review | M3 fixes | control-plane tools with no runner (remote MCP, web) go through `decide` as if on a sandbox, so a tier-3 remote MCP tool (e.g. send email) runs without asking. Treat "no runner" as personal for tier ≥ 3: ask unless the user has bypass on; the taint guard still applies. |
 | M3-07 review | later | sandbox restart lock is per pod (two API pods can race and leave a stale token; the 60 s self-heal recovers it); sandbox netpol is IPv4 only; no ResourceQuota on the sandbox namespace. |
 | M3-08 review | M3 fixes | export the protocol types `Runner` and `RunnerUpdateRequest`; the app derives them with `ReturnType<typeof X.parse>` for now. |
+| I-04a review | I-02 | `inbox/schedule.ts` `validateSchedule` uses the wall clock; take `now` from `deps.clock`. |
