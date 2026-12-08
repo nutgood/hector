@@ -3,6 +3,7 @@ import { dateTime } from '../chat-ui/format';
 
 const TAKEOVER_PREFIX = 'Needs you:';
 const CREDENTIAL_PREFIX = 'Needs a credential:';
+const INSTALL_PREFIX = 'Install ';
 
 export function isTakeover(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
   if (item.kind !== 'approval') {
@@ -20,9 +21,20 @@ function isCredential(item: InboxItem, approvalKinds?: ReadonlyMap<string, Appro
   return known === undefined ? item.title.startsWith(CREDENTIAL_PREFIX) : known === 'secret';
 }
 
+function isInstall(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
+  if (item.kind !== 'approval') {
+    return false;
+  }
+  const known = item.approvalId === null ? undefined : approvalKinds?.get(item.approvalId);
+  return known === undefined ? item.title.startsWith(INSTALL_PREFIX) : known === 'install';
+}
+
 export function kindLabel(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): string {
   if (isTakeover(item, approvalKinds)) {
     return 'takeover';
+  }
+  if (isInstall(item, approvalKinds)) {
+    return 'install';
   }
   return isCredential(item, approvalKinds) ? 'credential' : item.kind;
 }
@@ -72,6 +84,9 @@ export function emptyBody(item: InboxItem, kind: string): string {
   }
   if (kind === 'credential') {
     return 'Hector asked for a credential. This request was already answered or has expired.';
+  }
+  if (kind === 'install') {
+    return 'Hector asked to install an integration. This request was already answered or has expired.';
   }
   if (item.kind === 'approval') {
     return 'Hector is waiting for your decision in the thread.';

@@ -1,4 +1,4 @@
-import type { Approval, ApprovalStatus, InboxFeedback, InboxItem } from '@hector/protocol';
+import type { Approval, ApprovalKind, ApprovalStatus, InboxFeedback, InboxItem } from '@hector/protocol';
 import { useRouter } from 'expo-router';
 import { type LucideIcon, ThumbsDown, ThumbsUp } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -7,9 +7,11 @@ import { api } from '../app-context';
 import { decideApproval } from '../approvals-api';
 import { useAppData } from '../chat-ui/app-data';
 import { errorText } from '../chat-ui/format';
+import { InstallCard } from '../chat-ui/install-card';
 import { Markdown } from '../chat-ui/markdown';
 import { SecureCard } from '../chat-ui/secure-card';
 import { openInboxItem, patchInboxItem } from '../inbox-api';
+import { installRequestOf } from '../integrations-api';
 import { secretRequestOf } from '../secrets-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Button, Ellipsis, Pressable, Rule, Section, Text, useTheme, useToast } from '../ui';
@@ -80,14 +82,16 @@ function Breadcrumb({ kind, onInbox }: { kind: string; onInbox: () => void }) {
 }
 
 const FEEDBACK_KINDS = new Set<InboxItem['kind']>(['job', 'watch', 'heartbeat', 'system']);
+const CARD_KINDS = new Set<ApprovalKind>(['secret', 'install']);
 
-function CredentialRequest({ approval, onSettled }: { approval: Approval; onSettled: () => void }) {
+function BlockingRequest({ approval, onSettled }: { approval: Approval; onSettled: () => void }) {
   const { reloadApprovals } = useAppData();
   const [status, setStatus] = useState<ApprovalStatus>(approval.status);
   const [decidedAt, setDecidedAt] = useState<string | null>(approval.decidedAt);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = secretRequestOf(approval);
+  const install = installRequestOf(approval);
 
   function settle(next: ApprovalStatus, at: string | null): void {
     setStatus(next);
@@ -109,11 +113,17 @@ function CredentialRequest({ approval, onSettled }: { approval: Approval; onSett
     }
   }
 
-  if (request === null) {
-    return null;
-  }
-  return (
-    <>
+  const card =
+    install !== null ? (
+      <InstallCard
+        request={install}
+        status={status}
+        decidedAt={decidedAt}
+        cancelling={cancelling}
+        onCancel={() => void cancel()}
+        onSettled={(next) => settle(next, null)}
+      />
+    ) : request !== null ? (
       <SecureCard
         approvalId={approval.id}
         request={request}
@@ -123,6 +133,13 @@ function CredentialRequest({ approval, onSettled }: { approval: Approval; onSett
         onCancel={() => void cancel()}
         onSettled={(next) => settle(next, null)}
       />
+    ) : null;
+  if (card === null) {
+    return null;
+  }
+  return (
+    <>
+      {card}
       {error !== null ? (
         <Text variant="meta" tone="danger">
           {error}
@@ -144,12 +161,14 @@ export function InboxItemScreen({ id }: { id: string }) {
     () => new Map(pendingApprovals.map((approval) => [approval.id, approval.kind])),
     [pendingApprovals],
   );
-  const [credential, setCredential] = useState<Approval | null>(null);
+  const [blocking, setBlocking] = useState<Approval | null>(null);
 
   useEffect(() => {
-    const found = pendingApprovals.find((approval) => approval.id === item?.approvalId && approval.kind === 'secret');
+    const found = pendingApprovals.find(
+      (approval) => approval.id === item?.approvalId && CARD_KINDS.has(approval.kind),
+    );
     if (found !== undefined) {
-      setCredential((current) => (current?.id === found.id ? current : found));
+      setBlocking((current) => (current?.id === found.id ? current : found));
     }
   }, [pendingApprovals, item?.approvalId]);
 
@@ -225,7 +244,7 @@ export function InboxItemScreen({ id }: { id: string }) {
             <Button
               label="Open thread"
               arrow
-              variant={blocker && credential === null ? 'primary' : 'secondary'}
+              variant={blocker && blocking === null ? 'primary' : 'secondary'}
               onPress={() => router.push(`/threads/${threadId}`)}
             />
           ) : null}
@@ -261,9 +280,9 @@ export function InboxItemScreen({ id }: { id: string }) {
         ) : (
           <>
             <Rule />
-            {credential !== null ? (
-              <CredentialRequest
-                approval={credential}
+            {blocking !== null ? (
+              <BlockingRequest
+                approval={blocking}
                 onSettled={() =>
                   setItem((current) =>
                     current === null

@@ -1,8 +1,10 @@
 import { View } from 'react-native';
+import { installRequestOf } from '../integrations-api';
 import { secretRequestOf } from '../secrets-api';
 import { Rule, useTheme } from '../ui';
 import { ApprovalCard, ApprovalLine } from './approval-card';
 import { useBrowserChat } from './browser-chat';
+import { InstallCard } from './install-card';
 import { commandOf, exitCodeOf, isWebTool, shellChunks, webSources } from './live-tools';
 import { SecureCard } from './secure-card';
 import { TakeoverCard } from './takeover-card';
@@ -47,12 +49,26 @@ export function CallBlock({ segment, pending }: { segment: ToolSegment; pending:
   const refused = approval?.status === 'denied' || approval?.status === 'expired';
   const command = commandOf(call.input);
   const secretRequest = approval === undefined ? null : secretRequestOf(approval);
+  const installRequest = approval === undefined ? null : installRequestOf(approval);
 
   if (approval !== undefined && secretRequest !== null) {
     return (
       <SecureCard
         approvalId={approval.id}
         request={secretRequest}
+        status={approval.status}
+        decidedAt={approval.decidedAt}
+        cancelling={tools.deciding === approval.id}
+        onCancel={() => tools.decide(approval.id, 'deny')}
+        onSettled={(status) => tools.settle(approval.id, status)}
+      />
+    );
+  }
+
+  if (approval !== undefined && installRequest !== null) {
+    return (
+      <InstallCard
+        request={installRequest}
         status={approval.status}
         decidedAt={approval.decidedAt}
         cancelling={tools.deciding === approval.id}

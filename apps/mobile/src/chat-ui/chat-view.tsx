@@ -27,6 +27,7 @@ import {
   setThreadModel,
   uploadAttachment,
 } from '../chat-api';
+import { installRequestOf } from '../integrations-api';
 import { setThreadRunner } from '../runners-api';
 import { secretRequestOf } from '../secrets-api';
 import {
@@ -51,6 +52,7 @@ import { BrowserLiveView } from './browser-live-view';
 import { BROWSER_CAPABILITY, hostOfUrl, lastBrowserUrl, usedBrowser } from './browser-tools';
 import { Composer } from './composer';
 import { errorText, modelLabel } from './format';
+import { InstallCard } from './install-card';
 import {
   type ApprovalView,
   applyLiveEvent,
@@ -600,7 +602,18 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
               {streamParts !== null ? <StreamingBlock parts={streamParts} model={streamModel} models={models} /> : null}
               {loose.map((approval) => {
                 const secretRequest = secretRequestOf(approval);
-                return secretRequest !== null ? (
+                const installRequest = installRequestOf(approval);
+                return installRequest !== null ? (
+                  <InstallCard
+                    key={approval.id}
+                    request={installRequest}
+                    status={approval.status}
+                    decidedAt={approval.decidedAt}
+                    cancelling={deciding === approval.id}
+                    onCancel={() => void decide(approval.id, 'deny')}
+                    onSettled={(status) => settleApproval(approval.id, status)}
+                  />
+                ) : secretRequest !== null ? (
                   <SecureCard
                     key={approval.id}
                     approvalId={approval.id}

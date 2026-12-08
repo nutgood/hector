@@ -174,8 +174,8 @@ export default function SettingsScreen() {
   }
 
   const available = models.filter((model) => !chain.includes(model.id));
-  const adminOrdinal = '07';
-  const sessionOrdinal = isAdmin ? '08' : '07';
+  const adminOrdinal = '08';
+  const sessionOrdinal = isAdmin ? '09' : '08';
   const runnersMeta = `${runnerSummary(runners)} →`;
   const providerMeta = providerCount === null ? '→' : `${providerCount} configured →`;
 
@@ -305,6 +305,17 @@ export default function SettingsScreen() {
             description="Passwords, keys and connected accounts"
             meta="→"
             onPress={() => router.push('/settings/secrets')}
+          />
+        </Index>
+      </Section>
+
+      <Section ordinal="07" label="Integrations">
+        <Index>
+          <IndexRow
+            title="Integrations"
+            description="Installed, household and catalog services"
+            meta="→"
+            onPress={() => router.push('/settings/integrations')}
           />
         </Index>
       </Section>

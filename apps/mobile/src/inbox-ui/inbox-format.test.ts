@@ -44,6 +44,7 @@ describe('kindLabel', () => {
     ['ap-1', 'tool'],
     ['ap-3', 'takeover'],
     ['ap-4', 'secret'],
+    ['ap-5', 'install'],
   ]);
   const cases: Record<string, { item: InboxItem; map?: ReadonlyMap<string, ApprovalKind>; expected: string }> = {
     'a job keeps its kind': { item, expected: 'job' },
@@ -129,5 +130,6 @@ test('emptyBody explains blockers', () => {
   expect(emptyBody(takeover, 'takeover')).toContain('take over');
   expect(emptyBody(approval, 'approval')).toContain('waiting for your decision');
   expect(emptyBody(approval, 'credential')).toContain('already answered');
+  expect(emptyBody(approval, 'install')).toContain('install an integration');
   expect(emptyBody(item, 'job')).toBe('Nothing more to show.');
 });
