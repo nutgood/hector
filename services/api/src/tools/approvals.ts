@@ -2,6 +2,7 @@ import { and, approvals, eq, gt, type Tx, withUser } from '@hector/db';
 import type { ApprovalOutcome, ApprovalRunner, StreamEvent } from '@hector/protocol';
 import type { ApprovalTiming, Deps } from '../deps';
 import type { AuthContext } from '../http/env';
+import { archiveApprovalBlockers, postApprovalBlocker } from '../inbox/approvals';
 import type { Tier } from './policy';
 
 export const defaultApprovalTiming: ApprovalTiming = { pollMs: 1000, timeoutMs: 15 * 60 * 1000 };
@@ -54,17 +55,19 @@ async function readStatus(tx: Tx, id: string): Promise<ApprovalOutcome | null> {
 
 async function expire(deps: Deps, auth: AuthContext, id: string): Promise<ApprovalOutcome> {
   return withUser(deps.db.app, auth, async (tx) => {
+    const now = deps.clock.now();
     await tx
       .update(approvals)
-      .set({ status: 'expired', decidedAt: deps.clock.now() })
+      .set({ status: 'expired', decidedAt: now })
       .where(and(eq(approvals.id, id), eq(approvals.status, 'pending')));
+    await archiveApprovalBlockers(tx, [id], now);
     return (await readStatus(tx, id)) ?? 'expired';
   });
 }
 
 async function insertApproval(deps: Deps, auth: AuthContext, ask: ApprovalAsk, createdAt: Date): Promise<string> {
-  const rows = await withUser(deps.db.app, auth, (tx) =>
-    tx
+  return withUser(deps.db.app, auth, async (tx) => {
+    const rows = await tx
       .insert(approvals)
       .values({
         userId: auth.userId,
@@ -77,11 +80,18 @@ async function insertApproval(deps: Deps, auth: AuthContext, ask: ApprovalAsk, c
         tainted: ask.tainted,
         createdAt,
       })
-      .returning({ id: approvals.id }),
-  );
-  const row = rows[0];
-  if (row === undefined) throw new Error('approval insert returned no row');
-  return row.id;
+      .returning({ id: approvals.id });
+    const row = rows[0];
+    if (row === undefined) throw new Error('approval insert returned no row');
+    await postApprovalBlocker(tx, {
+      id: row.id,
+      userId: auth.userId,
+      threadId: ask.threadId,
+      tool: ask.tool,
+      createdAt,
+    });
+    return row.id;
+  });
 }
 
 async function waitForDecision(

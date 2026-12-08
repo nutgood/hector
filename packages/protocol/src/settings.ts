@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ModelId } from './chat';
+import { NotificationSettings, NotificationSettingsInput } from './inbox';
 
 export const WebSearchProvider = z.enum(['exa', 'brave', 'searxng']);
 export type WebSearchProvider = z.infer<typeof WebSearchProvider>;
@@ -67,8 +68,11 @@ export const UpdateAdminSettingsRequest = z.strictObject({
 });
 export type UpdateAdminSettingsRequest = z.infer<typeof UpdateAdminSettingsRequest>;
 
-export const UserSettings = z.object({ bypassApprovals: z.boolean() });
+export const UserSettings = z.object({ bypassApprovals: z.boolean(), notifications: NotificationSettings });
 export type UserSettings = z.infer<typeof UserSettings>;
 
-export const UpdateUserSettingsRequest = z.strictObject({ bypassApprovals: z.boolean() });
+export const UpdateUserSettingsRequest = z.strictObject({
+  bypassApprovals: z.boolean().optional(),
+  notifications: NotificationSettingsInput.optional(),
+});
 export type UpdateUserSettingsRequest = z.infer<typeof UpdateUserSettingsRequest>;

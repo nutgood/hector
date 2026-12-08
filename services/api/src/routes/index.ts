@@ -11,6 +11,7 @@ import { authNativeRouteSpecs, authNativeRoutes } from './auth-native';
 import { authSessionRouteSpecs, authSessionRoutes } from './auth-session';
 import { chatRouteSpecs, chatRoutes } from './chat';
 import { healthRouteSpecs, healthRoutes } from './health';
+import { inboxRouteSpecs, inboxRoutes } from './inbox';
 import { meRouteSpecs, meRoutes } from './me';
 import { meCredentialRouteSpecs, meCredentialRoutes } from './me-credentials';
 import { memoryRouteSpecs, memoryRoutes } from './memory';
@@ -45,6 +46,7 @@ export const routeSpecs: RouteSpec[] = [
   ...settingsRouteSpecs,
   ...runnersRouteSpecs,
   ...approvalsRouteSpecs,
+  ...inboxRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -70,4 +72,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', settingsRoutes(deps));
   app.route('/', runnersRoutes(deps));
   app.route('/', approvalsRoutes(deps));
+  app.route('/', inboxRoutes(deps));
 }

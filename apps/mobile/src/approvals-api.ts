@@ -1,4 +1,10 @@
-import type { Approval, ApprovalDecisionRequest, ApprovalStatus, UserSettings } from '@hector/protocol';
+import type {
+  Approval,
+  ApprovalDecisionRequest,
+  ApprovalStatus,
+  UpdateUserSettingsRequest,
+  UserSettings,
+} from '@hector/protocol';
 import { ApprovalList, ApprovalResponse, UserSettings as UserSettingsSchema } from '@hector/protocol';
 import type { Api } from './api';
 
@@ -20,7 +26,7 @@ export function fetchUserSettings(client: Api): Promise<UserSettings> {
   return client.request('/me/settings', 'GET', UserSettingsSchema);
 }
 
-export function saveUserSettings(client: Api, settings: UserSettings): Promise<UserSettings> {
+export function saveUserSettings(client: Api, settings: UpdateUserSettingsRequest): Promise<UserSettings> {
   return client.request('/me/settings', 'PUT', UserSettingsSchema, settings);
 }
 

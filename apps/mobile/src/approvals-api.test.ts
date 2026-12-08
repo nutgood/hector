@@ -81,12 +81,22 @@ test('decideApproval surfaces a conflict', async () => {
 });
 
 test('user settings read and write bypassApprovals', async () => {
-  const read = fakeClient(200, { bypassApprovals: false });
-  expect(await fetchUserSettings(read.client)).toEqual({ bypassApprovals: false });
+  const notifications = {
+    timezone: 'UTC',
+    quietHours: null,
+    digestTimes: ['08:00'],
+    pushBudget: 3,
+    heartbeatHours: 6,
+  };
+  const read = fakeClient(200, { bypassApprovals: false, notifications });
+  expect(await fetchUserSettings(read.client)).toEqual({ bypassApprovals: false, notifications });
   expect(read.calls[0]?.url).toBe('http://api.test/api/v1/me/settings');
 
-  const write = fakeClient(200, { bypassApprovals: true });
-  expect(await saveUserSettings(write.client, { bypassApprovals: true })).toEqual({ bypassApprovals: true });
+  const write = fakeClient(200, { bypassApprovals: true, notifications });
+  expect(await saveUserSettings(write.client, { bypassApprovals: true })).toEqual({
+    bypassApprovals: true,
+    notifications,
+  });
   expect(write.calls[0]).toEqual({
     url: 'http://api.test/api/v1/me/settings',
     method: 'PUT',

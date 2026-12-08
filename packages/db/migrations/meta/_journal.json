@@ -106,6 +106,20 @@
       "when": 1796695170128,
       "tag": "0014_foamy_sprite",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796696118443,
+      "tag": "0015_light_vengeance",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796696125349,
+      "tag": "0016_inbox_rls",
+      "breakpoints": true
     }
   ]
 }

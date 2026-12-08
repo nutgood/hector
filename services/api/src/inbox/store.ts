@@ -1,0 +1,119 @@
+import { HttpError } from '@hector/core';
+import { and, count, desc, eq, inboxItems, isNull, type SQL, sql, type Tx } from '@hector/db';
+import {
+  InboxFeedback,
+  type InboxItem,
+  InboxItemKind,
+  type InboxListQuery,
+  type InboxPage,
+  type InboxPatch,
+  InboxPriority,
+} from '@hector/protocol';
+import { z } from 'zod';
+
+type InboxRow = typeof inboxItems.$inferSelect;
+
+const InboxCursor = z.object({ pinned: z.union([z.literal(0), z.literal(1)]), at: z.iso.datetime(), id: z.uuid() });
+type InboxCursor = z.infer<typeof InboxCursor>;
+
+const pinned =
+  sql<number>`(case when ${inboxItems.priority} = 'blocker' and ${inboxItems.readAt} is null then 1 else 0 end)`.mapWith(
+    Number,
+  );
+
+export function encodeInboxCursor(cursor: InboxCursor): string {
+  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+}
+
+function decodeInboxCursor(raw: string): InboxCursor {
+  try {
+    return InboxCursor.parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
+  } catch {
+    throw new HttpError(400, 'validation_failed', 'Invalid cursor');
+  }
+}
+
+export function toInboxItem(row: InboxRow): InboxItem {
+  return {
+    id: row.id,
+    kind: InboxItemKind.parse(row.kind),
+    title: row.title,
+    body: row.body,
+    threadId: row.threadId,
+    jobId: row.jobId,
+    approvalId: row.approvalId,
+    priority: InboxPriority.parse(row.priority),
+    createdAt: row.createdAt.toISOString(),
+    readAt: row.readAt?.toISOString() ?? null,
+    archivedAt: row.archivedAt?.toISOString() ?? null,
+    feedback: row.feedback === null ? null : InboxFeedback.parse(row.feedback),
+  };
+}
+
+export async function listInbox(tx: Tx, query: InboxListQuery): Promise<InboxPage> {
+  const filters: SQL[] = [isNull(inboxItems.archivedAt)];
+  if (query.status === 'unread') filters.push(isNull(inboxItems.readAt));
+  if (query.cursor !== undefined) {
+    const cursor = decodeInboxCursor(query.cursor);
+    filters.push(
+      sql`(${pinned}, ${inboxItems.createdAt}, ${inboxItems.id}) < (${cursor.pinned}::int, ${cursor.at}::timestamptz, ${cursor.id}::uuid)`,
+    );
+  }
+  const rows = await tx
+    .select({ item: inboxItems, pinned })
+    .from(inboxItems)
+    .where(and(...filters))
+    .orderBy(desc(pinned), desc(inboxItems.createdAt), desc(inboxItems.id))
+    .limit(query.limit + 1);
+  const pageRows = rows.slice(0, query.limit);
+  const last = pageRows.at(-1);
+  return {
+    items: pageRows.map((row) => toInboxItem(row.item)),
+    nextCursor:
+      rows.length > query.limit && last !== undefined
+        ? encodeInboxCursor({
+            pinned: last.pinned === 1 ? 1 : 0,
+            at: last.item.createdAt.toISOString(),
+            id: last.item.id,
+          })
+        : null,
+    unreadCount: await countUnread(tx),
+  };
+}
+
+async function countUnread(tx: Tx): Promise<number> {
+  const rows = await tx
+    .select({ unread: count() })
+    .from(inboxItems)
+    .where(and(isNull(inboxItems.archivedAt), isNull(inboxItems.readAt)));
+  return rows[0]?.unread ?? 0;
+}
+
+function stampOnce(
+  column: typeof inboxItems.readAt | typeof inboxItems.archivedAt,
+  on: boolean,
+  now: Date,
+): SQL | null {
+  return on ? sql`coalesce(${column}, ${now.toISOString()}::timestamptz)` : null;
+}
+
+export async function patchInboxItem(tx: Tx, id: string, patch: InboxPatch, now: Date): Promise<InboxItem> {
+  const changes: Partial<Record<'readAt' | 'archivedAt', SQL | null>> & { feedback?: string | null } = {};
+  if (patch.read !== undefined) changes.readAt = stampOnce(inboxItems.readAt, patch.read, now);
+  if (patch.archived !== undefined) changes.archivedAt = stampOnce(inboxItems.archivedAt, patch.archived, now);
+  if (patch.feedback !== undefined) changes.feedback = patch.feedback;
+  const rows =
+    Object.keys(changes).length === 0
+      ? await tx.select().from(inboxItems).where(eq(inboxItems.id, id)).limit(1)
+      : await tx.update(inboxItems).set(changes).where(eq(inboxItems.id, id)).returning();
+  const row = rows[0];
+  if (row === undefined) throw new HttpError(404, 'not_found', 'Inbox item not found');
+  return toInboxItem(row);
+}
+
+export async function markAllRead(tx: Tx, now: Date): Promise<void> {
+  await tx
+    .update(inboxItems)
+    .set({ readAt: now })
+    .where(and(isNull(inboxItems.readAt), isNull(inboxItems.archivedAt)));
+}

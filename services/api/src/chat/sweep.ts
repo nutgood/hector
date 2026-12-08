@@ -1,5 +1,6 @@
 import { and, approvals, eq, lt, messages } from '@hector/db';
 import type { Deps } from '../deps';
+import { archiveApprovalBlockers } from '../inbox/approvals';
 
 const INTERRUPTED_AFTER_MS = 15 * 60 * 1000;
 
@@ -16,5 +17,10 @@ export async function sweepInterruptedTurns(deps: Deps): Promise<number> {
     .set({ status: 'expired', decidedAt: now })
     .where(and(eq(approvals.status, 'pending'), lt(approvals.createdAt, cutoff)))
     .returning({ id: approvals.id });
+  await archiveApprovalBlockers(
+    deps.db.auth,
+    expiredApprovals.map((approval) => approval.id),
+    now,
+  );
   return rows.length + expiredApprovals.length;
 }

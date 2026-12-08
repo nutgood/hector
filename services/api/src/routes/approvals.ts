@@ -14,6 +14,7 @@ import { requireSession } from '../auth/require-session';
 import type { Deps } from '../deps';
 import type { AppEnv } from '../http/env';
 import { readJson, readQuery } from '../http/validate';
+import { archiveApprovalBlockers } from '../inbox/approvals';
 import { defineRoutes } from '../openapi/route-spec';
 import { openApprovalWhere, pendingCutoff } from '../tools/approvals';
 
@@ -89,12 +90,16 @@ export function approvalsRoutes(deps: Deps): Hono<AppEnv> {
     const { id } = IdParam.parse(c.req.param());
     const { decision } = await readJson(c, ApprovalDecisionRequest);
     const row = await withUser(deps.db.app, auth, async (tx) => {
+      const now = deps.clock.now();
       const updated = await tx
         .update(approvals)
-        .set({ status: decision === 'approve' ? 'approved' : 'denied', decidedAt: deps.clock.now() })
+        .set({ status: decision === 'approve' ? 'approved' : 'denied', decidedAt: now })
         .where(openApprovalWhere(deps, id))
         .returning();
-      if (updated[0] !== undefined) return updated[0];
+      if (updated[0] !== undefined) {
+        await archiveApprovalBlockers(tx, [id], now);
+        return updated[0];
+      }
       const existing = await tx.select({ id: approvals.id }).from(approvals).where(eq(approvals.id, id)).limit(1);
       if (existing.length === 0) throw new HttpError(404, 'not_found', 'Approval not found');
       throw new HttpError(409, 'conflict', 'Approval is already decided');

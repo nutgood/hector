@@ -495,8 +495,8 @@ test(
   async () => {
     const actor = await makeActor();
     const settings = await request(actor, '/api/v1/me/settings', { method: 'PUT', body: { bypassApprovals: true } });
-    expect(await settings.json()).toEqual({ bypassApprovals: true });
-    expect(await json(await request(actor, '/api/v1/me/settings'))).toEqual({ bypassApprovals: true });
+    expect(await settings.json()).toMatchObject({ bypassApprovals: true });
+    expect(await json(await request(actor, '/api/v1/me/settings'))).toMatchObject({ bypassApprovals: true });
     const { id, runner } = await onlineRunner(actor.userId, { kind: 'personal' });
 
     const clean = await chatThread(

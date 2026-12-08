@@ -15,6 +15,7 @@ import { requireAdmin, requireSession } from '../auth/require-session';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
+import { mergeNotificationSettings, notificationSettingsFrom } from '../inbox/settings';
 import { clearEmbeddings } from '../memory/embed-sweep';
 import { defineRoutes } from '../openapi/route-spec';
 import {
@@ -194,23 +195,33 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
   routes.get('/api/v1/me/settings', async (c) => {
     const auth = requireAuth(c);
     const settings = await withUser(deps.db.app, auth, (tx) => readUserSettings(tx, auth.userId));
-    return c.json(UserSettings.parse({ bypassApprovals: settings.bypassApprovals === true }));
+    return c.json(toUserSettings(settings));
   });
 
   routes.put('/api/v1/me/settings', async (c) => {
     const auth = requireAuth(c);
     const body = await readJson(c, UpdateUserSettingsRequest);
-    await withUser(deps.db.app, auth, async (tx) => {
-      const settings = await readUserSettings(tx, auth.userId);
-      await tx
-        .update(users)
-        .set({ settings: { ...settings, bypassApprovals: body.bypassApprovals } })
-        .where(eq(users.id, auth.userId));
+    const saved = await withUser(deps.db.app, auth, async (tx) => {
+      const current = await readUserSettings(tx, auth.userId);
+      const next = { ...current };
+      if (body.bypassApprovals !== undefined) next.bypassApprovals = body.bypassApprovals;
+      if (body.notifications !== undefined) {
+        next.notifications = mergeNotificationSettings(notificationSettingsFrom(current), body.notifications);
+      }
+      await tx.update(users).set({ settings: next }).where(eq(users.id, auth.userId));
+      return next;
     });
-    return c.json(UserSettings.parse(body));
+    return c.json(toUserSettings(saved));
   });
 
   return routes;
+}
+
+function toUserSettings(settings: Record<string, unknown>): UserSettings {
+  return UserSettings.parse({
+    bypassApprovals: settings.bypassApprovals === true,
+    notifications: notificationSettingsFrom(settings),
+  });
 }
 
 export async function readUserSettings(tx: Tx, userId: string): Promise<Record<string, unknown>> {
