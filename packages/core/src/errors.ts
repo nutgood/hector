@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'csrf_failed'
   | 'not_found'
   | 'conflict'
+  | 'provider_managed'
   | 'payload_too_large'
   | 'rate_limited'
   | 'invite_invalid'

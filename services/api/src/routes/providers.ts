@@ -76,7 +76,7 @@ export const providersRouteSpecs = defineRoutes([
     auth: 'admin',
     request: { params: IdParam, body: UpdateProviderRequest },
     responses: { 200: { description: 'The updated provider', schema: ProviderResponse } },
-    errors: [400, 401, 403, 404],
+    errors: [400, 401, 403, 404, 409],
   },
   {
     method: 'delete',
@@ -87,7 +87,7 @@ export const providersRouteSpecs = defineRoutes([
     auth: 'admin',
     request: { params: IdParam },
     responses: { 204: { description: 'Provider deleted' } },
-    errors: [401, 403, 404],
+    errors: [401, 403, 404, 409],
   },
 ]);
 
@@ -192,6 +192,12 @@ function assertBaseUrlRule(kind: string, baseUrl: string | null): void {
       'validation_failed',
       'baseUrl is required for openai_compatible and must be absent for other kinds',
     );
+  }
+}
+
+function assertNotManaged(source: string): void {
+  if (source === 'config') {
+    throw new HttpError(409, 'provider_managed', 'This provider is managed by the mounted providers file');
   }
 }
 
@@ -341,8 +347,9 @@ export function providersRoutes(deps: Deps): Hono<AppEnv> {
       throw new HttpError(401, 'unauthorized', 'Authentication required');
     }
     const { id } = IdParam.parse(c.req.param());
-    const body = await readJson(c, UpdateProviderRequest);
     const current = await selectProvider(deps, auth, id);
+    assertNotManaged(current.source);
+    const body = await readJson(c, UpdateProviderRequest);
     const effectiveBaseUrl = body.baseUrl === undefined ? current.baseUrl : body.baseUrl;
     assertBaseUrlRule(body.kind ?? current.kind, effectiveBaseUrl);
     const patch: ProviderPatch = {};
@@ -395,6 +402,8 @@ export function providersRoutes(deps: Deps): Hono<AppEnv> {
       throw new HttpError(401, 'unauthorized', 'Authentication required');
     }
     const { id } = IdParam.parse(c.req.param());
+    const current = await selectProvider(deps, auth, id);
+    assertNotManaged(current.source);
     const deleted = await withUser(deps.db.app, { userId: auth.userId, role: auth.role }, (tx) =>
       tx.delete(providers).where(eq(providers.id, id)).returning({ id: providers.id }),
     );

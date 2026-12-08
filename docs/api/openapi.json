@@ -1401,6 +1401,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "409 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       },
@@ -1456,6 +1466,16 @@
           },
           "404": {
             "description": "404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409 error",
             "content": {
               "application/json": {
                 "schema": {
