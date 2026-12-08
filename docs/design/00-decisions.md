@@ -35,4 +35,11 @@ Binding for implementation tasks unless a later entry supersedes it. Decisions t
 | D28 | Recall is hybrid: Postgres full-text search always, plus pgvector when the admin picks an embedding model, fused with reciprocal-rank fusion. Search is exact, with no ANN index. | Works with no embedding model configured. |
 | D29 | The chat loop becomes multi-step with tools (D21 shape): at most `HECTOR_MAX_TOOL_STEPS` steps (default 25; a safety valve against loops, not a budget; revisit as a wall-clock limit in M3), built-in tools run in the API process, and memory tools are tier 1/2, so they need no approval. Messages gain `parts`. | |
 | D30 | `instance_settings` holds admin-wide settings, starting with `embeddingModel`. | |
+| D31 | **M3:** a single-replica broker process (`hector-server broker`) owns runner WebSockets; API pods call it over internal HTTP with NDJSON streaming and a shared internal token. | Keeps API pods stateless; no cross-pod routing. Spec: `09-runners.md`. |
+| D32 | Approvals wait inside the running turn (polling the `approvals` row, 15-min expiry counts as deny). In M3 they show in chat and over the user's WebSocket; push delivery arrives with M4. | Same in-process style as D24. |
+| D33 | Trust: sandbox runners run tiers 1–3 freely; personal runners ask for tier ≥ 2 unless the user bypasses; the taint guard always asks for tier 3–4 in tainted turns; admins can override per tool. | SPEC §7, §10.2. |
+| D34 | Runner pairing is a device-code flow; runner tokens are `hcr_` opaque, stored hashed, revocable. | |
+| D35 | CLI `apps/cli` compiles to one `hector` binary (darwin and linux, arm64 and x64) with `pair`, `runner run`/`install`/`uninstall`/`status`. launchd and systemd user units. Self-update is deferred. | |
+| D36 | Web search: Exa (default), Brave, SearXNG. Fetch: HTTP plus Readability, with an SSRF guard. Parallel, Tavily and browser fetch come later. | |
+| D37 | k8s sandbox runners: an on-demand Pod and PVC per thread in `hector-sandbox`, an idle reaper (30 min), and egress limited to the internet plus the broker. | |
 
