@@ -73,3 +73,8 @@ Binding for implementation tasks unless a later entry supersedes it. Decisions t
 | D65 | Remote content in the shell gets only `open_external`, `set_badge`, `notify` and `show_window`, granted at runtime to the configured server origin. | |
 | D66 | A tray icon with a blocker/unread badge and a menu, and a configurable global shortcut (default ⌥Space) for a new chat. | |
 | D67 | **Decided (SPEC §12 "Push for the Tauri app"):** no APNs; while the app runs, a content-free `inbox` WebSocket event drives native notifications for items the server pushed. | |
+| D68 | **Decided 2026-12-08 (user): all clients move to T3 Code's app shell, as close to its look as its trademark policy allows** (MIT code; no T3 names, logos, icons or brand assets; Hector keeps its name, logo and accent). Web and desktop: a new React DOM app in `apps/web` built from T3 Code's web shell, at the exact versions its lockfile resolves. | Spec: `15-t3-shell.md`. Supersedes `07-ui.md`. |
+| D69 | iOS: `apps/mobile` is rebuilt as an iOS-only Expo app on T3 Code's mobile patterns; its web export is dropped. | |
+| D70 | Shared non-UI client logic moves to `packages/client`, used by both apps. | |
+| D71 | Navigation follows T3: a thread sidebar plus Inbox, Pursuits and Memory entries, T3's settings layout, and a ⌘K command palette. | |
+| D72 | The UI bar (≥ 9/10 from Claude and codex) is judged against reference screenshots of T3 Code run locally. | |
