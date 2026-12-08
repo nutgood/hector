@@ -12,12 +12,10 @@ const INDEX_BODY = '<!doctype html><html><head><title>Hector</title></head><body
 const parent = mkdtempSync(join(tmpdir(), 'hector-web-test-'));
 const webRoot = join(parent, 'web');
 mkdirSync(webRoot);
-mkdirSync(join(webRoot, '_expo'));
 mkdirSync(join(webRoot, 'assets'));
 writeFileSync(join(webRoot, 'index.html'), INDEX_BODY);
 writeFileSync(join(webRoot, 'favicon.ico'), 'icon');
 writeFileSync(join(webRoot, 'sw.js'), "self.addEventListener('push', () => {});");
-writeFileSync(join(webRoot, '_expo', 'app.js'), 'console.log(1);');
 writeFileSync(join(webRoot, 'assets', 'index-C3x9a1.js'), 'console.log(2);');
 writeFileSync(join(webRoot, 'assets', 'inter-latin-wght-normal-Dx4kXJAl.woff2'), 'font');
 writeFileSync(join(parent, 'secret.txt'), 'secret-data');
@@ -59,7 +57,7 @@ test('GET /index.html gets no-cache too', async () => {
 for (const name of ['a deep link', 'a nested unknown path', 'a path ending in a slash']) {
   test(`the SPA fallback serves index.html for ${name}`, async () => {
     const path =
-      name === 'a deep link' ? '/threads/42' : name === 'a nested unknown path' ? '/native-signin' : '/settings/';
+      name === 'a deep link' ? '/threads/42' : name === 'a nested unknown path' ? '/settings/jobs' : '/settings/';
     const res = await webApp().request(path);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type') ?? '').toContain('text/html');
@@ -68,20 +66,6 @@ for (const name of ['a deep link', 'a nested unknown path', 'a path ending in a 
   });
 }
 
-test('assets under /_expo/ are cached immutably with the api CSP', async () => {
-  const app = webApp();
-  const res = await app.request('/_expo/app.js');
-  expect(res.status).toBe(200);
-  expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
-  expect(res.headers.get('content-security-policy')).toBe(API_CSP);
-  expect(await res.text()).toBe('console.log(1);');
-
-  const head = await app.request('/_expo/app.js', { method: 'HEAD' });
-  expect(head.status).toBe(200);
-  expect(head.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
-  expect(await head.text()).toBe('');
-});
-
 const viteAssets: Record<string, string> = {
   '/assets/index-C3x9a1.js': 'console.log(2);',
   '/assets/inter-latin-wght-normal-Dx4kXJAl.woff2': 'font',
@@ -89,11 +73,17 @@ const viteAssets: Record<string, string> = {
 
 for (const [path, body] of Object.entries(viteAssets)) {
   test(`vite's hashed asset ${path} is cached immutably with the api CSP`, async () => {
-    const res = await webApp().request(path);
+    const app = webApp();
+    const res = await app.request(path);
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     expect(res.headers.get('content-security-policy')).toBe(API_CSP);
     expect(await res.text()).toBe(body);
+
+    const head = await app.request(path, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await head.text()).toBe('');
   });
 }
 
@@ -140,7 +130,7 @@ test('unknown paths with an extension return 404', async () => {
   expect(res.headers.get('content-security-policy')).toBe(API_CSP);
 });
 
-for (const path of ['/%2e%2e/secret.txt', '/%2e%2e%2f%2e%2e/etc/passwd', '/_expo/%2e%2e/secret.txt']) {
+for (const path of ['/%2e%2e/secret.txt', '/%2e%2e%2f%2e%2e/etc/passwd', '/assets/%2e%2e/%2e%2e/secret.txt']) {
   test(`path traversal through ${path} is refused`, async () => {
     const res = await webApp().request(`https://hector.test${path}`);
     expect(res.status).toBe(404);

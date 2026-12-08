@@ -31,6 +31,7 @@ import { Route as AppSettingsRunnersRouteImport } from './routes/_app.settings.r
 import { Route as AppSettingsPursuitsRouteImport } from './routes/_app.settings.pursuits'
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsModelsRouteImport } from './routes/_app.settings.models'
+import { Route as AppSettingsJobsRouteImport } from './routes/_app.settings.jobs'
 import { Route as AppSettingsIntegrationsRouteImport } from './routes/_app.settings.integrations'
 import { Route as AppSettingsInstanceRouteImport } from './routes/_app.settings.instance'
 import { Route as AppSettingsGeneralRouteImport } from './routes/_app.settings.general'
@@ -151,6 +152,11 @@ const AppSettingsModelsRoute = AppSettingsModelsRouteImport.update({
   path: '/models',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsJobsRoute = AppSettingsJobsRouteImport.update({
+  id: '/jobs',
+  path: '/jobs',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsIntegrationsRoute = AppSettingsIntegrationsRouteImport.update({
   id: '/integrations',
   path: '/integrations',
@@ -215,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/settings/general': typeof AppSettingsGeneralRoute
   '/settings/instance': typeof AppSettingsInstanceRoute
   '/settings/integrations': typeof AppSettingsIntegrationsRoute
+  '/settings/jobs': typeof AppSettingsJobsRoute
   '/settings/models': typeof AppSettingsModelsRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/pursuits': typeof AppSettingsPursuitsRoute
@@ -245,6 +252,7 @@ export interface FileRoutesByTo {
   '/settings/general': typeof AppSettingsGeneralRoute
   '/settings/instance': typeof AppSettingsInstanceRoute
   '/settings/integrations': typeof AppSettingsIntegrationsRoute
+  '/settings/jobs': typeof AppSettingsJobsRoute
   '/settings/models': typeof AppSettingsModelsRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/pursuits': typeof AppSettingsPursuitsRoute
@@ -279,6 +287,7 @@ export interface FileRoutesById {
   '/_app/settings/general': typeof AppSettingsGeneralRoute
   '/_app/settings/instance': typeof AppSettingsInstanceRoute
   '/_app/settings/integrations': typeof AppSettingsIntegrationsRoute
+  '/_app/settings/jobs': typeof AppSettingsJobsRoute
   '/_app/settings/models': typeof AppSettingsModelsRoute
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/pursuits': typeof AppSettingsPursuitsRoute
@@ -313,6 +322,7 @@ export interface FileRouteTypes {
     | '/settings/general'
     | '/settings/instance'
     | '/settings/integrations'
+    | '/settings/jobs'
     | '/settings/models'
     | '/settings/notifications'
     | '/settings/pursuits'
@@ -343,6 +353,7 @@ export interface FileRouteTypes {
     | '/settings/general'
     | '/settings/instance'
     | '/settings/integrations'
+    | '/settings/jobs'
     | '/settings/models'
     | '/settings/notifications'
     | '/settings/pursuits'
@@ -376,6 +387,7 @@ export interface FileRouteTypes {
     | '/_app/settings/general'
     | '/_app/settings/instance'
     | '/_app/settings/integrations'
+    | '/_app/settings/jobs'
     | '/_app/settings/models'
     | '/_app/settings/notifications'
     | '/_app/settings/pursuits'
@@ -557,6 +569,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsModelsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/jobs': {
+      id: '/_app/settings/jobs'
+      path: '/jobs'
+      fullPath: '/settings/jobs'
+      preLoaderRoute: typeof AppSettingsJobsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/integrations': {
       id: '/_app/settings/integrations'
       path: '/integrations'
@@ -643,6 +662,7 @@ interface AppSettingsRouteChildren {
   AppSettingsGeneralRoute: typeof AppSettingsGeneralRoute
   AppSettingsInstanceRoute: typeof AppSettingsInstanceRoute
   AppSettingsIntegrationsRoute: typeof AppSettingsIntegrationsRoute
+  AppSettingsJobsRoute: typeof AppSettingsJobsRoute
   AppSettingsModelsRoute: typeof AppSettingsModelsRoute
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsPursuitsRoute: typeof AppSettingsPursuitsRoute
@@ -658,6 +678,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsGeneralRoute: AppSettingsGeneralRoute,
   AppSettingsInstanceRoute: AppSettingsInstanceRoute,
   AppSettingsIntegrationsRoute: AppSettingsIntegrationsRoute,
+  AppSettingsJobsRoute: AppSettingsJobsRoute,
   AppSettingsModelsRoute: AppSettingsModelsRoute,
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsPursuitsRoute: AppSettingsPursuitsRoute,

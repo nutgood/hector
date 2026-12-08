@@ -6,9 +6,9 @@ UI-2 18210/18211, UI-3 18310/18311, UI-4 18410/18411, fix tasks 18510/18511.
 
 ```bash
 mise run dev:infra:up && bun services/api/src/main.ts migrate
-(cd apps/mobile && bunx expo export -p web --output-dir dist/web)
+(cd apps/web && bunx vite build)
 PORT=<mock> bun scripts/mock-provider.ts & MOCK=$!
-HECTOR_HTTP_PORT=<api> HECTOR_PUBLIC_URL=http://localhost:<api> HECTOR_WEB_DIR=$PWD/apps/mobile/dist/web \
+HECTOR_HTTP_PORT=<api> HECTOR_PUBLIC_URL=http://localhost:<api> HECTOR_WEB_DIR=$PWD/apps/web/dist \
   bun services/api/src/main.ts serve & API=$!
 sleep 4
 HECTOR_DEMO_URL=http://localhost:<api> HECTOR_DEMO_MOCK_URL=http://127.0.0.1:<mock>/v1 bun scripts/ui-demo-seed.ts > /tmp/<task>-seed.json
@@ -25,4 +25,4 @@ kill $API $MOCK
   Playwright context. Save to `/tmp/hector-ui/<screen>-<scheme>-<size>.png`.
 
 - Many screenshots in one run trip the per-IP rate limit: start the api with `HECTOR_RATE_IP_PER_MIN` raised. The script
-  serves `HECTOR_WEB_DIR` as built, so re-run `bunx expo export -p web --output-dir dist/web` after every app change.
+  serves `HECTOR_WEB_DIR` as built, so re-run `bunx vite build` in `apps/web` after every app change.

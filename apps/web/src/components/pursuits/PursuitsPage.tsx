@@ -18,7 +18,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api } from '~/api';
 import { useNow } from '~/hooks/useNow';
 import { usePursuitStop } from '~/pursuit-stop';
-import { GroupHeader } from '../ListSection';
+import { GroupHeader } from '../GroupHeader';
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';

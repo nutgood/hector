@@ -18,7 +18,14 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '~/api';
 import { useNow } from '~/hooks/useNow';
-import { ListEmptyRow, ListRow, ListSection } from '../ListSection';
+import {
+  SettingsEmptyState,
+  SettingsLoadingRows,
+  SettingsNotice,
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+} from '../settings/SettingsLayout';
 import {
   AlertDialog,
   AlertDialogClose,
@@ -31,12 +38,9 @@ import {
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '../ui/menu';
-import { Skeleton } from '../ui/skeleton';
 import { Spinner } from '../ui/spinner';
 import { Switch } from '../ui/switch';
 import { toastManager } from '../ui/toast';
-import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem, WorkspaceBreadcrumbSeparator } from '../WorkspaceBreadcrumb';
-import { PageError, WorkspacePage } from '../WorkspacePage';
 import { NewJobDialog } from './NewJobDialog';
 
 function toastError(title: string, cause: unknown): void {
@@ -87,7 +91,7 @@ function JobRow({
   const Icon = job.kind === 'watch' ? EyeIcon : CalendarClockIcon;
   const description = job.kind === 'watch' ? job.condition : job.prompt;
   return (
-    <ListRow
+    <SettingsRow
       title={
         <>
           <Icon aria-hidden className="size-4 shrink-0 text-icon-muted" />
@@ -134,7 +138,7 @@ function JobRow({
 
 function HeartbeatRow({ job, now }: { job: Job; now: Date }) {
   return (
-    <ListRow
+    <SettingsRow
       title={
         <>
           <HeartPulseIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
@@ -167,29 +171,6 @@ function HeartbeatRow({ job, now }: { job: Job; now: Date }) {
         </Button>
       }
     />
-  );
-}
-
-function JobsSkeleton() {
-  return (
-    <div className="space-y-2.5" aria-hidden>
-      <Skeleton shape="pill" className="ms-4 h-5 w-28" />
-      <div className="divide-y divide-border/50 rounded-xl border border-border/60">
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="flex items-center justify-between gap-3 px-5 py-3">
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton shape="pill" className="h-4 w-40" />
-              <Skeleton shape="pill" className="h-3 w-full max-w-sm" />
-              <Skeleton shape="pill" className="h-3 w-48" />
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Skeleton shape="pill" className="h-5 w-9" />
-              <Skeleton className="size-7" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -234,10 +215,10 @@ function DeleteJobDialog({
   );
 }
 
-export function JobsPage() {
+export function JobsSettings() {
   const now = useNow();
   const navigate = useNavigate();
-  const search = useSearch({ from: '/_app/jobs' });
+  const search = useSearch({ from: '/_app/settings/jobs' });
   const { jobs, timezone, error, reload, replace } = useJobs();
   const [session, setSession] = useState(0);
   const [confirming, setConfirming] = useState<Job | null>(null);
@@ -249,7 +230,7 @@ export function JobsPage() {
   }, [creating]);
 
   const setCreating = (open: boolean) => {
-    void navigate({ to: '/jobs', search: open ? { new: true } : {}, replace: true });
+    void navigate({ to: '/settings/jobs', search: open ? { new: true } : {}, replace: true });
   };
 
   const toggle = async (job: Job, enabled: boolean): Promise<void> => {
@@ -295,37 +276,18 @@ export function JobsPage() {
   const scheduled = jobs?.filter((job) => job.kind !== 'heartbeat') ?? [];
 
   return (
-    <WorkspacePage
-      width="readable"
-      className="gap-8"
-      header={
-        <WorkspaceBreadcrumb ariaLabel="Jobs" className="flex-1">
-          <WorkspaceBreadcrumbItem>
-            <Link
-              to="/settings"
-              className="rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Settings
-            </Link>
-          </WorkspaceBreadcrumbItem>
-          <WorkspaceBreadcrumbSeparator />
-          <WorkspaceBreadcrumbItem current>
-            <h1 className="truncate">Jobs</h1>
-          </WorkspaceBreadcrumbItem>
-        </WorkspaceBreadcrumb>
-      }
-    >
-      <PageError message={error} />
+    <SettingsPageContainer>
+      {error === null ? null : <SettingsNotice tone="error">{error}</SettingsNotice>}
       {jobs === null ? (
         error === null ? (
-          <JobsSkeleton />
+          <SettingsLoadingRows rows={3} />
         ) : null
       ) : (
         <>
-          <ListSection
+          <SettingsSection
             title="Jobs"
             description="Scheduled prompts and page watches. Each run posts its result to your inbox."
-            action={
+            headerAction={
               <Button size="xs" variant="ghost-muted" onClick={() => setCreating(true)}>
                 <PlusIcon className="size-3" />
                 New job
@@ -333,7 +295,7 @@ export function JobsPage() {
             }
           >
             {scheduled.length === 0 ? (
-              <ListEmptyRow
+              <SettingsEmptyState
                 title="No jobs yet"
                 description="Ask Hector for a morning brief on weekdays, or watch a page until tickets go on sale."
               />
@@ -349,11 +311,11 @@ export function JobsPage() {
                 />
               ))
             )}
-          </ListSection>
+          </SettingsSection>
           {heartbeat !== null ? (
-            <ListSection title="Heartbeat">
+            <SettingsSection title="Heartbeat">
               <HeartbeatRow job={heartbeat} now={now} />
-            </ListSection>
+            </SettingsSection>
           ) : null}
         </>
       )}
@@ -375,6 +337,6 @@ export function JobsPage() {
         onCancel={() => setConfirming(null)}
         onConfirm={(job) => void remove(job)}
       />
-    </WorkspacePage>
+    </SettingsPageContainer>
   );
 }

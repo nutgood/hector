@@ -10,7 +10,6 @@ import {
 } from '@hector/client/chat-api';
 import { approvalViewOf, optimisticUserMessage } from '@hector/client/chat-view';
 import { errorText, greeting } from '@hector/client/format';
-import { installRequestOf } from '@hector/client/integrations-api';
 import {
   type ApprovalView,
   applyLiveEvent,
@@ -20,7 +19,6 @@ import {
   upsertApproval,
 } from '@hector/client/live-tools';
 import { setThreadRunner } from '@hector/client/runners-api';
-import { secretRequestOf } from '@hector/client/secrets-api';
 import { appendStreamEvent } from '@hector/client/tool-parts';
 import type { Approval, ApprovalStatus, AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
 import { useNavigate, useRouter } from '@tanstack/react-router';
@@ -36,7 +34,7 @@ import { Spinner } from '~/components/ui/spinner';
 import { WorkspacePageHeader } from '~/components/WorkspacePageHeader';
 import { liveViewLink } from '~/live-view';
 import { useSession } from '~/session';
-import { ApprovalRow, InstallCard, SecureCard, TakeoverCard } from './Cards';
+import { ApprovalCard } from './Cards';
 import { Composer, type PendingFile } from './Composer';
 import { cachedThread, cacheThread, useChatData } from './chat-data';
 import { ModelPicker, type RunnerBinding, RunnerPicker } from './Pickers';
@@ -481,58 +479,18 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
                     <MessageRow key={message.id} message={message} models={models} />
                   ))}
                   {streamParts !== null ? <StreamingRow parts={streamParts} since={streamSince} /> : null}
-                  {loose.map((approval) => {
-                    const secretRequest = secretRequestOf(approval);
-                    const installRequest = installRequestOf(approval);
-                    if (installRequest !== null) {
-                      return (
-                        <InstallCard
-                          key={approval.id}
-                          request={installRequest}
-                          status={approval.status}
-                          decidedAt={approval.decidedAt}
-                          cancelling={deciding === approval.id}
-                          onCancel={() => void decide(approval.id, 'deny')}
-                          onSettled={(status) => settleApproval(approval.id, status)}
-                        />
-                      );
-                    }
-                    if (secretRequest !== null) {
-                      return (
-                        <SecureCard
-                          key={approval.id}
-                          approvalId={approval.id}
-                          request={secretRequest}
-                          status={approval.status}
-                          decidedAt={approval.decidedAt}
-                          cancelling={deciding === approval.id}
-                          onCancel={() => void decide(approval.id, 'deny')}
-                          onSettled={(status) => settleApproval(approval.id, status)}
-                        />
-                      );
-                    }
-                    if (approval.kind === 'takeover') {
-                      return (
-                        <TakeoverCard
-                          key={approval.id}
-                          reason={approval.reason}
-                          host={browserHost}
-                          runnerName={approval.runner?.name ?? boundRunner?.name ?? null}
-                          busy={deciding === approval.id}
-                          onTakeOver={() => tools.openTakeover(approval)}
-                          onCancel={() => void decide(approval.id, 'deny')}
-                        />
-                      );
-                    }
-                    return (
-                      <ApprovalRow
-                        key={approval.id}
-                        approval={approval}
-                        busy={deciding === approval.id}
-                        onDecide={(decision) => void decide(approval.id, decision)}
-                      />
-                    );
-                  })}
+                  {loose.map((approval) => (
+                    <ApprovalCard
+                      key={approval.id}
+                      approval={approval}
+                      deciding={deciding === approval.id}
+                      browserHost={browserHost}
+                      runnerName={boundRunner?.name ?? null}
+                      onDecide={(decision) => void decide(approval.id, decision)}
+                      onSettled={(status) => settleApproval(approval.id, status)}
+                      onTakeOver={() => tools.openTakeover(approval)}
+                    />
+                  ))}
                   {error !== null ? <ErrorNote text={error} /> : null}
                 </div>
               </div>

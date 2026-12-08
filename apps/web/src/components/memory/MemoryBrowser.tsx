@@ -24,6 +24,7 @@ import { api } from '~/api';
 import { type Resource, useResource } from '~/hooks/useResource';
 import { attempt, errorMessage, notifySuccess } from '~/lib/notify';
 import { cn } from '~/lib/utils';
+import { memoryRouteParams } from '~/memory-route';
 import { FieldLabel } from '../settings/controls';
 import { SettingsNotice } from '../settings/SettingsLayout';
 import { Button } from '../ui/button';
@@ -41,10 +42,6 @@ import { ScrollArea } from '../ui/scroll-area';
 import { Skeleton } from '../ui/skeleton';
 import { Spinner } from '../ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
-
-export function memoryRouteParams(scope: MemoryScope, path: string): { scope: MemoryScope; _splat: string } {
-  return { scope, _splat: path.replace(/\.md$/, '') };
-}
 
 const MemoryFilesContext = createContext<Resource<MemoryFileEntry[]> | null>(null);
 

@@ -41,10 +41,11 @@ COPY packages/testkit/package.json packages/testkit/
 COPY packages/agent-core/package.json packages/agent-core/
 COPY services/api/package.json services/api/
 RUN bun install --frozen-lockfile --ignore-scripts
-COPY apps/ apps/
+COPY apps/web/ apps/web/
 COPY packages/ packages/
+COPY third-party-licenses/ third-party-licenses/
 COPY tsconfig.json tsconfig.base.json ./
-RUN cd apps/mobile && bunx expo export -p web --output-dir /out/web
+RUN cd apps/web && bunx vite build --outDir /out/web --emptyOutDir
 
 FROM build AS cli
 COPY apps/cli/ apps/cli/

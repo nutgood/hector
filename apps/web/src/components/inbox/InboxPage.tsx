@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '~/api';
 import { useAppData } from '~/app-data';
 import { useNow } from '~/hooks/useNow';
-import { GroupHeader } from '../ListSection';
+import { GroupHeader } from '../GroupHeader';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { Spinner } from '../ui/spinner';
@@ -139,7 +139,7 @@ function EmptyInbox({ status, onShowAll }: { status: InboxStatus; onShowAll: () 
       title="Nothing here yet"
       description="Scheduled jobs, watches and the heartbeat post here. Anything Hector waits on is pinned to the top."
     >
-      <Button size="sm" variant="outline" render={<Link to="/jobs" />}>
+      <Button size="sm" variant="outline" render={<Link to="/settings/jobs" />}>
         Set up a job
       </Button>
     </WorkspaceEmpty>

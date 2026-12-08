@@ -1,123 +1,224 @@
-import { type Block, type Inline, parseMarkdown } from '@hector/client/memory-markdown';
-import { type ReactNode, useMemo } from 'react';
+import { type Block, type Inline, linkTarget, parseMarkdown } from '@hector/client/markdown';
+import { useNavigate } from '@tanstack/react-router';
+import { CheckIcon, CopyIcon, WrapTextIcon } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 import { cn } from '~/lib/utils';
+import { Button } from './ui/button';
+import { SharedTooltipTrigger } from './ui/shared-tooltip';
 
-function renderInline(nodes: Inline[]): ReactNode[] {
+function CodeBlock({ code, language }: { code: string; language: string }) {
+  const [wrapped, setWrapped] = useState(false);
+  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  const copyLabel = isCopied ? 'Copied' : 'Copy code';
+  const wrapLabel = wrapped ? 'Stop wrapping' : 'Wrap lines';
+  return (
+    <div
+      dir="ltr"
+      className="chat-markdown-codeblock my-[0.65rem] overflow-hidden rounded-lg border border-border/70 bg-secondary text-start leading-snug dark:border-transparent dark:bg-input/32"
+      data-language={language.length > 0 ? language : 'text'}
+      data-wrap={wrapped ? 'true' : 'false'}
+    >
+      <div className="chat-markdown-codeblock-header flex select-none items-center justify-between gap-2 pt-1.5 pr-1.5 pb-0 pl-3">
+        <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-2xs">
+          <span className="truncate">{language}</span>
+        </span>
+        <span className="flex items-center gap-0.5" role="toolbar" aria-label="Code block actions">
+          <SharedTooltipTrigger
+            label={wrapLabel}
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant={wrapped ? 'secondary' : 'ghost-muted'}
+                aria-pressed={wrapped}
+                aria-label={wrapLabel}
+                onClick={() => setWrapped((current) => !current)}
+              />
+            }
+          >
+            <WrapTextIcon className="size-3" />
+          </SharedTooltipTrigger>
+          <SharedTooltipTrigger
+            label={copyLabel}
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={copyLabel}
+                onClick={() => copyToClipboard(code)}
+              />
+            }
+          >
+            {isCopied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+          </SharedTooltipTrigger>
+        </span>
+      </div>
+      <pre>
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+function MarkdownLink({ href, children }: { href: string; children: ReactNode }) {
+  const navigate = useNavigate();
+  const target = linkTarget(href);
+  if (target === null) {
+    return <span>{children}</span>;
+  }
+  if (target.kind === 'app') {
+    return (
+      <a
+        href={target.path}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          void navigate({ to: target.path });
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
+  return (
+    <a href={target.href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
+
+function renderInline(nodes: readonly Inline[]): ReactNode[] {
   return nodes.map((node, index) => {
-    const key = `${node.kind}-${index}`;
-    switch (node.kind) {
+    const key = `${node.type}-${index}`;
+    switch (node.type) {
       case 'text':
         return node.text;
+      case 'break':
+        return <br key={key} />;
+      case 'code':
+        return <code key={key}>{node.text}</code>;
       case 'strong':
-        return (
-          <strong key={key} className="font-semibold text-foreground">
-            {renderInline(node.children)}
-          </strong>
-        );
+        return <strong key={key}>{renderInline(node.children)}</strong>;
       case 'em':
         return <em key={key}>{renderInline(node.children)}</em>;
-      case 'code':
-        return (
-          <code key={key} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] text-foreground">
-            {node.text}
-          </code>
-        );
+      case 'del':
+        return <del key={key}>{renderInline(node.children)}</del>;
       case 'link':
         return (
-          <a
-            key={key}
-            href={node.href}
-            target={node.href.startsWith('/') || node.href.startsWith('#') ? undefined : '_blank'}
-            rel="noreferrer noopener"
-            className="text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
-          >
+          <MarkdownLink key={key} href={node.href}>
             {renderInline(node.children)}
-          </a>
+          </MarkdownLink>
         );
     }
     return null;
   });
 }
 
-const HEADING_CLASS = {
-  1: 'mt-6 mb-3 text-xl font-semibold first:mt-0',
-  2: 'mt-6 mb-2 text-base font-semibold first:mt-0',
-  3: 'mt-5 mb-1.5 text-sm font-semibold first:mt-0',
-  4: 'mt-4 mb-1 text-sm font-medium text-muted-foreground first:mt-0',
-} as const;
-
-function renderBlock(block: Block, index: number): ReactNode {
-  switch (block.kind) {
-    case 'heading': {
-      const Tag = `h${block.level}` as 'h1' | 'h2' | 'h3' | 'h4';
-      return (
-        <Tag key={index} className={cn('text-foreground', HEADING_CLASS[block.level])}>
-          {renderInline(block.content)}
-        </Tag>
-      );
-    }
-    case 'paragraph':
-      return (
-        <p key={index} className="my-3 first:mt-0">
-          {renderInline(block.content)}
-        </p>
-      );
-    case 'list': {
-      const Tag = block.ordered ? 'ol' : 'ul';
-      return (
-        <Tag
-          key={index}
-          start={block.ordered ? block.start : undefined}
-          className={cn(
-            'my-3 space-y-1 ps-5 first:mt-0',
-            block.ordered ? 'list-decimal' : 'list-disc',
-            'marker:text-muted-foreground/70',
-          )}
-        >
-          {block.items.map((item, itemIndex) => (
-            <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: parsed list items have no identity beyond their position.
-              key={itemIndex}
-              style={item.depth > 0 ? { marginInlineStart: `${item.depth * 1.25}rem` } : undefined}
-              className={cn('ps-1', item.checked !== null && 'list-none -ms-5')}
-            >
-              {item.checked === null ? null : (
-                <input
-                  type="checkbox"
-                  checked={item.checked}
-                  readOnly
-                  disabled
-                  className="me-2 translate-y-px accent-primary"
-                />
-              )}
-              {renderInline(item.content)}
-            </li>
+function Table({ block }: { block: Extract<Block, { type: 'table' }> }) {
+  const align = (index: number) => block.align[index] ?? undefined;
+  return (
+    <div className="chat-markdown-table-container overflow-x-auto">
+      <table>
+        <thead>
+          <tr>
+            {block.header.map((cell, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: table columns are positional
+              <th key={index} style={{ textAlign: align(index) }}>
+                {renderInline(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {block.rows.map((row, rowIndex) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: table rows are positional
+            <tr key={rowIndex}>
+              {row.map((cell, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: table columns are positional
+                <td key={index} style={{ textAlign: align(index) }}>
+                  {renderInline(cell)}
+                </td>
+              ))}
+            </tr>
           ))}
-        </Tag>
-      );
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function renderListItem(children: readonly Block[], loose: boolean): ReactNode {
+  if (loose) {
+    return renderBlocks(children);
+  }
+  return children.map((child, index) =>
+    child.type === 'paragraph' ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: parsed blocks are positional
+      <span key={index}>{renderInline(child.children)}</span>
+    ) : (
+      renderBlock(child, index)
+    ),
+  );
+}
+
+function renderBlock(block: Block, key: number): ReactNode {
+  switch (block.type) {
+    case 'paragraph':
+      return <p key={key}>{renderInline(block.children)}</p>;
+    case 'heading': {
+      const Tag = `h${block.level}` as const;
+      return <Tag key={key}>{renderInline(block.children)}</Tag>;
     }
     case 'code':
-      return (
-        <pre
-          key={index}
-          className="my-3 overflow-x-auto rounded-lg border border-border/60 bg-muted/40 px-3 py-2.5 font-mono text-xs leading-relaxed text-foreground first:mt-0"
-        >
-          <code>{block.text}</code>
-        </pre>
-      );
+      return <CodeBlock key={key} code={block.text} language={block.lang} />;
     case 'quote':
-      return (
-        <blockquote key={index} className="my-3 border-s-2 border-border ps-3 text-muted-foreground first:mt-0">
-          {renderInline(block.content)}
-        </blockquote>
-      );
+      return <blockquote key={key}>{renderBlocks(block.children)}</blockquote>;
     case 'rule':
-      return <hr key={index} className="my-5 border-border/70" />;
+      return <hr key={key} className="my-4 border-border" />;
+    case 'table':
+      return <Table key={key} block={block} />;
+    case 'list': {
+      const items = block.items.map((item, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: list items are positional
+        <li key={index} className={item.checked === null ? undefined : 'task-list-item'}>
+          {item.checked === null ? null : <input type="checkbox" checked={item.checked} readOnly disabled />}
+          {renderListItem(item.children, block.loose)}
+        </li>
+      ));
+      return block.ordered ? (
+        <ol key={key} start={block.start === 1 ? undefined : block.start}>
+          {items}
+        </ol>
+      ) : (
+        <ul key={key}>{items}</ul>
+      );
+    }
   }
   return null;
 }
 
-export function Markdown({ source, className }: { source: string; className?: string }) {
-  const blocks = useMemo(() => parseMarkdown(source), [source]);
-  return <div className={cn('text-sm leading-relaxed text-foreground/90', className)}>{blocks.map(renderBlock)}</div>;
+function renderBlocks(blocks: readonly Block[]): ReactNode[] {
+  return blocks.map(renderBlock);
+}
+
+export function Markdown({
+  source,
+  streaming = false,
+  className,
+}: {
+  source: string;
+  streaming?: boolean;
+  className?: string;
+}) {
+  const nodes = useMemo(() => renderBlocks(parseMarkdown(source)), [source]);
+  return (
+    <div
+      className={cn('chat-markdown min-w-0 text-sm leading-relaxed wrap-break-word text-foreground', className)}
+      data-streaming={streaming || undefined}
+    >
+      {nodes}
+    </div>
+  );
 }

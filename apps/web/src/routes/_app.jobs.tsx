@@ -1,10 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { JobsPage } from '~/components/jobs/JobsPage';
-
-type JobsSearch = { new?: true };
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/_app/jobs')({
-  validateSearch: (raw: Record<string, unknown>): JobsSearch =>
-    raw.new === true || raw.new === 'true' ? { new: true } : {},
-  component: JobsPage,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: '/settings/jobs', search, replace: true });
+  },
 });

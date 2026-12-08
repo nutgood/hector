@@ -1,9 +1,7 @@
 import { downloadAttachment } from '@hector/client/chat-api';
 import { type TranscriptBlock, transcriptBlocks } from '@hector/client/chat-view';
 import { clockTime, errorText, fileSize, modelLabel } from '@hector/client/format';
-import { installRequestOf } from '@hector/client/integrations-api';
 import { commandOf, exitCodeOf, isWebTool, shellChunks, webSources } from '@hector/client/live-tools';
-import { secretRequestOf } from '@hector/client/secrets-api';
 import { awaitingNextStep, type Segment, segmentsOf, toolErrorText } from '@hector/client/tool-parts';
 import type { AttachmentInfo, Message, MessagePart, Model } from '@hector/protocol';
 import {
@@ -17,6 +15,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { api } from '~/api';
+import { Markdown } from '~/components/Markdown';
 import { Button, InlineButton } from '~/components/ui/button';
 import { SharedTooltipTrigger } from '~/components/ui/shared-tooltip';
 import { Spinner } from '~/components/ui/spinner';
@@ -24,8 +23,7 @@ import { toastManager } from '~/components/ui/toast';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 import { cn } from '~/lib/utils';
 import { ActivityShimmerOverlay } from './ActivityShimmer';
-import { ApprovalLine, ApprovalRow, InstallCard, SecureCard, TakeoverCard } from './Cards';
-import { Markdown } from './Markdown';
+import { ApprovalCard, ApprovalLine, showsApprovalCard } from './Cards';
 import { approvalForCall, type TranscriptTools, useTranscriptTools } from './transcript-context';
 import { SourceList, TerminalBlock, ToolGroup, ToolRow } from './WorkRows';
 
@@ -145,52 +143,18 @@ function CallBlock({ segment, pending }: { segment: ToolSegment; pending: boolea
   const tools = useTranscriptTools();
   const { call, result } = segment;
   const approval = approvalForCall(tools, call.id);
-  const waiting = approval?.status === 'pending';
   const refused = approval?.status === 'denied' || approval?.status === 'expired';
   const command = commandOf(call.input);
-  const secretRequest = approval === undefined ? null : secretRequestOf(approval);
-  const installRequest = approval === undefined ? null : installRequestOf(approval);
-
-  if (approval !== undefined && secretRequest !== null) {
+  if (approval !== undefined && showsApprovalCard(approval)) {
     return (
-      <SecureCard
-        approvalId={approval.id}
-        request={secretRequest}
-        status={approval.status}
-        decidedAt={approval.decidedAt}
-        cancelling={tools.deciding === approval.id}
-        onCancel={() => tools.decide(approval.id, 'deny')}
-        onSettled={(status) => tools.settle(approval.id, status)}
-      />
-    );
-  }
-  if (approval !== undefined && installRequest !== null) {
-    return (
-      <InstallCard
-        request={installRequest}
-        status={approval.status}
-        decidedAt={approval.decidedAt}
-        cancelling={tools.deciding === approval.id}
-        onCancel={() => tools.decide(approval.id, 'deny')}
-        onSettled={(status) => tools.settle(approval.id, status)}
-      />
-    );
-  }
-  if (approval !== undefined && waiting) {
-    return approval.kind === 'takeover' ? (
-      <TakeoverCard
-        reason={approval.reason}
-        host={tools.browserHost}
-        runnerName={approval.runner?.name ?? null}
-        busy={tools.deciding === approval.id}
-        onTakeOver={() => tools.openTakeover(approval)}
-        onCancel={() => tools.decide(approval.id, 'deny')}
-      />
-    ) : (
-      <ApprovalRow
+      <ApprovalCard
         approval={approval}
-        busy={tools.deciding === approval.id}
+        deciding={tools.deciding === approval.id}
+        browserHost={tools.browserHost}
+        runnerName={null}
         onDecide={(decision) => tools.decide(approval.id, decision)}
+        onSettled={(status) => tools.settle(approval.id, status)}
+        onTakeOver={() => tools.openTakeover(approval)}
       />
     );
   }
@@ -247,7 +211,7 @@ function TranscriptBlockView({
   const tools = useTranscriptTools();
   switch (block.kind) {
     case 'text':
-      return <Markdown value={block.text} streaming={streamingText} />;
+      return <Markdown source={block.text} streaming={streamingText} />;
     case 'note':
       return <StepNote text={block.text} />;
     case 'call':

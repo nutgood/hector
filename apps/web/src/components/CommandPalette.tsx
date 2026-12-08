@@ -23,6 +23,7 @@ import {
 } from './ui/command';
 import { Kbd, KbdGroup } from './ui/kbd';
 import { PickerRowContent } from './ui/picker-row-content';
+import { usePaletteNavGroups } from './usePaletteNavGroups';
 import { usePaletteWorkGroups } from './usePaletteWorkGroups';
 
 const ITEM_ICON_CLASS = 'size-4 text-icon-muted';
@@ -51,6 +52,7 @@ function usePaletteGroups(close: () => void, query: string): PaletteGroup<Palett
   const theme = useThemePreference();
   const chat = useChatPaletteGroups(close, query);
   const work = usePaletteWorkGroups(close, query);
+  const nav = usePaletteNavGroups(close, query);
   const go = (to: string) => () => {
     close();
     void navigate({ to });
@@ -80,14 +82,9 @@ function usePaletteGroups(close: () => void, query: string): PaletteGroup<Palett
     {
       value: 'go',
       label: 'Go to',
-      items: [
-        destination('inbox'),
-        destination('pursuits'),
-        destination('memory'),
-        destination('jobs'),
-        destination('settings'),
-      ],
+      items: [destination('inbox'), destination('pursuits'), destination('memory'), destination('settings')],
     },
+    ...nav,
     ...work.groups,
     {
       value: 'appearance',
@@ -134,7 +131,7 @@ function CommandPaletteDialog() {
         value={query}
         onValueChange={(next) => setQuery(next)}
       >
-        <CommandInput placeholder="Search chats, commands and destinations..." />
+        <CommandInput placeholder="Search chats, commands, settings and memory..." />
         <CommandPanel className="flex max-h-[min(28rem,70vh)] min-h-0 flex-col">
           {visible.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">No matching commands.</div>

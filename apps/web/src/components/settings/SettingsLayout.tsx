@@ -49,6 +49,7 @@ export function SettingsSection({
   title,
   hideTitle = false,
   icon,
+  count,
   titleAction,
   headerAction,
   description,
@@ -60,6 +61,7 @@ export function SettingsSection({
   title: string;
   hideTitle?: boolean;
   icon?: ReactNode;
+  count?: number;
   titleAction?: ReactNode;
   headerAction?: ReactNode;
   description?: ReactNode;
@@ -76,6 +78,9 @@ export function SettingsSection({
             <h2 className="flex min-h-7 items-center gap-2 text-base font-semibold text-foreground">
               {icon}
               {title}
+              {count === undefined ? null : (
+                <span className="text-sm font-normal tabular-nums text-muted-foreground/70">{count}</span>
+              )}
             </h2>
             {titleAction}
           </div>
@@ -126,7 +131,7 @@ export function SettingsRow({
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-h-5 items-center gap-1.5">
-            <h3 className="min-w-0 text-sm font-medium text-foreground">{title}</h3>
+            <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">{title}</h3>
           </div>
           {description ? (
             <p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">{description}</p>
@@ -182,6 +187,26 @@ export function SettingsEmptyRow({ children }: { children: ReactNode }) {
   return (
     <div data-slot="settings-row" className="px-3 py-6 text-center text-xs text-muted-foreground sm:px-4">
       {children}
+    </div>
+  );
+}
+
+export function SettingsEmptyState({
+  icon,
+  title,
+  description,
+}: {
+  icon?: ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div data-slot="settings-row" className="px-3 py-3 sm:px-4">
+      <p className="flex items-center gap-2 text-sm font-medium text-foreground [&_svg]:size-4 [&_svg]:text-muted-foreground">
+        {icon}
+        {title}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{description}</p>
     </div>
   );
 }

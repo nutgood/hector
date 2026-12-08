@@ -19,6 +19,7 @@ import { api } from '~/api';
 import { useResource } from '~/hooks/useResource';
 import { attempt, notifySuccess } from '~/lib/notify';
 import { cn } from '~/lib/utils';
+import { memoryRouteParams } from '~/memory-route';
 import { Markdown } from '../Markdown';
 import { ConfirmDialog, type ConfirmRequest } from '../settings/ConfirmDialog';
 import { SettingsNotice } from '../settings/SettingsLayout';
@@ -28,7 +29,7 @@ import { ScrollArea } from '../ui/scroll-area';
 import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from '../ui/sheet';
 import { Skeleton } from '../ui/skeleton';
 import { Spinner } from '../ui/spinner';
-import { memoryRouteParams, useMemoryFiles } from './MemoryBrowser';
+import { useMemoryFiles } from './MemoryBrowser';
 
 function blankFile(scope: MemoryScope, path: string): MemoryFile {
   return {

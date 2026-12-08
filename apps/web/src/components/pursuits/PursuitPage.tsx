@@ -19,7 +19,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api } from '~/api';
 import { useNow } from '~/hooks/useNow';
 import { usePursuitStop } from '~/pursuit-stop';
-import { ListEmptyRow, ListGroup, ListSection } from '../ListSection';
+import { SettingsEmptyState, SettingsGroup, SettingsSection } from '../settings/SettingsLayout';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { Spinner } from '../ui/spinner';
@@ -216,7 +216,7 @@ export function PursuitPage({ id }: { id: string }) {
 
           <section className="space-y-2.5">
             <h2 className="flex min-h-7 items-center px-3 text-base font-semibold text-foreground sm:px-4">Usage</h2>
-            <ListGroup>
+            <SettingsGroup>
               <dl className="divide-y divide-border/50">
                 <Fact label="Steps">{stepsText(pursuit.steps)}</Fact>
                 <Fact label="Tokens">{usageDetail(pursuit.usage)}</Fact>
@@ -248,12 +248,12 @@ export function PursuitPage({ id }: { id: string }) {
                   </Fact>
                 ) : null}
               </dl>
-            </ListGroup>
+            </SettingsGroup>
           </section>
 
-          <ListSection title="Deliverable">
+          <SettingsSection title="Deliverable">
             {detail.deliverable === null ? (
-              <ListEmptyRow title="No result yet" description={deliverableHint(pursuit)} />
+              <SettingsEmptyState title="No result yet" description={deliverableHint(pursuit)} />
             ) : (
               <LinkRow
                 icon={<InboxIcon />}
@@ -269,7 +269,7 @@ export function PursuitPage({ id }: { id: string }) {
                 }
               />
             )}
-          </ListSection>
+          </SettingsSection>
 
           <section className="space-y-2.5">
             <h2 className="flex min-h-7 items-center gap-2 px-3 text-base font-semibold text-foreground sm:px-4">
@@ -281,16 +281,16 @@ export function PursuitPage({ id }: { id: string }) {
               ) : null}
             </h2>
             {parent === null && detail.children.length === 0 ? (
-              <ListGroup>
-                <ListEmptyRow
+              <SettingsGroup>
+                <SettingsEmptyState
                   title="None"
                   description="Hector can queue a follow-up from inside a pursuit when it finds a lead worth chasing."
                 />
-              </ListGroup>
+              </SettingsGroup>
             ) : (
               <div className="space-y-3">
                 {parent !== null ? (
-                  <ListGroup>
+                  <SettingsGroup>
                     <LinkRow
                       icon={<CornerLeftUpIcon />}
                       title={parent.title}
@@ -304,7 +304,7 @@ export function PursuitPage({ id }: { id: string }) {
                         />
                       }
                     />
-                  </ListGroup>
+                  </SettingsGroup>
                 ) : null}
                 {detail.children.length > 0 ? (
                   <div className="space-y-0.5">

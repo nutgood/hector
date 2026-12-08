@@ -7,7 +7,7 @@ import type { AppEnv } from './env';
 const NO_CACHE = 'no-cache';
 const SERVICE_WORKER_PATH = '/sw.js';
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
-const HASHED_ASSET_PREFIXES = ['/_expo/', '/assets/'];
+const HASHED_ASSET_PREFIX = '/assets/';
 
 function notFound(): HttpError {
   return new HttpError(404, 'not_found', 'Not found');
@@ -70,11 +70,7 @@ async function serveWeb(c: Context<AppEnv>, root: string, index: string): Promis
       return serveServiceWorker(file);
     }
     const cache =
-      requested === index
-        ? NO_CACHE
-        : HASHED_ASSET_PREFIXES.some((prefix) => c.req.path.startsWith(prefix))
-          ? IMMUTABLE_CACHE
-          : undefined;
+      requested === index ? NO_CACHE : c.req.path.startsWith(HASHED_ASSET_PREFIX) ? IMMUTABLE_CACHE : undefined;
     return serveFile(file, cache);
   }
   if (extname(decoded) !== '') {

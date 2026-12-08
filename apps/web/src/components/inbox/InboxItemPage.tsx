@@ -27,8 +27,8 @@ import { api } from '~/api';
 import { useAppData } from '~/app-data';
 import { saveAttachment } from '~/attachments';
 import { cn } from '~/lib/utils';
-import { ListGroup, ListRow, ListSection } from '../ListSection';
-import { MarkdownBody } from '../MarkdownBody';
+import { Markdown } from '../Markdown';
+import { SettingsSection } from '../settings/SettingsLayout';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
@@ -36,6 +36,7 @@ import { Spinner } from '../ui/spinner';
 import { toastManager } from '../ui/toast';
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem, WorkspaceBreadcrumbSeparator } from '../WorkspaceBreadcrumb';
 import { PageError, WorkspacePage } from '../WorkspacePage';
+import { InboxBlocker } from './InboxBlocker';
 import { inboxKindIcon, kindTitle } from './inboxPresentation';
 
 type Busy = 'archive' | InboxFeedback | null;
@@ -60,12 +61,12 @@ function AttachmentRows({ attachments }: { attachments: AttachmentInfo[] }) {
       .finally(() => setSavingId(null));
   };
   return (
-    <ListSection title="Attachments" count={attachments.length}>
+    <SettingsSection title="Attachments" count={attachments.length}>
       {attachments.map((attachment) => {
         const Icon = attachmentIcon(attachment.mediaType);
         const saving = savingId === attachment.id;
         return (
-          <div key={attachment.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+          <div key={attachment.id} className="flex items-center gap-3 px-3 py-3 sm:px-4">
             <Icon aria-hidden className="size-4 shrink-0 self-start mt-0.5 text-icon-muted" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-foreground">{attachment.name}</p>
@@ -84,49 +85,7 @@ function AttachmentRows({ attachments }: { attachments: AttachmentInfo[] }) {
           </div>
         );
       })}
-    </ListSection>
-  );
-}
-
-type BlockerCopy = { title: string; description: string };
-
-const DECISION_COPY: BlockerCopy = {
-  title: 'Hector is waiting for your decision',
-  description: 'Open the thread to see the request and approve or deny it.',
-};
-
-const BLOCKER_COPY: Record<string, BlockerCopy> = {
-  credential: {
-    title: 'Hector is waiting for a credential',
-    description: 'Answer in the thread. The secure form keeps the value away from the model and the chat history.',
-  },
-  install: {
-    title: 'Hector wants to install an integration',
-    description: 'Review what it asks for in the thread, then approve or decline.',
-  },
-  takeover: {
-    title: 'Hector handed the browser to you',
-    description: 'Open the thread to take over the live browser, then hand it back when you are done.',
-  },
-};
-
-function BlockerCard({ kind, threadId }: { kind: string; threadId: string | null }) {
-  const copy = BLOCKER_COPY[kind] ?? DECISION_COPY;
-  return (
-    <ListGroup className="border-primary/30 bg-primary/4">
-      <ListRow
-        title={copy.title}
-        description={copy.description}
-        control={
-          threadId === null ? null : (
-            <Button size="sm" render={<Link to="/threads/$id" params={{ id: threadId }} />}>
-              Open thread
-              <ArrowUpRightIcon />
-            </Button>
-          )
-        }
-      />
-    </ListGroup>
+    </SettingsSection>
   );
 }
 
@@ -321,7 +280,7 @@ export function InboxItemPage({ id }: { id: string }) {
             </div>
             <h1 className="text-xl font-semibold leading-snug text-foreground text-balance">{item.title}</h1>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {threadId !== null && !pendingBlocker ? (
+              {threadId !== null ? (
                 <Button size="sm" variant="outline" render={<Link to="/threads/$id" params={{ id: threadId }} />}>
                   Open thread
                   <ArrowUpRightIcon />
@@ -339,11 +298,11 @@ export function InboxItemPage({ id }: { id: string }) {
             </div>
           </header>
 
-          {pendingBlocker ? <BlockerCard kind={kind} threadId={threadId} /> : null}
+          {pendingBlocker && item.approvalId !== null ? <InboxBlocker approvalId={item.approvalId} /> : null}
 
           {body.length > 0 ? (
             <div className="px-3 sm:px-4">
-              <MarkdownBody source={body} />
+              <Markdown source={body} className="text-foreground/90" />
             </div>
           ) : pendingBlocker ? null : (
             <p className="px-3 text-sm text-muted-foreground sm:px-4">{emptyBody(item, kind)}</p>

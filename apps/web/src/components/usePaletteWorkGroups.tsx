@@ -72,7 +72,7 @@ export function usePaletteWorkGroups(
       icon: <CalendarPlusIcon className={ITEM_ICON_CLASS} />,
       run: () => {
         close();
-        void navigate({ to: '/jobs', search: { new: true } });
+        void navigate({ to: '/settings/jobs', search: { new: true } });
       },
     },
     ...(unreadCount > 0

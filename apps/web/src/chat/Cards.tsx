@@ -13,7 +13,7 @@ import {
   tierLabel,
   tierTag,
 } from '@hector/client/integration-format';
-import { installIntegration, listIntegrations } from '@hector/client/integrations-api';
+import { installIntegration, installRequestOf, listIntegrations } from '@hector/client/integrations-api';
 import { type ApprovalView, approvalInputText, hostOf } from '@hector/client/live-tools';
 import {
   answerBody,
@@ -23,6 +23,7 @@ import {
   type SecretValues,
   secretHandle,
   secretKindLabel,
+  secretRequestOf,
   valueFields,
 } from '@hector/client/secrets-api';
 import type {
@@ -677,6 +678,71 @@ export function PermissionList({ view }: { view: PermissionView }) {
         <p className="text-muted-foreground text-xs">{`No longer uses ${removed.join(', ')}`}</p>
       ) : null}
     </div>
+  );
+}
+
+export function showsApprovalCard(approval: ApprovalView): boolean {
+  return approval.status === 'pending' || secretRequestOf(approval) !== null || installRequestOf(approval) !== null;
+}
+
+export function ApprovalCard({
+  approval,
+  deciding,
+  browserHost,
+  runnerName,
+  onDecide,
+  onSettled,
+  onTakeOver,
+}: {
+  approval: ApprovalView;
+  deciding: boolean;
+  browserHost: string | null;
+  runnerName: string | null;
+  onDecide: (decision: Decision) => void;
+  onSettled: (status: ApprovalStatus) => void;
+  onTakeOver: () => void;
+}) {
+  const secretRequest = secretRequestOf(approval);
+  if (secretRequest !== null) {
+    return (
+      <SecureCard
+        approvalId={approval.id}
+        request={secretRequest}
+        status={approval.status}
+        decidedAt={approval.decidedAt}
+        cancelling={deciding}
+        onCancel={() => onDecide('deny')}
+        onSettled={onSettled}
+      />
+    );
+  }
+  const installRequest = installRequestOf(approval);
+  if (installRequest !== null) {
+    return (
+      <InstallCard
+        request={installRequest}
+        status={approval.status}
+        decidedAt={approval.decidedAt}
+        cancelling={deciding}
+        onCancel={() => onDecide('deny')}
+        onSettled={onSettled}
+      />
+    );
+  }
+  if (approval.status !== 'pending') {
+    return null;
+  }
+  return approval.kind === 'takeover' ? (
+    <TakeoverCard
+      reason={approval.reason}
+      host={browserHost}
+      runnerName={approval.runner?.name ?? runnerName}
+      busy={deciding}
+      onTakeOver={onTakeOver}
+      onCancel={() => onDecide('deny')}
+    />
+  ) : (
+    <ApprovalRow approval={approval} busy={deciding} onDecide={onDecide} />
   );
 }
 

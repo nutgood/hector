@@ -1,17 +1,27 @@
 import { describe, expect, test } from 'bun:test';
-import { type Block, type Inline, markdownPreview, parseInline, parseMarkdown, safeHref } from './markdown';
+import { type Block, type Inline, linkTarget, markdownPreview, parseMarkdown, safeHref } from './markdown';
 
 const text = (value: string): Inline => ({ type: 'text', text: value });
 const paragraph = (...children: Inline[]): Block => ({ type: 'paragraph', children });
 
-describe('parseInline', () => {
+function inline(source: string): Inline[] {
+  const [first] = parseMarkdown(source);
+  return first?.type === 'paragraph' ? first.children : [];
+}
+
+describe('inline', () => {
   const cases: Record<string, [string, Inline[]]> = {
     'plain text': ['hello there', [text('hello there')]],
     'joins soft line breaks': ['one\ntwo', [text('one two')]],
     'hard break': ['one  \ntwo', [text('one'), { type: 'break' }, text('two')]],
     strong: ['a **bold** move', [text('a '), { type: 'strong', children: [text('bold')] }, text(' move')]],
     emphasis: ['so *very* nice', [text('so '), { type: 'em', children: [text('very')] }, text(' nice')]],
+    strikethrough: ['~~gone~~ now', [{ type: 'del', children: [text('gone')] }, text(' now')]],
     'underscores inside words stay text': ['snake_case_name', [text('snake_case_name')]],
+    'a lone star stays text': ['2 * 3', [text('2 * 3')]],
+    'escapes are literal': ['\\*not em\\*', [text('*not em*')]],
+    'entities decode': ['fish &amp; chips', [text('fish & chips')]],
+    'raw html stays text': ['a <b>b</b>', [text('a <b>b</b>')]],
     'code keeps markup': ['run `**x**` now', [text('run '), { type: 'code', text: '**x**' }, text(' now')]],
     'app link': ['[Brief](/inbox/42)', [{ type: 'link', href: '/inbox/42', children: [text('Brief')] }]],
     'web link': [
@@ -30,19 +40,35 @@ describe('parseInline', () => {
       '[**big**](https://a.b)',
       [{ type: 'link', href: 'https://a.b', children: [{ type: 'strong', children: [text('big')] }] }],
     ],
+    'an image becomes a link to it': [
+      '![chart](https://a.b/c.png)',
+      [{ type: 'link', href: 'https://a.b/c.png', children: [text('chart')] }],
+    ],
   };
   for (const [name, [input, expected]] of Object.entries(cases)) {
     test(name, () => {
-      expect(parseInline(input)).toEqual(expected);
+      expect(inline(input)).toEqual(expected);
     });
   }
 });
 
-test('an unsafe link stays text', () => {
-  expect(parseInline('[x](javascript:alert(1))').every((node) => node.type === 'text')).toBe(true);
+describe('unsafe links keep only their label', () => {
+  const cases: Record<string, string> = {
+    javascript: '[x](javascript:alert(1))',
+    data: '[x](data:text/html,hi)',
+    'protocol-relative': '[x](//evil.test)',
+    'backslash path': '[x](/\\evil.test)',
+    vbscript: '[x](vbscript:msgbox)',
+    'image with javascript': '![x](javascript:alert(1))',
+  };
+  for (const [name, input] of Object.entries(cases)) {
+    test(name, () => {
+      expect(inline(input)).toEqual([text('x')]);
+    });
+  }
 });
 
-describe('parseMarkdown', () => {
+describe('blocks', () => {
   test('headings, paragraphs and rules', () => {
     expect(parseMarkdown('# Title\n\nFirst line\nsecond line\n\n---\nAfter')).toEqual([
       { type: 'heading', level: 1, children: [text('Title')] },
@@ -58,13 +84,26 @@ describe('parseMarkdown', () => {
         type: 'list',
         ordered: false,
         start: 1,
+        loose: false,
         items: [
-          [paragraph(text('one'))],
-          [
-            paragraph(text('two')),
-            { type: 'list', ordered: true, start: 1, items: [[paragraph(text('a'))], [paragraph(text('b'))]] },
-          ],
-          [paragraph(text('three'))],
+          { checked: null, children: [paragraph(text('one'))] },
+          {
+            checked: null,
+            children: [
+              paragraph(text('two')),
+              {
+                type: 'list',
+                ordered: true,
+                start: 1,
+                loose: false,
+                items: [
+                  { checked: null, children: [paragraph(text('a'))] },
+                  { checked: null, children: [paragraph(text('b'))] },
+                ],
+              },
+            ],
+          },
+          { checked: null, children: [paragraph(text('three'))] },
         ],
       },
     ]);
@@ -75,17 +114,33 @@ describe('parseMarkdown', () => {
     expect(list).toMatchObject({ type: 'list', ordered: true, start: 3 });
   });
 
-  test('loose list items separated by blank lines stay one list', () => {
+  test('loose list items separated by blank lines stay one loose list', () => {
     const blocks = parseMarkdown('- a\n\n- b');
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]).toMatchObject({ type: 'list', items: [[paragraph(text('a'))], [paragraph(text('b'))]] });
+    expect(blocks[0]).toMatchObject({ type: 'list', loose: true });
   });
 
-  test('fenced code is kept verbatim', () => {
-    expect(parseMarkdown('```ts\nconst a = **1**;\n```\nafter')).toEqual([
-      { type: 'code', text: 'const a = **1**;' },
+  test('task items carry their state', () => {
+    const [list] = parseMarkdown('- [x] done\n- [ ] todo\n- plain');
+    expect(list).toMatchObject({
+      type: 'list',
+      items: [
+        { checked: true, children: [paragraph(text('done'))] },
+        { checked: false, children: [paragraph(text('todo'))] },
+        { checked: null, children: [paragraph(text('plain'))] },
+      ],
+    });
+  });
+
+  test('fenced code is kept verbatim with its language', () => {
+    expect(parseMarkdown('```ts\nconst a = **1** & <b>;\n```\nafter')).toEqual([
+      { type: 'code', lang: 'ts', text: 'const a = **1** & <b>;' },
       paragraph(text('after')),
     ]);
+  });
+
+  test('an unclosed fence runs to the end', () => {
+    expect(parseMarkdown('```\nopen')).toEqual([{ type: 'code', lang: '', text: 'open' }]);
   });
 
   test('block quotes parse their content', () => {
@@ -94,10 +149,15 @@ describe('parseMarkdown', () => {
     ]);
   });
 
-  test('pursuit deliverable body', () => {
-    const blocks = parseMarkdown('**Noticed** prices → **did** compared → **here it is**\n\nThree options.');
-    expect(blocks).toHaveLength(2);
-    expect(blocks[0]).toMatchObject({ type: 'paragraph' });
+  test('tables keep alignment and cell markup', () => {
+    expect(parseMarkdown('| a | b |\n|:--|--:|\n| **x** | 2 |')).toEqual([
+      {
+        type: 'table',
+        align: ['left', 'right'],
+        header: [[text('a')], [text('b')]],
+        rows: [[[{ type: 'strong', children: [text('x')] }], [text('2')]]],
+      },
+    ]);
   });
 
   test('deep nesting is bounded', () => {
@@ -106,18 +166,27 @@ describe('parseMarkdown', () => {
   });
 });
 
-describe('safeHref', () => {
-  const cases: Record<string, [string, string | null]> = {
-    https: ['https://a.b', 'https://a.b'],
-    mailto: ['mailto:me@a.b', 'mailto:me@a.b'],
-    'app path': ['/threads/1', '/threads/1'],
+describe('linkTarget', () => {
+  const cases: Record<string, [string, ReturnType<typeof linkTarget>]> = {
+    https: ['https://a.b', { kind: 'web', href: 'https://a.b' }],
+    mailto: ['mailto:me@a.b', { kind: 'web', href: 'mailto:me@a.b' }],
+    'app path': ['/threads/1', { kind: 'app', path: '/threads/1' }],
     'protocol-relative': ['//evil.com', null],
+    'backslash path': ['/\\evil.com', null],
     javascript: ['javascript:alert(1)', null],
+    'mixed-case javascript': [' JavaScript:alert(1)', null],
     data: ['data:text/html,x', null],
+    anchor: ['#top', null],
+    relative: ['notes.md', null],
   };
   for (const [name, [input, expected]] of Object.entries(cases)) {
-    test(name, () => expect(safeHref(input)).toBe(expected));
+    test(name, () => expect(linkTarget(input)).toEqual(expected));
   }
+
+  test('safeHref returns the usable href', () => {
+    expect(safeHref('/inbox')).toBe('/inbox');
+    expect(safeHref('javascript:alert(1)')).toBeNull();
+  });
 });
 
 describe('markdownPreview', () => {
