@@ -246,6 +246,20 @@
       "when": 1796712016521,
       "tag": "0034_long_brood",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796767668672,
+      "tag": "0035_pink_rictor",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796767674672,
+      "tag": "0036_provider_auto_rls",
+      "breakpoints": true
     }
   ]
 }

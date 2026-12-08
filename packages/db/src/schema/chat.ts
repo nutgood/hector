@@ -17,9 +17,14 @@ export const providers = pgTable(
       .unique()
       .references(() => runners.id, { onDelete: 'cascade' }),
     enabled: boolean('enabled').notNull(),
+    modelsAuto: boolean('models_auto').notNull().default(false),
+    source: text('source').notNull().default('ui'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
-  (t) => [check('providers_kind_check', sql`${t.kind} in ('openai_compatible', 'openai', 'anthropic')`)],
+  (t) => [
+    check('providers_kind_check', sql`${t.kind} in ('openai_compatible', 'openai', 'anthropic')`),
+    check('providers_source_check', sql`${t.source} in ('ui', 'config')`),
+  ],
 );
 
 export const threads = pgTable(
