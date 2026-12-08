@@ -16,6 +16,7 @@ bunx playwright@1.57.0 ... (or a Bun script that uses playwright from bunx), rea
 kill $API $MOCK
 ```
 
+- A fresh private database needs `create extension if not exists vector` run as the superuser before `migrate`.
 - The seed creates an admin user, a mock provider with two models, a model chain and two chats, and prints
   `{"cookies":{"hector_at":…,"hector_rt":…}}`. Add them with `context.addCookies([{ name, value, url: 'http://localhost:<api>' }])`.
 - To get richer assistant replies (markdown, code), run your own mock under `/tmp`, copied from `scripts/mock-provider.ts`,
