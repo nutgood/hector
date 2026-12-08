@@ -8,6 +8,7 @@ import type { Hono } from 'hono';
 import type { AppEnv } from '../http/env';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
+import { MAX_JOBS_PER_USER } from './jobs';
 import { claimDueJobs, createScheduler, type JobRunners, sweepStaleJobs } from './scheduler';
 
 const TIMEOUT_MS = 60_000;
@@ -156,6 +157,8 @@ beforeAll(async () => {
           'chat-watch-list',
           'chat-delete',
           'chat-bad-schedule',
+          'job-tools',
+          'chat-capped',
         ],
         enabled: true,
       },
@@ -549,6 +552,42 @@ test(
     const threadId = await chatTurn(actor);
     expect((await toolOutputs(actor, threadId)).map((part) => part.output)).toEqual([
       { error: 'Schedules must not fire more often than every 5 minutes' },
+    ]);
+    expect(await itemsFor(actor)).toEqual([]);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'a job turn cannot create or delete jobs',
+  async () => {
+    const actor = await makeActor();
+    await useModel(actor, 'job-tools', { deltas: ['Nothing to do.'] });
+    await createCronJob(actor);
+    await createScheduler(actor.ctx.deps).tick();
+    const tools = mock.requestBody('job-tools', 0).tools as { function: { name: string } }[];
+    const names = tools.map((tool) => tool.function.name);
+    expect(names).toContain('job_list');
+    expect(names).toContain('inbox_post');
+    for (const name of ['schedule_create', 'watch_create', 'job_delete']) expect(names).not.toContain(name);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'schedule_create reports the job cap back to the model',
+  async () => {
+    const actor = await makeActor();
+    for (let index = 0; index < MAX_JOBS_PER_USER; index += 1) await seedJob(actor.userId, { nextRunAt: null });
+    await useModel(actor, 'chat-capped', {
+      steps: [
+        toolCall('make-1', 'schedule_create', { title: 'One more', prompt: 'x', schedule: '0 9 * * *' }),
+        { deltas: ['Sorry.'] },
+      ],
+    });
+    const threadId = await chatTurn(actor);
+    expect((await toolOutputs(actor, threadId)).map((part) => part.output)).toEqual([
+      { error: `You can have at most ${MAX_JOBS_PER_USER} jobs; delete one first` },
     ]);
     expect(await itemsFor(actor)).toEqual([]);
   },

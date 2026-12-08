@@ -1,5 +1,5 @@
 import { HttpError } from '@hector/core';
-import { asc, eq, inboxItems, jobs, sql, type Tx, users } from '@hector/db';
+import { and, asc, count, eq, inboxItems, jobs, ne, sql, type Tx, users } from '@hector/db';
 import { type Job, type JobCreate, JobKind, type JobPatch } from '@hector/protocol';
 import { describeSchedule, nextFire, validateSchedule } from './schedule';
 import { notificationSettingsFrom } from './settings';
@@ -8,6 +8,7 @@ type JobRow = typeof jobs.$inferSelect;
 type JobTiming = Pick<JobRow, 'kind' | 'schedule' | 'timezone' | 'everyMinutes' | 'enabled'>;
 
 const MINUTE_MS = 60 * 1000;
+export const MAX_JOBS_PER_USER = 50;
 export const HEARTBEAT_TITLE = 'Heartbeat';
 const CRON_ONLY_FIELDS = ['prompt', 'schedule', 'timezone'] as const;
 const WATCH_ONLY_FIELDS = ['url', 'condition', 'everyMinutes'] as const;
@@ -62,7 +63,25 @@ async function insertJob(tx: Tx, values: typeof jobs.$inferInsert): Promise<Job>
   return toJob(row);
 }
 
-export async function createJob(tx: Tx, userId: string, input: JobCreate, now: Date): Promise<Job> {
+async function assertJobCapacity(tx: Tx, userId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`jobs-create:${userId}`}, 0))`);
+  const rows = await tx
+    .select({ total: count() })
+    .from(jobs)
+    .where(and(eq(jobs.userId, userId), ne(jobs.kind, 'heartbeat')));
+  if ((rows[0]?.total ?? 0) >= MAX_JOBS_PER_USER) {
+    throw new HttpError(409, 'conflict', `You can have at most ${MAX_JOBS_PER_USER} jobs; delete one first`);
+  }
+}
+
+export async function createJob(
+  tx: Tx,
+  userId: string,
+  input: JobCreate,
+  now: Date,
+  createdTainted = false,
+): Promise<Job> {
+  await assertJobCapacity(tx, userId);
   if (input.kind === 'cron') {
     const timezone = input.timezone ?? (await userTimezone(tx, userId));
     assertSchedule(input.schedule, timezone, now);
@@ -72,6 +91,7 @@ export async function createJob(tx: Tx, userId: string, input: JobCreate, now: D
       title: input.title,
       prompt: input.prompt,
       silent: input.silent,
+      createdTainted,
       ...timing,
       nextRunAt: nextRunFor(timing, now),
     });
@@ -89,6 +109,7 @@ export async function createJob(tx: Tx, userId: string, input: JobCreate, now: D
     url: input.url,
     condition: input.condition,
     silent: input.silent,
+    createdTainted,
     ...timing,
     nextRunAt: nextRunFor(timing, now),
   });
@@ -132,6 +153,7 @@ export async function patchJob(tx: Tx, id: string, patch: JobPatch, now: Date): 
       updatedAt: now,
       ...(retimed ? { nextRunAt: nextRunFor(merged, now) } : {}),
       ...(retargeted ? { lastHash: null } : {}),
+      ...(patch.prompt !== undefined ? { createdTainted: false } : {}),
     })
     .where(eq(jobs.id, id))
     .returning();

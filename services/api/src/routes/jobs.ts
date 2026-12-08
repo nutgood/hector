@@ -29,7 +29,7 @@ export const jobsRouteSpecs = defineRoutes([
     auth: 'session',
     request: { body: JobCreate },
     responses: { 201: { description: 'The created job', schema: JobResponse } },
-    errors: [400, 401],
+    errors: [400, 401, 409],
   },
   {
     method: 'patch',

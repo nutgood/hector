@@ -264,7 +264,10 @@ for (const [name, tc] of Object.entries(watchCases)) {
       const items = await itemsFor(actor);
       expect(items).toMatchObject(tc.items.map((item) => ({ ...item, jobId: id })));
       expect(await threadTitles(actor)).toEqual(tc.threads);
-      if (items[0] !== undefined) expect(items[0].threadId).not.toBeNull();
+      if (items[0] !== undefined) {
+        expect(items[0].threadId).not.toBeNull();
+        expect(items[0].pushedAt).toEqual(actor.clock.now());
+      }
     },
     TIMEOUT_MS,
   );
@@ -283,6 +286,22 @@ test(
     expect(sent).toContain('Kettle price is $35 today.');
     const tools = body.tools as { function: { name: string } }[];
     expect(tools.map((tool) => tool.function.name)).toEqual(['memory_search']);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'watch: a run whose job was retargeted mid-run keeps the reset hash and posts nothing',
+  async () => {
+    const actor = await makeActor();
+    await useModel(actor, { deltas: ['{"met": true, "summary": "The kettle is $35"}'] });
+    const id = await seedWatch(actor.userId, '/kettle', 'stale-hash');
+    const claimed = { ...(await jobRow(id)), role: 'member' as const, claimedAt: actor.clock.now() };
+    await tdb.auth.update(jobs).set({ condition: 'the kettle costs under $20', lastHash: null }).where(eq(jobs.id, id));
+    await runWatchJob(actor.ctx.deps, claimed);
+    expect((await jobRow(id)).lastHash).toBeNull();
+    expect(await itemsFor(actor)).toEqual([]);
+    expect(await threadTitles(actor)).toEqual([]);
   },
   TIMEOUT_MS,
 );

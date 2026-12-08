@@ -5035,6 +5035,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "409 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }

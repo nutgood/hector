@@ -5,9 +5,10 @@ import { CronJobCreate, type Job, type JobCreate, WatchJobCreate } from '@hector
 import { z } from 'zod';
 import { deliverNewItem } from '../inbox/dispatch';
 import { createJob, deleteJob, describeJobSchedule, listJobs, postJobConfirmation } from '../inbox/jobs';
-import { type ToolContext, type ToolDefinition, toolError } from './registry';
+import { type BackgroundTurn, type ToolContext, type ToolDefinition, toolError } from './registry';
 
 const MAX_POSTS_PER_TURN = 3;
+const FOREGROUND_ONLY_TOOLS = new Set(['schedule_create', 'watch_create', 'job_delete']);
 
 const scheduleInput = CronJobCreate.pick({ title: true, prompt: true, schedule: true, timezone: true });
 const watchInput = WatchJobCreate.pick({ title: true, url: true, condition: true, everyMinutes: true });
@@ -25,13 +26,13 @@ function jobSummary(job: Job) {
 async function createWithConfirmation(ctx: ToolContext, input: JobCreate): Promise<ToolResult> {
   try {
     const { job, itemId } = await withUser(ctx.deps.db.app, ctx.auth, async (tx) => {
-      const created = await createJob(tx, ctx.auth.userId, input, ctx.deps.clock.now());
+      const created = await createJob(tx, ctx.auth.userId, input, ctx.deps.clock.now(), ctx.tainted);
       return { job: created, itemId: await postJobConfirmation(tx, ctx.auth.userId, created, ctx.threadId) };
     });
     await deliverNewItem(ctx.deps, ctx.auth, itemId);
     return { output: jobSummary(job), isError: false };
   } catch (error) {
-    if (error instanceof HttpError && error.status === 400) return toolError(error.message);
+    if (error instanceof HttpError && (error.status === 400 || error.status === 409)) return toolError(error.message);
     throw error;
   }
 }
@@ -80,6 +81,10 @@ export const jobTools: ToolDefinition[] = [
     },
   },
 ];
+
+export function jobToolsFor(background: BackgroundTurn | null): ToolDefinition[] {
+  return background === null ? jobTools : jobTools.filter((tool) => !FOREGROUND_ONLY_TOOLS.has(tool.spec.name));
+}
 
 export const backgroundTools: ToolDefinition[] = [
   {

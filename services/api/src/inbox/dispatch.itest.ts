@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { FakeClock } from '@hector/core';
-import { and, eq, inboxItems, memoryFiles, messages, pushTargets, threads, users, withUser } from '@hector/db';
+import { and, eq, inboxItems, memoryFiles, messages, pushTargets, type Tx, threads, users, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
-import type { InboxPriority, NotificationSettings } from '@hector/protocol';
+import type { InboxFeedback, InboxPriority, NotificationSettings } from '@hector/protocol';
 import type { Hono } from 'hono';
 import { generateVAPIDKeys } from 'web-push';
 import type { AppEnv } from '../http/env';
@@ -10,6 +10,7 @@ import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
 import { requestApproval } from '../tools/approvals';
 import { deliverNewItem } from './dispatch';
+import { appendFeedbackPreference } from './feedback';
 import type { PushMessage, PushResult, PushTarget, PushTransport } from './push';
 import { runDeliveryPass } from './scheduler';
 import { defaultNotificationSettings } from './settings';
@@ -386,6 +387,81 @@ test(
   TIMEOUT_MS,
 );
 
+test(
+  'a digest slot inside quiet hours is created and pushed once quiet hours end',
+  async () => {
+    const actor = await makeActor('2026-12-07T23:30:00.000Z', {
+      quietHours: { start: '22:00', end: '07:00' },
+      digestTimes: ['23:00'],
+    });
+    await registerTargets(actor);
+    const waiting = await insertItem(actor, { title: 'evening job', createdAt: new Date('2026-12-07T21:00:00.000Z') });
+    await runDeliveryPass(actor.ctx.deps);
+    expect(await digestsOf(actor)).toEqual([]);
+    expect(sentTo(actor)).toEqual([]);
+
+    actor.clock.set('2026-12-08T07:00:30.000Z');
+    await runDeliveryPass(actor.ctx.deps);
+    const digests = await digestsOf(actor);
+    expect(digests.map((row) => row.createdAt)).toEqual([new Date('2026-12-07T23:00:00.000Z')]);
+    const digestId = digests[0]?.id ?? 'missing';
+    expect((await itemRow(waiting)).digestId).toBe(digestId);
+    expect(sentTo(actor).map((push) => push.message.data)).toEqual([{ itemId: digestId }, { itemId: digestId }]);
+  },
+  TIMEOUT_MS,
+);
+
+const pushFailureCases: Record<string, { expo: PushResult; webpush: PushResult; pushed: boolean }> = {
+  'every target failing un-marks the push so the item falls back to the digest': {
+    expo: 'failed',
+    webpush: 'failed',
+    pushed: false,
+  },
+  'one target receiving it keeps the push': { expo: 'failed', webpush: 'sent', pushed: true },
+  'a gone target with a failed one un-marks the push': { expo: 'gone', webpush: 'failed', pushed: false },
+};
+
+for (const [name, tc] of Object.entries(pushFailureCases)) {
+  test(
+    `timely push: ${name}`,
+    async () => {
+      const actor = await makeActor('2026-12-07T12:00:00.000Z');
+      await registerTargets(actor);
+      actor.expo.result = tc.expo;
+      actor.webpush.result = tc.webpush;
+      const id = await postItem(actor, { title: 'Parcel arriving', priority: 'timely' });
+      expect(sentTo(actor)).toHaveLength(2);
+      expect((await itemRow(id)).pushedAt).toEqual(tc.pushed ? actor.clock.now() : null);
+
+      actor.clock.set('2026-12-07T18:00:30.000Z');
+      await runDeliveryPass(actor.ctx.deps);
+      const digested = (await itemRow(id)).digestId !== null;
+      expect(digested).toBe(!tc.pushed);
+    },
+    TIMEOUT_MS,
+  );
+}
+
+test(
+  'an item already in a digest is never pushed on its own',
+  async () => {
+    const actor = await makeActor('2026-12-07T08:30:00.000Z');
+    await registerTargets(actor);
+    const id = await insertItem(actor, {
+      title: 'Late timely',
+      priority: 'timely',
+      createdAt: new Date('2026-12-07T07:59:00.000Z'),
+    });
+    await runDeliveryPass(actor.ctx.deps);
+    expect((await itemRow(id)).digestId).not.toBeNull();
+    resetSent(actor);
+    await deliverNewItem(actor.ctx.deps, { userId: actor.userId, role: 'member' }, id);
+    expect(sentTo(actor)).toEqual([]);
+    expect((await itemRow(id)).pushedAt).toBeNull();
+  },
+  TIMEOUT_MS,
+);
+
 async function preferences(actor: Actor) {
   const rows = await tdb.auth
     .select({ content: memoryFiles.content, updatedVia: memoryFiles.updatedVia })
@@ -414,6 +490,38 @@ test(
       expect(file?.content.startsWith('# Preferences\n')).toBe(true);
       expect(file?.updatedVia).toBe('agent');
     }
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'feedback appended while another feedback transaction is open waits for it instead of conflicting',
+  async () => {
+    const actor = await makeActor('2026-12-07T12:00:00.000Z');
+    const user = { userId: actor.userId, role: 'member' as const };
+    const append = (title: string, feedback: InboxFeedback) => (tx: Tx) =>
+      appendFeedbackPreference(tx, { userId: actor.userId, feedback, title, now: actor.clock.now() });
+    await withUser(tdb.app, user, append('Seed', 'up'));
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let firstWrote = (): void => undefined;
+    const wrote = new Promise<void>((resolve) => {
+      firstWrote = resolve;
+    });
+    const first = withUser(tdb.app, user, async (tx) => {
+      await append('Weather', 'up')(tx);
+      firstWrote();
+      await held;
+    });
+    await wrote;
+    const second = withUser(tdb.app, user, append('News', 'down'));
+    await Bun.sleep(100);
+    release();
+    await Promise.all([first, second]);
+    const lines = (await preferences(actor))?.content.split('\n').filter((line) => line.startsWith('- '));
+    expect(lines).toEqual(['- More like: Seed', '- More like: Weather', '- Less like: News']);
   },
   TIMEOUT_MS,
 );

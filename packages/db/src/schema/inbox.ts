@@ -35,6 +35,7 @@ export const jobs = pgTable(
     everyMinutes: integer('every_minutes'),
     lastHash: text('last_hash'),
     silent: boolean('silent').notNull().default(false),
+    createdTainted: boolean('created_tainted').notNull().default(false),
     enabled: boolean('enabled').notNull().default(true),
     nextRunAt: timestamp('next_run_at', { withTimezone: true, mode: 'date' }),
     runningSince: timestamp('running_since', { withTimezone: true, mode: 'date' }),

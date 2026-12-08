@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { FakeClock } from '@hector/core';
-import { jobs } from '@hector/db';
+import { eq, jobs } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Job } from '@hector/protocol';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http/env';
+import { MAX_JOBS_PER_USER } from '../inbox/jobs';
 import { testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
 
@@ -245,6 +246,59 @@ test(
     const actor = await makeActor();
     const res = await actor.app.request('/api/v1/jobs');
     expect(res.status).toBe(401);
+  },
+  TIMEOUT_MS,
+);
+
+async function seedCronJobs(userId: string, count: number): Promise<void> {
+  const rows = Array.from({ length: count }, (_, index) => ({
+    userId,
+    kind: 'cron',
+    title: `Seeded ${index}`,
+    prompt: 'x',
+    schedule: '0 7 * * *',
+    nextRunAt: null,
+  }));
+  await tdb.auth.insert(jobs).values(rows);
+}
+
+test(
+  'job creation is capped per user, concurrent creates cannot exceed it, and the heartbeat does not count',
+  async () => {
+    const actor = await makeActor();
+    await tdb.auth
+      .insert(jobs)
+      .values({ userId: actor.userId, kind: 'heartbeat', title: 'Heartbeat', everyMinutes: 360 });
+    await seedCronJobs(actor.userId, MAX_JOBS_PER_USER - 1);
+    const racing = await Promise.all([
+      call(actor, '/api/v1/jobs', { method: 'POST', body: morning }),
+      call(actor, '/api/v1/jobs', { method: 'POST', body: kettle }),
+    ]);
+    expect(racing.map((res) => res.status).sort()).toEqual([201, 409]);
+    const rows = await tdb.auth.select({ kind: jobs.kind }).from(jobs).where(eq(jobs.userId, actor.userId));
+    expect(rows.filter((row) => row.kind !== 'heartbeat')).toHaveLength(MAX_JOBS_PER_USER);
+    const other = await makeActor();
+    await createJob(other, morning);
+  },
+  TIMEOUT_MS,
+);
+
+async function createdTainted(id: string): Promise<boolean | undefined> {
+  const rows = await tdb.auth.select({ createdTainted: jobs.createdTainted }).from(jobs).where(eq(jobs.id, id));
+  return rows[0]?.createdTainted;
+}
+
+test(
+  'jobs created through the API are untainted and editing a tainted job prompt clears the flag',
+  async () => {
+    const actor = await makeActor();
+    const job = await createJob(actor, morning);
+    expect(await createdTainted(job.id)).toBe(false);
+    await tdb.auth.update(jobs).set({ createdTainted: true }).where(eq(jobs.id, job.id));
+    await patchedJob(actor, job.id, { title: 'Renamed', schedule: '0 8 * * *' });
+    expect(await createdTainted(job.id)).toBe(true);
+    await patchedJob(actor, job.id, { prompt: 'Summarize my calendar' });
+    expect(await createdTainted(job.id)).toBe(false);
   },
   TIMEOUT_MS,
 );

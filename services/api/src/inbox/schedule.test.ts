@@ -60,7 +60,10 @@ for (const [name, tc] of Object.entries(fireCases)) {
   });
 }
 
-const validationCases: Record<string, { schedule: string; timezone: string; expected: ScheduleValidation }> = {
+const validationCases: Record<
+  string,
+  { schedule: string; timezone: string; now?: string; expected: ScheduleValidation }
+> = {
   'every minute is rejected': {
     schedule: '* * * * *',
     timezone: 'UTC',
@@ -68,6 +71,17 @@ const validationCases: Record<string, { schedule: string; timezone: string; expe
   },
   'every minute between 09:00 and 10:00 is rejected': {
     schedule: '* 9 * * *',
+    timezone: TORONTO,
+    expected: { ok: false, reason: 'Schedules must not fire more often than every 5 minutes' },
+  },
+  'a close pair after three spaced fires is rejected': {
+    schedule: '0,5,10,11 * * * *',
+    timezone: 'UTC',
+    now: '2026-03-01T12:30:00Z',
+    expected: { ok: false, reason: 'Schedules must not fire more often than every 5 minutes' },
+  },
+  'a close pair after three spaced fires later in the week is rejected': {
+    schedule: '0,20,40,41 9 * * 5',
     timezone: TORONTO,
     expected: { ok: false, reason: 'Schedules must not fire more often than every 5 minutes' },
   },
@@ -105,7 +119,7 @@ const validationCases: Record<string, { schedule: string; timezone: string; expe
 
 for (const [name, tc] of Object.entries(validationCases)) {
   test(`validateSchedule rejects or accepts: ${name}`, () => {
-    expect(validateSchedule(tc.schedule, tc.timezone, new Date('2026-03-01T12:00:00Z'))).toEqual(tc.expected);
+    expect(validateSchedule(tc.schedule, tc.timezone, new Date(tc.now ?? '2026-03-01T12:00:00Z'))).toEqual(tc.expected);
   });
 }
 

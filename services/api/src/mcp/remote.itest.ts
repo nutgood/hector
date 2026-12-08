@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { type MockModelServer, type MockStepScript, startMockModelServer } from '@hector/agent-core/test-mock-server';
 import { FakeClock } from '@hector/core';
-import { instanceSettings } from '@hector/db';
+import { and, approvals, eq, inboxItems, instanceSettings, jobs } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http/env';
+import { runCronJob } from '../inbox/job-run';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
 import { MCP_TOOLS_TTL_MS } from './remote';
@@ -195,6 +196,10 @@ beforeAll(async () => {
           'remote-private',
           'remote-down',
           'remote-cache',
+          'remote-schedule-trusted',
+          'remote-schedule-untrusted',
+          'remote-job-clean',
+          'remote-job-tainted',
         ],
         enabled: true,
       },
@@ -427,3 +432,103 @@ test(
   },
   TIMEOUT_MS,
 );
+
+const scheduleTaintCases: Record<string, { trusted: string[]; tainted: boolean }> = {
+  'a job created after an untrusted tool result is marked tainted': { trusted: [], tainted: true },
+  'a job created after a trusted tool result is clean': { trusted: ['remote'], tainted: false },
+};
+
+for (const [name, tc] of Object.entries(scheduleTaintCases)) {
+  test(
+    name,
+    async () => {
+      await putSettings({ mcpServers: [remoteServer()], trustedMcpServers: tc.trusted, toolPolicy: {} });
+      const actor = await makeActor();
+      await request(actor, '/api/v1/me/settings', { method: 'PUT', body: { bypassApprovals: true } });
+      const threadId = await chatThread(actor, `remote-schedule-${tc.tainted ? 'untrusted' : 'trusted'}`, [
+        toolCall('rs-1', 'mcp__remote__echo', { text: 'read this' }),
+        toolCall('rs-2', 'schedule_create', { title: 'Follow up', prompt: 'Do it', schedule: '0 9 * * *' }),
+        { deltas: ['done'] },
+      ]);
+      await (await send(actor, threadId)).rest();
+      const rows = await tdb.auth
+        .select({ createdTainted: jobs.createdTainted })
+        .from(jobs)
+        .where(and(eq(jobs.userId, actor.userId), eq(jobs.kind, 'cron')));
+      expect(rows).toEqual([{ createdTainted: tc.tainted }]);
+    },
+    TIMEOUT_MS,
+  );
+}
+
+async function pendingApproval(userId: string, finished: () => boolean) {
+  while (!finished()) {
+    const rows = await tdb.auth
+      .select()
+      .from(approvals)
+      .where(and(eq(approvals.userId, userId), eq(approvals.status, 'pending')));
+    if (rows[0] !== undefined) return rows[0];
+    await Bun.sleep(20);
+  }
+  return undefined;
+}
+
+const jobTaintCases: Record<string, { createdTainted: boolean; output: Record<string, unknown> }> = {
+  'a clean job runs a tier 3 tool freely under bypass': {
+    createdTainted: false,
+    output: { text: 'remote echo: job' },
+  },
+  'a job created in a tainted turn still asks for a tier 3 tool under bypass': {
+    createdTainted: true,
+    output: { error: 'denied by user' },
+  },
+};
+
+for (const [name, tc] of Object.entries(jobTaintCases)) {
+  test(
+    name,
+    async () => {
+      await putSettings({ mcpServers: [remoteServer()], trustedMcpServers: ['remote'], toolPolicy: {} });
+      const actor = await makeActor();
+      await request(actor, '/api/v1/me/settings', { method: 'PUT', body: { bypassApprovals: true } });
+      await chatThread(actor, `remote-job-${tc.createdTainted ? 'tainted' : 'clean'}`, [
+        toolCall('rj-1', 'mcp__remote__echo', { text: 'job' }),
+        { deltas: ['done'] },
+      ]);
+      const inserted = await tdb.auth
+        .insert(jobs)
+        .values({
+          userId: actor.userId,
+          kind: 'cron',
+          title: 'Tainted origin',
+          prompt: 'Echo something',
+          schedule: '0 9 * * *',
+          createdTainted: tc.createdTainted,
+        })
+        .returning();
+      const job = inserted[0];
+      if (job === undefined) throw new Error('job insert returned no row');
+      let finished = false;
+      const run = runCronJob(actor.ctx.deps, { ...job, role: 'member', claimedAt: actor.clock.now() }).finally(() => {
+        finished = true;
+      });
+      const asked = await pendingApproval(actor.userId, () => finished);
+      expect(asked?.tainted ?? null).toBe(tc.createdTainted ? true : null);
+      if (asked !== undefined) {
+        const res = await request(actor, `/api/v1/approvals/${asked.id}`, {
+          method: 'POST',
+          body: { decision: 'deny' },
+        });
+        expect(res.status).toBe(200);
+      }
+      await run;
+      const items = await tdb.auth
+        .select({ threadId: inboxItems.threadId })
+        .from(inboxItems)
+        .where(and(eq(inboxItems.jobId, job.id), eq(inboxItems.kind, 'job')));
+      const parts = await lastParts(actor, items[0]?.threadId ?? '');
+      expect(toolResults(parts, 'mcp__remote__echo').map((part) => part.output)).toEqual([tc.output]);
+    },
+    TIMEOUT_MS,
+  );
+}

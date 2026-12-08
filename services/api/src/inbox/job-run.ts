@@ -79,7 +79,7 @@ export async function scopedTools(
 ): Promise<TurnTools> {
   const { toolPolicy } = await loadToolSettings(deps, user);
   const definitions = [...memoryTools, ...backgroundTools].filter((tool) => names.includes(tool.spec.name));
-  return { definitions, toolPolicy, bypassApprovals: false, background };
+  return { definitions, toolPolicy, bypassApprovals: false, background, tainted: false };
 }
 
 async function runJobTurn(deps: Deps, user: UserContext, started: JobThread, turn: JobTurn): Promise<TurnOutcome> {
@@ -168,6 +168,7 @@ export async function runCronJob(deps: Deps, job: ClaimedJob): Promise<void> {
         runner: { runnerId: null, cwd: null },
         bypassApprovals: settings.bypassApprovals === true,
         background,
+        tainted: job.createdTainted,
       }),
   });
   await postJobResult(deps, user, job, threadId, outcome);

@@ -219,7 +219,7 @@ test(
       pollIntervalMs: 20,
       print: (line) => {
         const code = /[0-9A-Z]{4}-[0-9A-Z]{4}/.exec(line)?.[0];
-        if (code === undefined) return;
+        if (code === undefined || approved !== undefined) return;
         approved = fetch(`http://127.0.0.1:${api.port}/api/v1/runners/pair/approve`, {
           method: 'POST',
           headers: headers(owner),

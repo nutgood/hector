@@ -17,7 +17,7 @@ import { splitModelId } from '../routes/models';
 import { runnerFetch } from '../runners/runner-fetch';
 import { loadToolSettings } from '../settings/instance';
 import { withBrowserGuidance } from '../tools/browser';
-import { backgroundTools, jobTools } from '../tools/jobs';
+import { backgroundTools, jobToolsFor } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
 import { type BackgroundTurn, createToolExecutor, type ToolDefinition, type TurnToolSetup } from '../tools/registry';
 import { loadRunnerTools, type RunnerBinding } from '../tools/runner';
@@ -197,6 +197,7 @@ export interface TurnToolOptions {
   runner: RunnerBinding;
   bypassApprovals: boolean;
   background: BackgroundTurn | null;
+  tainted: boolean;
 }
 
 export type TurnTools = Omit<TurnToolSetup, 'threadId' | 'messageId'>;
@@ -206,7 +207,7 @@ export async function loadTurnTools(deps: Deps, auth: UserContext, options: Turn
   const mcp = { namer: createToolNamer(), trusted: new Set(settings.trustedMcpServers) };
   const definitions: ToolDefinition[] = [
     ...memoryTools,
-    ...jobTools,
+    ...jobToolsFor(options.background),
     ...(options.background === null ? [] : backgroundTools),
     ...webTools(deps, settings.webSearch),
     ...(await loadRunnerTools(deps, auth, options.runner, mcp)),
@@ -217,6 +218,7 @@ export async function loadTurnTools(deps: Deps, auth: UserContext, options: Turn
     toolPolicy: settings.toolPolicy,
     bypassApprovals: options.bypassApprovals,
     background: options.background,
+    tainted: options.tainted,
   };
 }
 

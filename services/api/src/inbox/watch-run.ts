@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
-import { eq, inboxItems, jobs, withUser } from '@hector/db';
+import { and, eq, inboxItems, jobs, type Tx, withUser } from '@hector/db';
 import { z } from 'zod';
 import type { Deps } from '../deps';
+import type { UserContext } from '../http/env';
 import { FETCH_TEXT_MAX_CHARS } from '../tools/web';
 import { fetchPage } from '../web';
+import { deliverNewItem } from './dispatch';
 import { discardThread, finalText, jobUser, runBackgroundTurn, scopedTools } from './job-run';
 import type { ClaimedJob } from './scheduler';
 
@@ -11,6 +13,13 @@ const WATCH_TOOLS = ['memory_search'];
 
 const WatchVerdict = z.object({ met: z.boolean(), summary: z.string().trim().max(500) });
 type WatchVerdict = z.infer<typeof WatchVerdict>;
+
+interface WatchRun {
+  url: string;
+  condition: string;
+  hash: string;
+  threadId: string;
+}
 
 const NOT_MET: WatchVerdict = { met: false, summary: '' };
 
@@ -73,21 +82,40 @@ export async function runWatchJob(deps: Deps, job: ClaimedJob): Promise<void> {
     return;
   }
   const verdict = parseVerdict(finalText(outcome));
-  await withUser(deps.db.app, user, (tx) => tx.update(jobs).set({ lastHash: hash }).where(eq(jobs.id, job.id)));
-  if (!verdict.met) {
+  const run = { url: job.url, condition: job.condition, hash, threadId };
+  const itemId = await withUser(deps.db.app, user, (tx) => recordVerdict(tx, user, job, run, verdict));
+  if (itemId === null) {
     await discardThread(deps, user, threadId);
     return;
   }
-  const body = verdict.summary === '' ? job.url : `${verdict.summary}\n\n${job.url}`;
-  await withUser(deps.db.app, user, (tx) =>
-    tx.insert(inboxItems).values({
+  await deliverNewItem(deps, user, itemId);
+}
+
+async function recordVerdict(
+  tx: Tx,
+  user: UserContext,
+  job: ClaimedJob,
+  run: WatchRun,
+  verdict: WatchVerdict,
+): Promise<string | null> {
+  const stored = await tx
+    .update(jobs)
+    .set({ lastHash: run.hash })
+    .where(and(eq(jobs.id, job.id), eq(jobs.url, run.url), eq(jobs.condition, run.condition)))
+    .returning({ id: jobs.id });
+  if (stored.length === 0 || !verdict.met) return null;
+  const body = verdict.summary === '' ? run.url : `${verdict.summary}\n\n${run.url}`;
+  const rows = await tx
+    .insert(inboxItems)
+    .values({
       userId: user.userId,
       kind: 'watch',
       title: job.title,
       body,
       priority: 'timely',
       jobId: job.id,
-      threadId,
-    }),
-  );
+      threadId: run.threadId,
+    })
+    .returning({ id: inboxItems.id });
+  return rows[0]?.id ?? null;
 }

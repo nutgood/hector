@@ -19,7 +19,7 @@ import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { decideDelivery, isQuietTime, latestDigestTime, localDayKey } from './delivery';
 import { renderDigest } from './digest';
-import { type PushTarget, pushMessage } from './push';
+import { type PushResult, type PushTarget, pushMessage } from './push';
 import { notificationSettingsFrom } from './settings';
 
 const BUDGET_LOOKBACK_MS = 26 * 60 * 60 * 1000;
@@ -27,6 +27,10 @@ const BUDGET_LOOKBACK_MS = 26 * 60 * 60 * 1000;
 interface PushableItem {
   id: string;
   priority: InboxPriority;
+}
+
+interface ClaimedPush extends PushableItem {
+  pushedAt: Date;
 }
 
 type PushTargetRow = typeof pushTargets.$inferSelect;
@@ -55,12 +59,19 @@ async function unpromptedPushesToday(tx: Tx, settings: NotificationSettings, now
   return rows.filter((row) => row.pushedAt !== null && localDayKey(settings.timezone, row.pushedAt) === today).length;
 }
 
-async function decideNewItem(tx: Tx, user: UserContext, itemId: string, now: Date): Promise<PushableItem | null> {
+async function decideNewItem(tx: Tx, user: UserContext, itemId: string, now: Date): Promise<ClaimedPush | null> {
   await lockUserDelivery(tx, user.userId);
   const rows = await tx
     .select({ priority: inboxItems.priority })
     .from(inboxItems)
-    .where(and(eq(inboxItems.id, itemId), isNull(inboxItems.pushedAt), isNull(inboxItems.archivedAt)))
+    .where(
+      and(
+        eq(inboxItems.id, itemId),
+        isNull(inboxItems.pushedAt),
+        isNull(inboxItems.digestId),
+        isNull(inboxItems.archivedAt),
+      ),
+    )
     .limit(1);
   const row = rows[0];
   if (row === undefined) return null;
@@ -71,9 +82,9 @@ async function decideNewItem(tx: Tx, user: UserContext, itemId: string, now: Dat
   const claimed = await tx
     .update(inboxItems)
     .set({ pushedAt: now })
-    .where(and(eq(inboxItems.id, itemId), isNull(inboxItems.pushedAt)))
+    .where(and(eq(inboxItems.id, itemId), isNull(inboxItems.pushedAt), isNull(inboxItems.digestId)))
     .returning({ id: inboxItems.id });
-  return claimed.length === 0 ? null : { id: itemId, priority };
+  return claimed.length === 0 ? null : { id: itemId, priority, pushedAt: now };
 }
 
 function toPushTarget(row: PushTargetRow): PushTarget | null {
@@ -85,36 +96,50 @@ function toPushTarget(row: PushTargetRow): PushTarget | null {
   return null;
 }
 
-async function sendToTarget(deps: Deps, row: PushTargetRow, item: PushableItem): Promise<boolean> {
+async function sendToTarget(deps: Deps, row: PushTargetRow, item: PushableItem): Promise<PushResult> {
   const target = toPushTarget(row);
-  if (target === null) return true;
+  if (target === null) return 'gone';
   const transport = deps.push?.[target.kind];
-  if (transport === undefined) return false;
+  if (transport === undefined) return 'failed';
   try {
-    return (await transport.send(target, pushMessage(item.id, item.priority))) === 'gone';
+    return await transport.send(target, pushMessage(item.id, item.priority));
   } catch (err) {
     const reason = err instanceof Error ? err.name : 'unknown';
     deps.logger.warn({ targetId: row.id, kind: row.kind, reason }, 'push send failed');
-    return false;
+    return 'failed';
   }
 }
 
-export async function sendPush(deps: Deps, user: UserContext, item: PushableItem): Promise<void> {
+export async function sendPush(deps: Deps, user: UserContext, item: PushableItem): Promise<{ allFailed: boolean }> {
   const rows = await withUser(deps.db.app, user, (tx) =>
     tx.select().from(pushTargets).where(eq(pushTargets.userId, user.userId)),
   );
   const outcomes = await Promise.all(rows.map((row) => sendToTarget(deps, row, item)));
-  const gone = rows.filter((_, index) => outcomes[index] === true).map((row) => row.id);
-  if (gone.length === 0) return;
-  await withUser(deps.db.app, user, (tx) => tx.delete(pushTargets).where(inArray(pushTargets.id, gone)));
-  deps.logger.info({ userId: user.userId, removed: gone.length }, 'removed gone push targets');
+  const allFailed = outcomes.includes('failed') && !outcomes.includes('sent');
+  const gone = rows.filter((_, index) => outcomes[index] === 'gone').map((row) => row.id);
+  if (gone.length > 0) {
+    await withUser(deps.db.app, user, (tx) => tx.delete(pushTargets).where(inArray(pushTargets.id, gone)));
+    deps.logger.info({ userId: user.userId, removed: gone.length }, 'removed gone push targets');
+  }
+  return { allFailed };
+}
+
+async function unclaimPush(deps: Deps, user: UserContext, item: ClaimedPush): Promise<void> {
+  await withUser(deps.db.app, user, (tx) =>
+    tx
+      .update(inboxItems)
+      .set({ pushedAt: null })
+      .where(and(eq(inboxItems.id, item.id), eq(inboxItems.pushedAt, item.pushedAt))),
+  );
 }
 
 export async function deliverNewItem(deps: Deps, user: UserContext, itemId: string): Promise<void> {
   try {
     const now = deps.clock.now();
     const item = await withUser(deps.db.app, user, (tx) => decideNewItem(tx, user, itemId, now));
-    if (item !== null) await sendPush(deps, user, item);
+    if (item === null) return;
+    const { allFailed } = await sendPush(deps, user, item);
+    if (allFailed) await unclaimPush(deps, user, item);
   } catch (err) {
     deps.logger.error({ err, itemId }, 'inbox delivery failed');
   }
@@ -147,7 +172,9 @@ export async function releaseHeldBlockers(deps: Deps, user: UserContext): Promis
 }
 
 async function createDigest(tx: Tx, user: UserContext, now: Date): Promise<PushableItem | null> {
+  await lockUserDelivery(tx, user.userId);
   const settings = await loadSettings(tx, user.userId);
+  if (isQuietTime(settings, now)) return null;
   const slot = latestDigestTime(settings, now);
   if (slot === null) return null;
   const items = await tx

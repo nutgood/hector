@@ -150,7 +150,7 @@ test(
       print: (text) => {
         printed.push(text);
         const code = /[0-9A-Z]{4}-[0-9A-Z]{4}/.exec(text)?.[0];
-        if (code === undefined) return;
+        if (code === undefined || approved !== undefined) return;
         approved = fetch(`http://127.0.0.1:${api.port}/api/v1/runners/pair/approve`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', Authorization: `Bearer ${accessToken}` },

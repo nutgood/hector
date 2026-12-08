@@ -1,6 +1,8 @@
 import { Cron } from 'croner';
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
+const FREQUENCY_HORIZON_MS = 8 * 24 * 60 * 60 * 1000;
+const MAX_CHECKED_FIRES = 3000;
 const TOO_OFTEN = 'Schedules must not fire more often than every 5 minutes';
 
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -33,14 +35,19 @@ export function validateSchedule(schedule: string, timezone: string, now: Date):
   if (job === null) {
     return { ok: false, reason: 'Invalid cron expression' };
   }
-  let previous: Date | undefined;
-  for (const fire of job.nextRuns(3, now)) {
-    if (previous !== undefined && fire.getTime() - previous.getTime() < FIVE_MINUTES_MS) {
-      return { ok: false, reason: TOO_OFTEN };
-    }
+  return firesTooOften(job, now) ? { ok: false, reason: TOO_OFTEN } : { ok: true };
+}
+
+function firesTooOften(job: Cron, now: Date): boolean {
+  const horizon = now.getTime() + FREQUENCY_HORIZON_MS;
+  let previous = job.nextRun(now);
+  for (let checked = 0; previous !== null && previous.getTime() <= horizon; checked += 1) {
+    if (checked >= MAX_CHECKED_FIRES) return true;
+    const fire = job.nextRun(previous);
+    if (fire !== null && fire.getTime() - previous.getTime() < FIVE_MINUTES_MS) return true;
     previous = fire;
   }
-  return { ok: true };
+  return false;
 }
 
 export function describeSchedule(schedule: string, timezone: string): string {

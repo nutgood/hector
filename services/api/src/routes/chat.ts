@@ -265,7 +265,7 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
     if (chain.length === 0) {
       throw new HttpError(400, 'bad_request', 'No model configured');
     }
-    const tools = await loadTurnTools(deps, auth, { ...plan, background: null });
+    const tools = await loadTurnTools(deps, auth, { ...plan, background: null, tainted: false });
     const slot = beginTurn(auth.userId, threadId);
     if (slot === null) {
       throw new HttpError(429, 'rate_limited', 'Too many concurrent chat turns');

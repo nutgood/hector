@@ -1,0 +1,1 @@
+ALTER TABLE "jobs" ADD COLUMN "created_tainted" boolean DEFAULT false NOT NULL;

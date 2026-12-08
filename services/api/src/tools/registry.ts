@@ -39,6 +39,7 @@ export interface TurnToolSetup {
   threadId: string;
   messageId: string;
   background: BackgroundTurn | null;
+  tainted: boolean;
 }
 
 export function toolError(error: string): ToolResult {
@@ -51,7 +52,7 @@ export function createToolExecutor(
   turn: TurnToolSetup,
   io: { signal: AbortSignal; emit(event: StreamEvent): void },
 ): (call: ToolCallRequest) => Promise<ToolResult> {
-  let tainted = false;
+  let tainted = turn.tainted;
   return async (call) => {
     const definition = turn.definitions.find((item) => item.spec.name === call.name);
     if (definition === undefined) return toolError('Unknown tool');
