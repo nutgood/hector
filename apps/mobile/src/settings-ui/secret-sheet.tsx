@@ -1,9 +1,4 @@
-import type { Secret } from '@hector/protocol';
-import { Eye, EyeOff } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { api } from '../app-context';
-import { dateTime, errorText } from '../chat-ui/format';
+import { dateTime, errorText } from '@hector/client/format';
 import {
   canRotateValue,
   lastUsedText,
@@ -12,7 +7,12 @@ import {
   secretKindLabel,
   updateSecret,
   valueFields,
-} from '../secrets-api';
+} from '@hector/client/secrets-api';
+import type { Secret } from '@hector/protocol';
+import { Eye, EyeOff } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
 import { Badge, Button, IconButton, Sheet, Text, TextField, useTheme } from '../ui';
 import { Detail } from './runner-sheets';
 

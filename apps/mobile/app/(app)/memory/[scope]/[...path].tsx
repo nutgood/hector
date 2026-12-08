@@ -1,8 +1,8 @@
+import { pathFromRoute } from '@hector/client/memory-format';
 import { MemoryPath, MemoryScope } from '@hector/protocol';
 import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { MemoryFileScreen } from '../../../../src/memory-ui/memory-file-screen';
-import { pathFromRoute } from '../../../../src/memory-ui/memory-format';
 import { SettingsPage } from '../../../../src/settings-ui/settings-page';
 import { Text } from '../../../../src/ui';
 

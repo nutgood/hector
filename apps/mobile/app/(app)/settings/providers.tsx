@@ -1,11 +1,5 @@
-import type { Provider, ProviderKind } from '@hector/protocol';
-import { Redirect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { api } from '../../../src/app-context';
-import { useAppData } from '../../../src/chat-ui/app-data';
-import { errorText, ordinal } from '../../../src/chat-ui/format';
-import type { ApiKeyUpdate, ProviderDraft } from '../../../src/settings-api';
+import { errorText, ordinal } from '@hector/client/format';
+import type { ApiKeyUpdate, ProviderDraft } from '@hector/client/settings-api';
 import {
   createProvider,
   deleteProvider,
@@ -13,7 +7,13 @@ import {
   parseModels,
   updateProvider,
   validateProviderDraft,
-} from '../../../src/settings-api';
+} from '@hector/client/settings-api';
+import type { Provider, ProviderKind } from '@hector/protocol';
+import { Redirect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api } from '../../../src/app-context';
+import { useAppData } from '../../../src/chat-ui/app-data';
 import { SettingsPage } from '../../../src/settings-ui/settings-page';
 import {
   Badge,

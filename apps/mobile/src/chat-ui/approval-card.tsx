@@ -1,7 +1,7 @@
+import { clockTime } from '@hector/client/format';
+import { type ApprovalView, approvalInputText } from '@hector/client/live-tools';
 import { StyleSheet, View } from 'react-native';
 import { Badge, Button, StatusDot, Text, useIsWide, useTheme } from '../ui';
-import { clockTime } from './format';
-import { type ApprovalView, approvalInputText } from './live-tools';
 import type { Decision } from './transcript-tools';
 
 const TIER_LABELS: Record<number, string> = {

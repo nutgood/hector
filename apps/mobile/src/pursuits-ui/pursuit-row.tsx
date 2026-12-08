@@ -1,8 +1,8 @@
+import { noticedLine, statusLine, statusTone } from '@hector/client/pursuit-format';
 import type { Pursuit, Runner } from '@hector/protocol';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Pressable, StatusDot, Text, useTheme } from '../ui';
-import { noticedLine, statusLine, statusTone } from './pursuit-format';
 
 export function PursuitRow({
   pursuit,

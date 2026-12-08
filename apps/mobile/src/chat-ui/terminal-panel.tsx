@@ -1,7 +1,7 @@
+import { type OutputChunk, terminalLines } from '@hector/client/live-tools';
 import { useRef, useState } from 'react';
 import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { Ellipsis, Pressable, Rule, Text, useTheme } from '../ui';
-import { type OutputChunk, terminalLines } from './live-tools';
 
 const VISIBLE_LINES = 20;
 const RENDER_LIMIT = 1000;

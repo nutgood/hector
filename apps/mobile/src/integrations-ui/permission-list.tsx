@@ -1,8 +1,8 @@
+import { type PermissionView, type ToolPermission, tierLabel, tierTag } from '@hector/client/integration-format';
+import { secretHandle, secretKindLabel } from '@hector/client/secrets-api';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { secretHandle, secretKindLabel } from '../secrets-api';
 import { Badge, Rule, Text, useTheme } from '../ui';
-import { type PermissionView, type ToolPermission, tierLabel, tierTag } from './integration-format';
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
   const { space } = useTheme();

@@ -1,8 +1,8 @@
+import { modelLabel, ordinal } from '@hector/client/format';
 import type { Model } from '@hector/protocol';
 import { ArrowDown, ArrowUp, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { modelLabel, ordinal } from '../chat-ui/format';
 import { Button, IconButton, Index, IndexRow, Sheet, Text, useTheme } from '../ui';
 
 export const CHAIN_MAX = 5;

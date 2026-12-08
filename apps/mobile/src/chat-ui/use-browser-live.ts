@@ -1,7 +1,4 @@
-import type { BrowserInputEvent } from '@hector/protocol';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '../api';
-import { liveSocketTarget } from '../app-context';
+import { ApiError } from '@hector/client/api';
 import {
   isTransientClose,
   LiveClose,
@@ -10,7 +7,10 @@ import {
   measuredFps,
   parseLiveMessage,
   recordFrame,
-} from '../browser-live';
+} from '@hector/client/browser-live';
+import type { BrowserInputEvent } from '@hector/protocol';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { liveSocketTarget } from '../app-context';
 
 const RECONNECT_DELAY_MS = 600;
 const FPS_TICK_MS = 1000;

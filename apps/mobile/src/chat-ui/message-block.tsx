@@ -1,3 +1,5 @@
+import { clockTime, fileSize, modelLabel } from '@hector/client/format';
+import { awaitingNextStep, type Segment, segmentsOf } from '@hector/client/tool-parts';
 import type { AttachmentInfo, Message, MessagePart, Model } from '@hector/protocol';
 import { Download, Paperclip, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useRef } from 'react';
@@ -5,10 +7,8 @@ import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { Badge, Ellipsis, Pressable, Text, useTheme } from '../ui';
 import { animatedViewStyle } from '../ui/pressable';
 import { CallBlock, needsOwnBlock } from './call-block';
-import { clockTime, fileSize, modelLabel } from './format';
 import { Markdown } from './markdown';
 import { useOpenAttachment } from './open-attachment';
-import { awaitingNextStep, type Segment, segmentsOf } from './tool-parts';
 import { ToolGroup } from './tool-row';
 import { type TranscriptTools, useTranscriptTools } from './transcript-tools';
 

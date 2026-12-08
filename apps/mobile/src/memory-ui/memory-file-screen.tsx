@@ -1,11 +1,11 @@
+import { errorText, relativeAge } from '@hector/client/format';
+import { deleteMemoryFile, getMemoryFile, isConflict, isStandardFile, putMemoryFile } from '@hector/client/memory-api';
 import type { MemoryFile, MemoryScope } from '@hector/protocol';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
-import { errorText, relativeAge } from '../chat-ui/format';
 import { Markdown } from '../chat-ui/markdown';
-import { deleteMemoryFile, getMemoryFile, isConflict, isStandardFile, putMemoryFile } from '../memory-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Button, Ellipsis, Pressable, Rule, Sheet, Text, useTheme, useToast } from '../ui';
 import { HistorySheet } from './history-sheet';

@@ -13,10 +13,13 @@ const parent = mkdtempSync(join(tmpdir(), 'hector-web-test-'));
 const webRoot = join(parent, 'web');
 mkdirSync(webRoot);
 mkdirSync(join(webRoot, '_expo'));
+mkdirSync(join(webRoot, 'assets'));
 writeFileSync(join(webRoot, 'index.html'), INDEX_BODY);
 writeFileSync(join(webRoot, 'favicon.ico'), 'icon');
 writeFileSync(join(webRoot, 'sw.js'), "self.addEventListener('push', () => {});");
 writeFileSync(join(webRoot, '_expo', 'app.js'), 'console.log(1);');
+writeFileSync(join(webRoot, 'assets', 'index-C3x9a1.js'), 'console.log(2);');
+writeFileSync(join(webRoot, 'assets', 'inter-latin-wght-normal-Dx4kXJAl.woff2'), 'font');
 writeFileSync(join(parent, 'secret.txt'), 'secret-data');
 
 function webApp(dir: string = webRoot): Hono<AppEnv> {
@@ -77,6 +80,40 @@ test('assets under /_expo/ are cached immutably with the api CSP', async () => {
   expect(head.status).toBe(200);
   expect(head.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
   expect(await head.text()).toBe('');
+});
+
+const viteAssets: Record<string, string> = {
+  '/assets/index-C3x9a1.js': 'console.log(2);',
+  '/assets/inter-latin-wght-normal-Dx4kXJAl.woff2': 'font',
+};
+
+for (const [path, body] of Object.entries(viteAssets)) {
+  test(`vite's hashed asset ${path} is cached immutably with the api CSP`, async () => {
+    const res = await webApp().request(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(res.headers.get('content-security-policy')).toBe(API_CSP);
+    expect(await res.text()).toBe(body);
+  });
+}
+
+test('a missing vite asset 404s instead of falling back to index.html', async () => {
+  const res = await webApp().request('/assets/index-gone.js');
+  expect(res.status).toBe(404);
+});
+
+test('the html CSP lets a vite build load its own scripts, styles and fonts but no inline script', () => {
+  const directives = new Map(
+    HTML_CSP.split(';').map((part) => {
+      const [name = '', ...values] = part.trim().split(/\s+/);
+      return [name, values] as const;
+    }),
+  );
+  expect(directives.get('default-src')).toEqual(["'self'"]);
+  expect(directives.has('script-src')).toBe(false);
+  expect(directives.has('font-src')).toBe(false);
+  expect(directives.get('style-src')).toEqual(["'self'", "'unsafe-inline'"]);
+  expect(directives.get('connect-src')).toEqual(["'self'"]);
 });
 
 test('the service worker is scoped to the root and revalidated on every load', async () => {

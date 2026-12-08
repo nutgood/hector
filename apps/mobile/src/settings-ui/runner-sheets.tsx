@@ -1,8 +1,5 @@
-import type { Runner } from '@hector/protocol';
-import { type ReactNode, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { api, savedServerUrl } from '../app-context';
-import { errorText } from '../chat-ui/format';
+import { errorText } from '@hector/client/format';
+import { lastSeenText, platformText, serverOrigin } from '@hector/client/runner-format';
 import {
   approvePairing,
   formatUserCode,
@@ -12,9 +9,12 @@ import {
   revokeRunner,
   runnerCode,
   updateRunner,
-} from '../runners-api';
+} from '@hector/client/runners-api';
+import type { Runner } from '@hector/protocol';
+import { type ReactNode, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api, savedServerUrl } from '../app-context';
 import { Badge, Button, Sheet, StatusDot, Switch, Text, TextField, useIsWide, useTheme } from '../ui';
-import { lastSeenText, platformText, serverOrigin } from './runner-format';
 
 function CodeBlock({ value }: { value: string }) {
   const { c, space, border } = useTheme();

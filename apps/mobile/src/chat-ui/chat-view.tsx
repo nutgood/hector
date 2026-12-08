@@ -1,3 +1,30 @@
+import { decideApproval, listApprovals } from '@hector/client/approvals-api';
+import { BROWSER_CAPABILITY, hostOfUrl, lastBrowserUrl, usedBrowser } from '@hector/client/browser-tools';
+import type { PickedFile } from '@hector/client/chat-api';
+import {
+  cancelTurn,
+  createThread,
+  decodeBase64,
+  deleteThread,
+  getThread,
+  renameThread,
+  sendMessage,
+  setThreadModel,
+  uploadAttachment,
+} from '@hector/client/chat-api';
+import { errorText, modelLabel } from '@hector/client/format';
+import { installRequestOf } from '@hector/client/integrations-api';
+import {
+  type ApprovalView,
+  applyLiveEvent,
+  approvalViews,
+  EMPTY_LIVE,
+  type LiveTools,
+  upsertApproval,
+} from '@hector/client/live-tools';
+import { setThreadRunner } from '@hector/client/runners-api';
+import { secretRequestOf } from '@hector/client/secrets-api';
+import { appendStreamEvent } from '@hector/client/tool-parts';
 import type { Approval, ApprovalStatus, AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
@@ -14,22 +41,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../app-context';
-import { decideApproval, listApprovals } from '../approvals-api';
-import type { PickedFile } from '../chat-api';
-import {
-  cancelTurn,
-  createThread,
-  decodeBase64,
-  deleteThread,
-  getThread,
-  renameThread,
-  sendMessage,
-  setThreadModel,
-  uploadAttachment,
-} from '../chat-api';
-import { installRequestOf } from '../integrations-api';
-import { setThreadRunner } from '../runners-api';
-import { secretRequestOf } from '../secrets-api';
 import {
   Button,
   Ellipsis,
@@ -49,25 +60,14 @@ import { cachedThread, cacheThread, forgetThread, useAppData } from './app-data'
 import { ApprovalCard } from './approval-card';
 import { type BrowserChat, BrowserChatContext } from './browser-chat';
 import { BrowserLiveView } from './browser-live-view';
-import { BROWSER_CAPABILITY, hostOfUrl, lastBrowserUrl, usedBrowser } from './browser-tools';
 import { Composer } from './composer';
-import { errorText, modelLabel } from './format';
 import { InstallCard } from './install-card';
-import {
-  type ApprovalView,
-  applyLiveEvent,
-  approvalViews,
-  EMPTY_LIVE,
-  type LiveTools,
-  upsertApproval,
-} from './live-tools';
 import { MessageBlock, StreamingBlock } from './message-block';
 import { ModelSheet } from './model-sheet';
 import { NewChat } from './new-chat';
 import { type RunnerBinding, RunnerSheet } from './runner-sheet';
 import { SecureCard } from './secure-card';
 import { TakeoverCard } from './takeover-card';
-import { appendStreamEvent } from './tool-parts';
 import { type Decision, type TranscriptTools, TranscriptToolsContext } from './transcript-tools';
 
 const SETTLE_POLL_MS = 2000;

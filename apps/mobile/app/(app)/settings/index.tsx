@@ -1,15 +1,15 @@
+import { fetchUserSettings, saveUserSettings } from '@hector/client/approvals-api';
+import { errorText } from '@hector/client/format';
+import { pursuitSettingsSummary } from '@hector/client/pursuit-format';
+import { fetchAdminSettings } from '@hector/client/pursuits-api';
+import { runnerSummary } from '@hector/client/runner-format';
+import { fetchModelChain, fetchProviders, saveModelChain } from '@hector/client/settings-api';
 import type { PursuitSettings } from '@hector/protocol';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../src/app-context';
-import { fetchUserSettings, saveUserSettings } from '../../../src/approvals-api';
 import { useAppData } from '../../../src/chat-ui/app-data';
-import { errorText } from '../../../src/chat-ui/format';
-import { fetchAdminSettings } from '../../../src/pursuits-api';
-import { pursuitSettingsSummary } from '../../../src/pursuits-ui/pursuit-format';
-import { fetchModelChain, fetchProviders, saveModelChain } from '../../../src/settings-api';
 import { ChainEditor } from '../../../src/settings-ui/model-chain';
-import { runnerSummary } from '../../../src/settings-ui/runner-format';
 import { SettingsPage } from '../../../src/settings-ui/settings-page';
 import { Avatar, Button, Index, IndexRow, Section, Switch, Text, useIsWide, useToast } from '../../../src/ui';
 

@@ -1,9 +1,9 @@
+import type { Api } from '@hector/client/api';
+import { fetchVapidPublicKey, registerPushTarget, removePushTargets } from '@hector/client/inbox-api';
+import { inboxHref } from '@hector/client/inbox-format';
+import { base64UrlToBytes } from '@hector/client/notification-format';
 import type { WebPushSubscription } from '@hector/protocol';
 import { useEffect } from 'react';
-import type { Api } from '../api';
-import { fetchVapidPublicKey, registerPushTarget, removePushTargets } from '../inbox-api';
-import { inboxHref } from '../inbox-ui/inbox-format';
-import { base64UrlToBytes } from './notification-format';
 
 export type PushState = 'unsupported' | 'unconfigured' | 'denied' | 'off' | 'on';
 

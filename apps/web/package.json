@@ -1,0 +1,33 @@
+{
+  "name": "@hector/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.9.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@hector/client": "workspace:*",
+    "@hector/protocol": "workspace:*",
+    "@simplewebauthn/browser": "14.0.0",
+    "@tanstack/react-router": "1.170.10",
+    "class-variance-authority": "0.7.1",
+    "lucide-react": "0.564.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "tailwind-merge": "3.6.0",
+    "zustand": "5.0.14"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
+    "@tanstack/router-plugin": "1.168.13",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "tailwindcss": "4.3.3",
+    "vite": "8.4.0"
+  }
+}

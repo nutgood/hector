@@ -1,10 +1,10 @@
+import { dateTime, errorText } from '@hector/client/format';
+import { getMemoryVersion, listMemoryVersions, restoreMemoryVersion } from '@hector/client/memory-api';
 import type { MemoryFile, MemoryVersionEntry } from '@hector/protocol';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
-import { dateTime, errorText } from '../chat-ui/format';
 import { Markdown } from '../chat-ui/markdown';
-import { getMemoryVersion, listMemoryVersions, restoreMemoryVersion } from '../memory-api';
 import { Badge, Button, Ellipsis, Index, IndexRow, Pressable, Rule, Sheet, Text, useTheme } from '../ui';
 
 export interface HistorySheetProps {

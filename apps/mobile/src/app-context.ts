@@ -1,11 +1,11 @@
+import type { FetchLike, TokenStore } from '@hector/client/api';
+import { createApi, sameOriginBaseUrl } from '@hector/client/api';
+import { webDeviceName } from '@hector/client/device-name';
+import { createServerBoundTokenStore, originOf } from '@hector/client/token-store';
 import type { DeviceInput } from '@hector/protocol';
 import { fetch as expoFetch } from 'expo/fetch';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { FetchLike, TokenStore } from './api';
-import { createApi, sameOriginBaseUrl } from './api';
-import { webDeviceName } from './device-name';
-import { createServerBoundTokenStore, originOf } from './token-store';
 
 const secureKv = {
   get: (key: string) => getItemAsync(key),

@@ -1,3 +1,16 @@
+import { decideApproval } from '@hector/client/approvals-api';
+import { errorText } from '@hector/client/format';
+import { openInboxItem, patchInboxItem } from '@hector/client/inbox-api';
+import {
+  attachmentMeta,
+  bodyWithoutAttachmentList,
+  emptyBody,
+  inboxHref,
+  itemMeta,
+  kindLabel,
+} from '@hector/client/inbox-format';
+import { installRequestOf } from '@hector/client/integrations-api';
+import { secretRequestOf } from '@hector/client/secrets-api';
 import type {
   Approval,
   ApprovalKind,
@@ -11,19 +24,13 @@ import { Download, File, FileImage, FileText, type LucideIcon, ThumbsDown, Thumb
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
-import { decideApproval } from '../approvals-api';
 import { useAppData } from '../chat-ui/app-data';
-import { errorText } from '../chat-ui/format';
 import { InstallCard } from '../chat-ui/install-card';
 import { Markdown } from '../chat-ui/markdown';
 import { useOpenAttachment } from '../chat-ui/open-attachment';
 import { SecureCard } from '../chat-ui/secure-card';
-import { openInboxItem, patchInboxItem } from '../inbox-api';
-import { installRequestOf } from '../integrations-api';
-import { secretRequestOf } from '../secrets-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Button, Ellipsis, Index, IndexRow, Pressable, Rule, Section, Text, useTheme, useToast } from '../ui';
-import { attachmentMeta, bodyWithoutAttachmentList, emptyBody, inboxHref, itemMeta, kindLabel } from './inbox-format';
 
 const SQUARE = 36;
 

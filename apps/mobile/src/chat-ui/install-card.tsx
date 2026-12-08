@@ -1,18 +1,18 @@
-import type { ApprovalStatus, IntegrationInstallPayload, IntegrationInstallState } from '@hector/protocol';
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { api } from '../app-context';
-import { installIntegration, listIntegrations } from '../integrations-api';
+import { clockTime, errorText } from '@hector/client/format';
 import {
   addedNames,
   payloadPermissions,
   permissionView,
   releasePermissions,
   resolvedInstallLabel,
-} from '../integrations-ui/integration-format';
+} from '@hector/client/integration-format';
+import { installIntegration, listIntegrations } from '@hector/client/integrations-api';
+import type { ApprovalStatus, IntegrationInstallPayload, IntegrationInstallState } from '@hector/protocol';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
 import { PermissionList } from '../integrations-ui/permission-list';
 import { Badge, Button, StatusDot, Text, useIsWide, useTheme } from '../ui';
-import { clockTime, errorText } from './format';
 
 export interface InstallCardProps {
   request: IntegrationInstallPayload;

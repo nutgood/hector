@@ -1,16 +1,16 @@
+import { fetchUserSettings } from '@hector/client/approvals-api';
+import { errorText, ordinal, relativeAge } from '@hector/client/format';
+import { canStop, groupPursuits, PURSUITS_PAUSED_NOTICE } from '@hector/client/pursuit-format';
+import { listPursuits } from '@hector/client/pursuits-api';
 import type { Pursuit } from '@hector/protocol';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
-import { fetchUserSettings } from '../approvals-api';
 import { useAppData } from '../chat-ui/app-data';
-import { errorText, ordinal, relativeAge } from '../chat-ui/format';
 import { PhoneHomeHeader } from '../chat-ui/phone-nav';
-import { listPursuits } from '../pursuits-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Button, Ellipsis, EmptyState, Index, Section, Text, useTheme } from '../ui';
-import { canStop, groupPursuits, PURSUITS_PAUSED_NOTICE } from './pursuit-format';
 import { PursuitRow } from './pursuit-row';
 import { useStopPursuit } from './use-stop-pursuit';
 

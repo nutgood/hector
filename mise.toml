@@ -29,13 +29,21 @@ run = "bunx biome ci ."
 run = "bunx biome check --write ."
 
 [tasks.typecheck]
-run = "bunx tsc --noEmit -p tsconfig.json && bunx tsc --noEmit -p apps/mobile && bunx tsc --noEmit -p apps/desktop"
+run = "bunx tsc --noEmit -p tsconfig.json && bunx tsc --noEmit -p apps/mobile && bunx tsc --noEmit -p apps/desktop && bunx tsc --noEmit -p apps/web"
 
 [tasks.test]
 run = "bun test --pass-with-no-tests"
 
 [tasks.check]
-depends = ["lint", "typecheck", "test", "gen:check", "lint:actions"]
+depends = ["lint", "typecheck", "test", "gen:check", "lint:actions", "web:build"]
+
+[tasks."web:dev"]
+dir = "apps/web"
+run = "bunx vite"
+
+[tasks."web:build"]
+dir = "apps/web"
+run = "bunx vite build"
 
 [tasks."lint:actions"]
 run = "actionlint"

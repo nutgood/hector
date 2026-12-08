@@ -1,15 +1,15 @@
+import { errorText, relativeAge } from '@hector/client/format';
+import { type InboxStatus, listInbox, markAllRead } from '@hector/client/inbox-api';
+import { kindLabel, mergeItems, splitInbox } from '@hector/client/inbox-format';
 import type { InboxItem } from '@hector/protocol';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
 import { useAppData } from '../chat-ui/app-data';
-import { errorText, relativeAge } from '../chat-ui/format';
 import { PhoneHomeHeader } from '../chat-ui/phone-nav';
-import { type InboxStatus, listInbox, markAllRead } from '../inbox-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Button, Ellipsis, EmptyState, Index, IndexRow, Section, Segmented, Text, useTheme, useToast } from '../ui';
-import { kindLabel, mergeItems, splitInbox } from './inbox-format';
 import { UnreadMark } from './unread-mark';
 
 function InboxRow({ item, now, onOpen }: { item: InboxItem; now: Date; onOpen: () => void }) {

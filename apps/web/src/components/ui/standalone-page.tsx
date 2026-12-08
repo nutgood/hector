@@ -1,0 +1,34 @@
+import type { ReactNode } from 'react';
+
+import { HectorWordmark } from '../HectorMark';
+
+export function StandalonePage({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="flex h-full items-center-safe justify-center overflow-y-auto scrollbar-gutter-both bg-background px-4 py-10 text-foreground sm:px-6">
+      <section className="dialog-glass w-full max-w-xl rounded-2xl border p-6">{children}</section>
+    </div>
+  );
+}
+
+export function StandalonePageHeader({
+  context,
+  title,
+  description,
+}: {
+  readonly context?: ReactNode;
+  readonly title: ReactNode;
+  readonly description: ReactNode;
+}) {
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
+        <span role="img" aria-label="Hector">
+          <HectorWordmark className="text-lg text-foreground" />
+        </span>
+        {context ? <span className="text-sm">{context}</span> : null}
+      </div>
+      <h1 className="mt-6 text-xl leading-tight font-semibold">{title}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+    </>
+  );
+}

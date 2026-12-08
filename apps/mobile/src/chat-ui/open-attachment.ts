@@ -1,10 +1,10 @@
+import { attachmentDataUrl, downloadAttachment } from '@hector/client/chat-api';
+import { errorText } from '@hector/client/format';
 import type { AttachmentInfo } from '@hector/protocol';
 import { useCallback, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { api } from '../app-context';
-import { attachmentDataUrl, downloadAttachment } from '../chat-api';
-import { saveBlob } from '../memory-api';
-import { errorText } from './format';
+import { saveBlob } from '../save-blob';
 
 export async function openAttachment(attachment: AttachmentInfo): Promise<void> {
   const bytes = await downloadAttachment(api, attachment.id);

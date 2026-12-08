@@ -1,6 +1,6 @@
+import { greeting, ordinal } from '@hector/client/format';
 import { View } from 'react-native';
 import { Index, IndexRow, Text, useIsWide, useTheme } from '../ui';
-import { greeting, ordinal } from './format';
 
 export const SUGGESTIONS = [
   'Plan dinners for the week',

@@ -1,5 +1,5 @@
+import { firstPendingThread } from '@hector/client/approvals-api';
 import { useRouter } from 'expo-router';
-import { firstPendingThread } from '../approvals-api';
 import { Badge, Pressable, useTheme } from '../ui';
 import { useAppData } from './app-data';
 

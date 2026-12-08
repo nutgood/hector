@@ -1,8 +1,8 @@
+import { isDesktop, notify, setBadge } from '@hector/client/desktop-bridge';
+import { badgeCount, inboxFrame, notifyKind, reconnectDelay, userSocketUrl } from '@hector/client/desktop-sync';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { liveSocketTarget } from '../app-context';
-import { isDesktop, notify, setBadge } from '../desktop-bridge';
-import { badgeCount, inboxFrame, notifyKind, reconnectDelay, userSocketUrl } from '../desktop-sync';
 import { useAppData } from './app-data';
 
 const PING_MS = 30_000;

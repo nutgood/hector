@@ -1,12 +1,12 @@
+import { errorText, ordinal } from '@hector/client/format';
+import { groupIntegrations, rowDetail, shownRelease, updateText } from '@hector/client/integration-format';
+import { listIntegrations, updateIntegration } from '@hector/client/integrations-api';
 import type { IntegrationListItem } from '@hector/protocol';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { api } from '../app-context';
-import { errorText, ordinal } from '../chat-ui/format';
-import { listIntegrations, updateIntegration } from '../integrations-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Ellipsis, EmptyState, Index, IndexRow, Section, Switch, Text, useIsWide, useTheme, useToast } from '../ui';
-import { groupIntegrations, rowDetail, shownRelease, updateText } from './integration-format';
 
 function IntegrationRow({
   item,

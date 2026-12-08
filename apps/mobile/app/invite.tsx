@@ -1,3 +1,4 @@
+import { errorText, ordinal } from '@hector/client/format';
 import type { InviteOptionsResponse } from '@hector/protocol';
 import { InviteToken } from '@hector/protocol';
 import { startRegistration } from '@simplewebauthn/browser';
@@ -6,7 +7,6 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api, webDevice } from '../src/app-context';
 import { Actions, AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
-import { errorText, ordinal } from '../src/chat-ui/format';
 import { Badge, Button, Checkbox, Ellipsis, Panel, Section, Text, useIsWide, useTheme, useToast } from '../src/ui';
 import { toRegistrationOptions } from '../src/webauthn';
 

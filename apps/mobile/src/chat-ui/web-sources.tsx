@@ -1,8 +1,8 @@
+import { ordinal } from '@hector/client/format';
+import type { Source } from '@hector/client/live-tools';
 import { Fragment } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Pressable, Rule, Text, useTheme } from '../ui';
-import { ordinal } from './format';
-import type { Source } from './live-tools';
 
 export function SourceRows({ sources }: { sources: Source[] }) {
   const { c, space } = useTheme();

@@ -1,10 +1,21 @@
+import { errorText, ordinal } from '@hector/client/format';
+import { isConflict, listMemoryFiles, putMemoryFile, searchMemory } from '@hector/client/memory-api';
+import {
+  fileMeta,
+  flatSnippet,
+  memoryHref,
+  normalizePath,
+  pathProblem,
+  scopeRows,
+  templateFor,
+  uniqueResults,
+} from '@hector/client/memory-format';
 import type { MemoryFileEntry, MemoryScope, MemorySearchResult } from '@hector/protocol';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
-import { errorText, ordinal } from '../chat-ui/format';
-import { downloadMemoryExport, isConflict, listMemoryFiles, putMemoryFile, searchMemory } from '../memory-api';
+import { downloadMemoryExport } from '../save-blob';
 import { SettingsPage } from '../settings-ui/settings-page';
 import {
   Button,
@@ -19,16 +30,6 @@ import {
   useTheme,
   useToast,
 } from '../ui';
-import {
-  fileMeta,
-  flatSnippet,
-  memoryHref,
-  normalizePath,
-  pathProblem,
-  scopeRows,
-  templateFor,
-  uniqueResults,
-} from './memory-format';
 
 const SEARCH_DELAY_MS = 250;
 

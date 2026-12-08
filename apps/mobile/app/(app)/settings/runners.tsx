@@ -1,10 +1,10 @@
+import { errorText } from '@hector/client/format';
+import { lastSeenText, platformText, sortRunners } from '@hector/client/runner-format';
+import { runnerCode } from '@hector/client/runners-api';
 import type { Runner } from '@hector/protocol';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAppData } from '../../../src/chat-ui/app-data';
-import { errorText } from '../../../src/chat-ui/format';
-import { runnerCode } from '../../../src/runners-api';
-import { lastSeenText, platformText, sortRunners } from '../../../src/settings-ui/runner-format';
 import { PairSheet, RunnerBadges, RunnerDetailSheet } from '../../../src/settings-ui/runner-sheets';
 import { SettingsPage } from '../../../src/settings-ui/settings-page';
 import { Button, EmptyState, Index, IndexRow, StatusDot, Text, useIsWide, useTheme, useToast } from '../../../src/ui';

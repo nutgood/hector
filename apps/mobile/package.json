@@ -13,6 +13,7 @@
     "@expo-google-fonts/manrope": "0.4.3",
     "@expo-google-fonts/space-grotesk": "0.4.1",
     "@expo/metro-runtime": "58.0.18",
+    "@hector/client": "workspace:*",
     "@hector/protocol": "workspace:*",
     "@simplewebauthn/browser": "14.0.0",
     "expo": "58.1.1",

@@ -1,9 +1,9 @@
+import { dateTime, errorText, ordinal } from '@hector/client/format';
+import { lastUsedText, listSecrets, secretKindLabel, splitSecrets } from '@hector/client/secrets-api';
 import type { Secret } from '@hector/protocol';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../../../src/app-context';
-import { dateTime, errorText, ordinal } from '../../../src/chat-ui/format';
-import { lastUsedText, listSecrets, secretKindLabel, splitSecrets } from '../../../src/secrets-api';
 import { SecretSheet } from '../../../src/settings-ui/secret-sheet';
 import { SettingsPage } from '../../../src/settings-ui/settings-page';
 import {

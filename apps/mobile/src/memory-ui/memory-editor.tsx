@@ -1,7 +1,7 @@
+import { visualLineCount } from '@hector/client/memory-format';
 import { useState } from 'react';
 import { TextInput } from 'react-native';
 import { useIsWide, useTheme } from '../ui';
-import { visualLineCount } from './memory-format';
 
 const MONO_ADVANCE = 0.6;
 

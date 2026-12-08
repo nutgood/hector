@@ -1,7 +1,7 @@
+import { type DiffRow, diffRows, diffStats, fileStatusLabel } from '@hector/client/integration-format';
 import type { IntegrationFileDiff } from '@hector/protocol';
 import { StyleSheet, View } from 'react-native';
 import { Rule, Text, useTheme } from '../ui';
-import { type DiffRow, diffRows, diffStats, fileStatusLabel } from './integration-format';
 
 const NUMBER_WIDTH = 32;
 

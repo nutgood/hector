@@ -1,9 +1,21 @@
-import type { IntegrationDiff, IntegrationListItem, IntegrationVersion } from '@hector/protocol';
-import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { api } from '../app-context';
-import { dateTime, errorText } from '../chat-ui/format';
+import { dateTime, errorText } from '@hector/client/format';
+import {
+  addedNames,
+  authorText,
+  diffStats,
+  hasChanges,
+  onlyAdded,
+  permissionView,
+  releasePermissions,
+  shownRelease,
+  toolsCount,
+  uninstallCopy,
+  updateSummary,
+  updateView,
+  versionAction,
+  versionActionLabel,
+  versionAuthor,
+} from '@hector/client/integration-format';
 import {
   installIntegration,
   integrationDiff,
@@ -11,7 +23,12 @@ import {
   listIntegrationVersions,
   uninstallIntegration,
   updateIntegration,
-} from '../integrations-api';
+} from '@hector/client/integrations-api';
+import type { IntegrationDiff, IntegrationListItem, IntegrationVersion } from '@hector/protocol';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
 import { SettingsPage } from '../settings-ui/settings-page';
 import {
   Badge,
@@ -29,23 +46,6 @@ import {
   useToast,
 } from '../ui';
 import { FileDiff } from './diff-view';
-import {
-  addedNames,
-  authorText,
-  diffStats,
-  hasChanges,
-  onlyAdded,
-  permissionView,
-  releasePermissions,
-  shownRelease,
-  toolsCount,
-  uninstallCopy,
-  updateSummary,
-  updateView,
-  versionAction,
-  versionActionLabel,
-  versionAuthor,
-} from './integration-format';
 import { PermissionList } from './permission-list';
 
 const SOURCE_LABELS: Record<IntegrationListItem['source'], string> = {

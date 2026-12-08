@@ -1,17 +1,17 @@
+import { fetchUserSettings, saveUserSettings } from '@hector/client/approvals-api';
+import { errorText } from '@hector/client/format';
+import { PURSUITS_PAUSED_NOTICE, perDayText } from '@hector/client/pursuit-format';
+import { fetchModelChain } from '@hector/client/settings-api';
 import type { PursuitSettings, PursuitSettingsInput, Runner } from '@hector/protocol';
 import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
-import { fetchUserSettings, saveUserSettings } from '../approvals-api';
 import { useAppData } from '../chat-ui/app-data';
-import { errorText } from '../chat-ui/format';
 import { Stepper } from '../notifications/stepper';
-import { fetchModelChain } from '../settings-api';
 import { ChainEditor } from '../settings-ui/model-chain';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Ellipsis, Index, IndexRow, Section, Segmented, StatusDot, Switch, Text, useTheme, useToast } from '../ui';
-import { PURSUITS_PAUSED_NOTICE, perDayText } from './pursuit-format';
 
 const PER_DAY_MIN = 1;
 const PER_DAY_MAX = 10;

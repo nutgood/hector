@@ -1,3 +1,20 @@
+import {
+  actualZoom,
+  clampPan,
+  closeKind,
+  closeText,
+  frameBox,
+  frameUri,
+  keyEvent,
+  letterbox,
+  liveStatus,
+  type Point,
+  type Size,
+  scrollEvent,
+  textEvent,
+  toPagePoint,
+} from '@hector/client/browser-live';
+import { takeoverTitle } from '@hector/client/browser-tools';
 import type { BrowserInputEvent } from '@hector/protocol';
 import { X } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -16,22 +33,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  actualZoom,
-  clampPan,
-  closeKind,
-  closeText,
-  frameBox,
-  frameUri,
-  keyEvent,
-  letterbox,
-  liveStatus,
-  type Point,
-  type Size,
-  scrollEvent,
-  textEvent,
-  toPagePoint,
-} from '../browser-live';
-import {
   Button,
   Ellipsis,
   IconButton,
@@ -44,7 +45,6 @@ import {
   useTheme,
 } from '../ui';
 import { palettes } from '../ui/theme';
-import { takeoverTitle } from './browser-tools';
 import { type BrowserLiveState, useBrowserLive } from './use-browser-live';
 
 const TEXT_FLUSH_MS = 60;

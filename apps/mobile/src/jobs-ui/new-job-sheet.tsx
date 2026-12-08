@@ -1,11 +1,5 @@
-import type { Job, JobCreate } from '@hector/protocol';
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { api } from '../app-context';
-import { errorText } from '../chat-ui/format';
-import { createJob, type FieldErrors, fieldErrors } from '../jobs-api';
-import { Button, Segmented, Sheet, Text, TextField, useTheme } from '../ui';
-import { ChoiceRow } from './choice-row';
+import { errorText } from '@hector/client/format';
+import { createJob, type FieldErrors, fieldErrors } from '@hector/client/jobs-api';
 import {
   describeCron,
   everyText,
@@ -14,7 +8,13 @@ import {
   parseEveryMinutes,
   presetFor,
   SCHEDULE_PRESETS,
-} from './schedule-format';
+} from '@hector/client/schedule-format';
+import type { Job, JobCreate } from '@hector/protocol';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
+import { Button, Segmented, Sheet, Text, TextField, useTheme } from '../ui';
+import { ChoiceRow } from './choice-row';
 
 type Kind = JobCreate['kind'];
 

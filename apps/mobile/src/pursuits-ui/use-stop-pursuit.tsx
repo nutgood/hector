@@ -1,8 +1,8 @@
+import { errorText } from '@hector/client/format';
+import { stopPursuit } from '@hector/client/pursuits-api';
 import type { Pursuit } from '@hector/protocol';
 import { type ReactNode, useState } from 'react';
 import { api } from '../app-context';
-import { errorText } from '../chat-ui/format';
-import { stopPursuit } from '../pursuits-api';
 import { Button, Sheet, Text, useToast } from '../ui';
 
 export interface StopPursuit {

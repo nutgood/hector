@@ -1,12 +1,8 @@
-import type { ApprovalStatus, SecretField, SecretRequest } from '@hector/protocol';
-import * as WebBrowser from 'expo-web-browser';
-import { Eye, EyeOff } from 'lucide-react-native';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
-import { sameOriginBaseUrl } from '../api';
-import { api } from '../app-context';
-import { listApprovals } from '../approvals-api';
-import { isDesktop, openExternal } from '../desktop-bridge';
+import { sameOriginBaseUrl } from '@hector/client/api';
+import { listApprovals } from '@hector/client/approvals-api';
+import { isDesktop, openExternal } from '@hector/client/desktop-bridge';
+import { clockTime, errorText } from '@hector/client/format';
+import { hostOf } from '@hector/client/live-tools';
 import {
   answerBody,
   answerSecretRequest,
@@ -16,10 +12,14 @@ import {
   secretHandle,
   secretKindLabel,
   valueFields,
-} from '../secrets-api';
+} from '@hector/client/secrets-api';
+import type { ApprovalStatus, SecretField, SecretRequest } from '@hector/protocol';
+import * as WebBrowser from 'expo-web-browser';
+import { Eye, EyeOff } from 'lucide-react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
 import { Badge, Button, Ellipsis, IconButton, Pressable, StatusDot, Text, TextField, useIsWide, useTheme } from '../ui';
-import { clockTime, errorText } from './format';
-import { hostOf } from './live-tools';
 
 const CONNECT_POLL_MS = 3000;
 const CONNECT_POLL_TRIES = 200;

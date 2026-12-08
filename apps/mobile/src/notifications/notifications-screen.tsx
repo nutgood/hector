@@ -1,24 +1,5 @@
-import type { NotificationSettings } from '@hector/protocol';
-import { X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { api } from '../app-context';
-import { fetchUserSettings, saveUserSettings } from '../approvals-api';
-import { errorText, ordinal } from '../chat-ui/format';
-import { SettingsPage } from '../settings-ui/settings-page';
-import {
-  Button,
-  Ellipsis,
-  IconButton,
-  Index,
-  IndexRow,
-  Section,
-  Switch,
-  Text,
-  TextField,
-  useTheme,
-  useToast,
-} from '../ui';
+import { fetchUserSettings, saveUserSettings } from '@hector/client/approvals-api';
+import { errorText, ordinal } from '@hector/client/format';
 import {
   addDigestTime,
   cleanDraft,
@@ -33,7 +14,26 @@ import {
   sameSettings,
   startingTimezone,
   stepHeartbeat,
-} from './notification-format';
+} from '@hector/client/notification-format';
+import type { NotificationSettings } from '@hector/protocol';
+import { X } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
+import { SettingsPage } from '../settings-ui/settings-page';
+import {
+  Button,
+  Ellipsis,
+  IconButton,
+  Index,
+  IndexRow,
+  Section,
+  Switch,
+  Text,
+  TextField,
+  useTheme,
+  useToast,
+} from '../ui';
 import { disablePush, enablePush, type PushState, pushState, pushTransportLabel } from './push-client';
 import { Stepper } from './stepper';
 

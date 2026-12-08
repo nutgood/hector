@@ -1,3 +1,6 @@
+import { isDesktop } from '@hector/client/desktop-bridge';
+import { errorText } from '@hector/client/format';
+import { authCodeFrom } from '@hector/client/native-callback';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -5,9 +8,6 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { api, savedServerUrl, saveServerUrl, webDevice } from '../src/app-context';
 import { Actions, AuthLayout, ErrorLine, Hero, hostOf, Lede, webHost } from '../src/auth-ui/auth-layout';
-import { errorText } from '../src/chat-ui/format';
-import { isDesktop } from '../src/desktop-bridge';
-import { authCodeFrom } from '../src/native-callback';
 import { createPkce } from '../src/pkce';
 import { Button, TextField } from '../src/ui';
 import { toAuthenticationOptions } from '../src/webauthn';

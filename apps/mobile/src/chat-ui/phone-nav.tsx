@@ -1,7 +1,7 @@
+import { unreadLabel } from '@hector/client/inbox-format';
+import { runningLabel } from '@hector/client/pursuit-format';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { unreadLabel } from '../inbox-ui/inbox-format';
-import { runningLabel } from '../pursuits-ui/pursuit-format';
 import { Button, Pressable, Rule, ScreenHeader, Text, useTheme, Wordmark } from '../ui';
 import { useAppData } from './app-data';
 import { ApprovalsBadge } from './approvals-badge';

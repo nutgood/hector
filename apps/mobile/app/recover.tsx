@@ -1,9 +1,9 @@
+import { errorText } from '@hector/client/format';
 import { startRegistration } from '@simplewebauthn/browser';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { api, webDevice } from '../src/app-context';
 import { Actions, AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
-import { errorText } from '../src/chat-ui/format';
 import { Button, TextField } from '../src/ui';
 import { toRegistrationOptions } from '../src/webauthn';
 

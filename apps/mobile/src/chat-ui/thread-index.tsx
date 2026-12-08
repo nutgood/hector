@@ -1,7 +1,7 @@
+import { groupThreads, threadTime } from '@hector/client/format';
 import type { Thread } from '@hector/protocol';
 import { View } from 'react-native';
 import { Index, IndexRow, Text, useTheme } from '../ui';
-import { groupThreads, threadTime } from './format';
 
 export interface ThreadIndexProps {
   threads: Thread[];

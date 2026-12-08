@@ -1,12 +1,21 @@
+import { errorText, modelLabel, threadTime } from '@hector/client/format';
+import {
+  compactNumber,
+  statusTone,
+  statusWord,
+  stepsText,
+  tokensText,
+  totalTokens,
+  usageTotals,
+} from '@hector/client/pursuit-format';
+import { fetchAdminSettings, listAdminPursuits, saveAdminSettings } from '@hector/client/pursuits-api';
 import type { AdminPursuit, AdminSettings, Model, UpdateAdminSettingsRequest } from '@hector/protocol';
 import { useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { api } from '../app-context';
 import { useAppData } from '../chat-ui/app-data';
-import { errorText, modelLabel, threadTime } from '../chat-ui/format';
 import { Stepper } from '../notifications/stepper';
-import { fetchAdminSettings, listAdminPursuits, saveAdminSettings } from '../pursuits-api';
 import { SettingsPage, useColumnOverhang } from '../settings-ui/settings-page';
 import {
   Ellipsis,
@@ -22,15 +31,6 @@ import {
   useTheme,
   useToast,
 } from '../ui';
-import {
-  compactNumber,
-  statusTone,
-  statusWord,
-  stepsText,
-  tokensText,
-  totalTokens,
-  usageTotals,
-} from './pursuit-format';
 
 type PursuitLimitsPatch = Pick<UpdateAdminSettingsRequest, 'pursuitsPaused' | 'maxSteps' | 'maxMinutes'>;
 

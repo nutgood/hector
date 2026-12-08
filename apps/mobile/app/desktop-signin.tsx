@@ -1,11 +1,16 @@
+import { isDesktop, openExternal } from '@hector/client/desktop-bridge';
+import {
+  codeFromHash,
+  DESKTOP_VERIFIER_KEY,
+  desktopSignInUrl,
+  finishDesktopSignIn,
+} from '@hector/client/desktop-signin';
+import { errorText } from '@hector/client/format';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { api } from '../src/app-context';
 import { Actions, AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
-import { errorText } from '../src/chat-ui/format';
-import { isDesktop, openExternal } from '../src/desktop-bridge';
-import { codeFromHash, DESKTOP_VERIFIER_KEY, desktopSignInUrl, finishDesktopSignIn } from '../src/desktop-signin';
 import { createPkce } from '../src/pkce';
 import { Button, Ellipsis } from '../src/ui';
 

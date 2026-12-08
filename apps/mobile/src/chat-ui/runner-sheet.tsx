@@ -1,10 +1,10 @@
+import { errorText } from '@hector/client/format';
+import { sortRunners } from '@hector/client/runner-format';
 import type { Runner } from '@hector/protocol';
 import { Check } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { sortRunners } from '../settings-ui/runner-format';
 import { Button, Index, IndexRow, Sheet, StatusDot, Text, TextField, useIsWide, useTheme } from '../ui';
-import { errorText } from './format';
 
 export interface RunnerBinding {
   runnerId: string | null;

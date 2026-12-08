@@ -1,8 +1,8 @@
+import { runningLabel } from '@hector/client/pursuit-format';
 import { usePathname, useRouter } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { UnreadCount } from '../inbox-ui/unread-mark';
-import { runningLabel } from '../pursuits-ui/pursuit-format';
 import { RunningCount } from '../pursuits-ui/pursuit-marks';
 import { Avatar, Button, IconButton, Index, IndexRow, Rule, Text, useTheme, Wordmark } from '../ui';
 import { useAppData } from './app-data';

@@ -1,6 +1,6 @@
+import { runningLabel, statusTone, statusWord } from '@hector/client/pursuit-format';
 import type { Pursuit } from '@hector/protocol';
 import { StatusDot, Text } from '../ui';
-import { runningLabel, statusTone, statusWord } from './pursuit-format';
 
 export function RunningCount({ count }: { count: number }) {
   if (count === 0) {

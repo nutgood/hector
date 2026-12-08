@@ -1,10 +1,10 @@
+import type { Api } from '@hector/client/api';
+import { registerPushTarget, removePushTargets } from '@hector/client/inbox-api';
+import { inboxHref } from '@hector/client/inbox-format';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 import { useEffect, useRef } from 'react';
-import type { Api } from '../api';
-import { registerPushTarget, removePushTargets } from '../inbox-api';
-import { inboxHref } from '../inbox-ui/inbox-format';
 import { easProjectId } from './push-project';
 
 export type PushState = 'unsupported' | 'unconfigured' | 'denied' | 'off' | 'on';

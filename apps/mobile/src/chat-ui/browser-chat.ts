@@ -1,5 +1,5 @@
+import type { ApprovalView } from '@hector/client/live-tools';
 import { createContext, useContext } from 'react';
-import type { ApprovalView } from './live-tools';
 
 export interface BrowserChat {
   host: string | null;

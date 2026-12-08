@@ -1,13 +1,4 @@
-import type { Pursuit, PursuitDetail } from '@hector/protocol';
-import { useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { api } from '../app-context';
-import { useAppData } from '../chat-ui/app-data';
-import { dateTime, errorText, modelLabel, ordinal } from '../chat-ui/format';
-import { fetchPursuit } from '../pursuits-api';
-import { SettingsPage } from '../settings-ui/settings-page';
-import { Button, Ellipsis, Index, IndexRow, Pressable, Section, Text, useIsWide, useTheme } from '../ui';
+import { dateTime, errorText, modelLabel, ordinal } from '@hector/client/format';
 import {
   canStop,
   durationText,
@@ -17,7 +8,16 @@ import {
   statusWord,
   stepsText,
   usageDetail,
-} from './pursuit-format';
+} from '@hector/client/pursuit-format';
+import { fetchPursuit } from '@hector/client/pursuits-api';
+import type { Pursuit, PursuitDetail } from '@hector/protocol';
+import { useRouter } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
+import { useAppData } from '../chat-ui/app-data';
+import { SettingsPage } from '../settings-ui/settings-page';
+import { Button, Ellipsis, Index, IndexRow, Pressable, Section, Text, useIsWide, useTheme } from '../ui';
 import { PursuitStatus } from './pursuit-marks';
 import { PursuitRow } from './pursuit-row';
 import { useStopPursuit } from './use-stop-pursuit';

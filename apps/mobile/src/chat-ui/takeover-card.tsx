@@ -1,6 +1,6 @@
+import { takeoverTitle } from '@hector/client/browser-tools';
 import { StyleSheet, View } from 'react-native';
 import { Button, Text, useIsWide, useTheme } from '../ui';
-import { takeoverTitle } from './browser-tools';
 
 export interface TakeoverCardProps {
   reason: string | null;

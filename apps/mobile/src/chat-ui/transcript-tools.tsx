@@ -1,6 +1,6 @@
+import type { ApprovalView, OutputChunk } from '@hector/client/live-tools';
 import type { ApprovalStatus } from '@hector/protocol';
 import { createContext, useContext } from 'react';
-import type { ApprovalView, OutputChunk } from './live-tools';
 
 export type Decision = 'approve' | 'deny';
 

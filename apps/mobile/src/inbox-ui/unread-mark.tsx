@@ -1,6 +1,6 @@
+import { unreadLabel } from '@hector/client/inbox-format';
 import { StyleSheet, View } from 'react-native';
 import { Text, useTheme } from '../ui';
-import { unreadLabel } from './inbox-format';
 
 const MARK = 8;
 

@@ -1,10 +1,10 @@
+import { thumbnailUri } from '@hector/client/browser-tools';
+import { prettyJson, type Segment, summarizeTool, toolErrorText } from '@hector/client/tool-parts';
 import { Fragment, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Badge, Ellipsis, Pressable, Rule, Text, useTheme } from '../ui';
 import { useBrowserChat } from './browser-chat';
 import { BrowserThumbnail } from './browser-thumbnail';
-import { thumbnailUri } from './browser-tools';
-import { prettyJson, type Segment, summarizeTool, toolErrorText } from './tool-parts';
 
 type ToolSegment = Extract<Segment, { kind: 'tool' }>;
 

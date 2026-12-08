@@ -1,11 +1,11 @@
+import { appCallbackUrl, isNativeRedirect, nativeTargetName } from '@hector/client/desktop-signin';
+import { errorText } from '@hector/client/format';
 import type { NativeSignInRedirect } from '@hector/protocol';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { api, webDevice } from '../src/app-context';
 import { Actions, AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
-import { errorText } from '../src/chat-ui/format';
-import { appCallbackUrl, isNativeRedirect, nativeTargetName } from '../src/desktop-signin';
 import { Button, Ellipsis } from '../src/ui';
 import { toAuthenticationOptions } from '../src/webauthn';
 
