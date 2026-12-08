@@ -6,7 +6,7 @@ import { Pressable } from './pressable';
 import { Text } from './text';
 import { useTheme } from './theme-provider';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'ghost-danger' | 'danger';
 
 export interface ButtonProps {
   label: string;
@@ -43,8 +43,16 @@ export function Button({
   const [hovered, setHovered] = useState(false);
   const fillFromContext = useContext(ButtonFillContext);
   const inert = loading || disabled;
-  const foreground = variant === 'primary' ? c.onInk : variant === 'danger' ? c.danger : c.ink;
-  const ghost = variant === 'ghost';
+  const muted = disabled && !loading;
+  const ghost = variant === 'ghost' || variant === 'ghost-danger';
+  const foreground = muted
+    ? c.ink3
+    : variant === 'primary'
+      ? c.onInk
+      : variant === 'danger' || variant === 'ghost-danger'
+        ? c.danger
+        : c.ink;
+  const padded = !ghost || muted;
 
   const hoverStyle: StyleProp<ViewStyle> =
     variant === 'primary'
@@ -68,13 +76,13 @@ export function Button({
         styles.base,
         {
           height: size === 'md' ? layout.controlHeight : layout.controlHeightSm,
-          paddingHorizontal: ghost ? 0 : size === 'md' ? space.xl : space.md + space.xs,
+          paddingHorizontal: padded ? (size === 'md' ? space.xl : space.md + space.xs) : 0,
         },
         variant === 'primary' && { backgroundColor: c.ink },
         variant === 'secondary' && { borderWidth: border.hairline, borderColor: c.line },
         variant === 'danger' && { borderWidth: border.hairline, borderColor: c.danger },
         (fill || fillFromContext) && styles.fill,
-        disabled && !loading && styles.disabled,
+        muted && { backgroundColor: 'transparent', borderWidth: border.hairline, borderColor: c.line },
         style,
       ]}
     >
@@ -112,7 +120,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   fill: { alignSelf: 'stretch' },
-  disabled: { opacity: 0.4 },
   content: {
     flexDirection: 'row',
     alignItems: 'center',

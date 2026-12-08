@@ -2,7 +2,7 @@ import type { AttachmentInfo, Message, Thread } from '@hector/protocol';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -32,6 +32,7 @@ import {
   IconButton,
   Menu,
   Pressable,
+  Rule,
   ScreenHeader,
   Sheet,
   Text,
@@ -75,22 +76,39 @@ function optimisticUserMessage(content: string, attachments: AttachmentInfo[]): 
   };
 }
 
-function ModelSelector({ label, onPress }: { label: string; onPress: () => void }) {
+function ModelSelector({ label, onPress, compact }: { label: string; onPress: () => void; compact: boolean }) {
   const { c, space } = useTheme();
+  const variant = compact ? 'meta' : 'mono';
   return (
     <Pressable
       onPress={onPress}
       accessibilityLabel={`Model: ${label}`}
       hoverStyle={{ backgroundColor: c.wash }}
-      style={[styles.selector, { paddingHorizontal: space.sm + 2, gap: space.xs + 2 }]}
+      style={[
+        styles.selector,
+        { paddingHorizontal: space.sm + 2, gap: space.xs + 2 },
+        compact && { height: 28, maxWidth: '100%' },
+      ]}
     >
-      <Text variant="mono" numberOfLines={1} style={styles.selectorLabel}>
+      <Text variant={variant} numberOfLines={1} style={styles.selectorLabel}>
         {label}
       </Text>
-      <Text variant="mono" tone="ink3">
+      <Text variant={variant} tone="ink3">
         ▾
       </Text>
     </Pressable>
+  );
+}
+
+function ModelRow({ children }: { children: ReactNode }) {
+  const { space } = useTheme();
+  return (
+    <View>
+      <View style={[styles.modelRow, { paddingHorizontal: space.lg - (space.sm + 2), paddingVertical: space.xs }]}>
+        {children}
+      </View>
+      <Rule />
+    </View>
   );
 }
 
@@ -304,7 +322,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         }
         right={
           <View style={[styles.headerRight, { gap: space.xs }]}>
-            <ModelSelector label={modelName} onPress={() => setModelSheet(true)} />
+            {wide ? <ModelSelector label={modelName} onPress={() => setModelSheet(true)} compact={false} /> : null}
             {threadId !== null ? (
               <View ref={menuAnchor.ref} collapsable={false}>
                 <IconButton
@@ -317,10 +335,15 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
           </View>
         }
       />
+      {wide ? null : (
+        <ModelRow>
+          <ModelSelector label={modelName} onPress={() => setModelSheet(true)} compact />
+        </ModelRow>
+      )}
       <ScrollView
         ref={scrollRef}
         style={styles.flex}
-        contentContainerStyle={[styles.scroll, empty && styles.centered]}
+        contentContainerStyle={[styles.scroll, empty && wide && styles.centered]}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => {
           if (!empty) {
@@ -333,7 +356,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
             column,
             {
               gap: space.xxl,
-              paddingTop: space.xxl,
+              paddingTop: empty && !wide ? space.huge : space.xxl,
               paddingBottom: empty ? space.huge : space.xxl,
             },
           ]}
@@ -430,5 +453,6 @@ const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center' },
   selector: { flexDirection: 'row', alignItems: 'center', height: 34, maxWidth: 220 },
   selectorLabel: { flexShrink: 1 },
+  modelRow: { flexDirection: 'row', alignItems: 'center' },
   errorRow: { alignSelf: 'center' },
 });

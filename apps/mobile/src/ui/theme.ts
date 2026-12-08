@@ -111,6 +111,7 @@ export const layout = {
   controlHeightSm: 34,
   inputHeight: 48,
   rowMinHeight: 56,
+  timeColumnWidth: 52,
   headerHeight: 64,
 } as const;
 

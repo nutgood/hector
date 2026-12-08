@@ -15,6 +15,7 @@ export interface IndexRowProps {
   monoTitle?: boolean;
   detail?: string;
   meta?: string;
+  metaWidth?: number;
   leading?: ReactNode;
   trailing?: ReactNode;
   prominent?: boolean;
@@ -33,6 +34,7 @@ export function IndexRow({
   monoTitle = false,
   detail,
   meta,
+  metaWidth,
   leading,
   trailing,
   prominent = false,
@@ -80,7 +82,12 @@ export function IndexRow({
         ) : null}
       </View>
       {meta !== undefined ? (
-        <Text variant="meta" tone="ink3" numberOfLines={1}>
+        <Text
+          variant="meta"
+          tone="ink3"
+          numberOfLines={1}
+          style={metaWidth === undefined ? undefined : { width: metaWidth, textAlign: 'right' }}
+        >
           {meta}
         </Text>
       ) : null}
@@ -92,9 +99,9 @@ export function IndexRow({
     flexDirection: 'row',
     alignItems: prominent || detail !== undefined ? 'flex-start' : 'center',
     gap: space.md,
-    minHeight: dense ? 44 : layout.rowMinHeight,
+    minHeight: layout.rowMinHeight,
     paddingHorizontal: inset,
-    paddingVertical: dense ? space.sm + 2 : prominent ? space.lg + space.xs : space.md,
+    paddingVertical: dense ? space.sm : prominent ? space.lg + space.xs : space.md,
   };
 
   if (onPress === undefined) {

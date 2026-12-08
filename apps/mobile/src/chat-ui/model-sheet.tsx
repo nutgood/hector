@@ -33,6 +33,7 @@ export function ModelSheet({ visible, onDismiss, models, selected, onSelect }: M
         <Index inset={inset} rules="between">
           <IndexRow
             title="Default chain"
+            monoTitle
             description="Your fallback order from settings"
             selected={selected === null}
             trailing={<Selected on={selected === null} />}

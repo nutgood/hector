@@ -11,7 +11,7 @@ export interface ThreadIndexProps {
 }
 
 export function ThreadIndex({ threads, selectedId, onSelect, inset }: ThreadIndexProps) {
-  const { space } = useTheme();
+  const { space, layout } = useTheme();
   const now = new Date();
   return (
     <View style={{ gap: space.xl }}>
@@ -31,6 +31,7 @@ export function ThreadIndex({ threads, selectedId, onSelect, inset }: ThreadInde
                 key={thread.id}
                 title={thread.title}
                 meta={threadTime(thread.updatedAt, now)}
+                metaWidth={layout.timeColumnWidth}
                 selected={thread.id === selectedId}
                 dense
                 onPress={() => onSelect(thread.id)}

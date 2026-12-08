@@ -27,6 +27,7 @@ import {
   Switch,
   Text,
   TextField,
+  useIsWide,
   useTheme,
   useToast,
 } from '../../../src/ui';
@@ -95,6 +96,12 @@ function keyUpdate(form: FormState): ApiKeyUpdate {
 
 function ProviderRow({ provider, index, onPress }: { provider: Provider; index: number; onPress: () => void }) {
   const { space } = useTheme();
+  const wide = useIsWide();
+  const edit = (
+    <Text variant="meta" tone="ink2">
+      Edit →
+    </Text>
+  );
   return (
     <IndexRow
       id={`PV-${ordinal(index)}`}
@@ -106,11 +113,18 @@ function ProviderRow({ provider, index, onPress }: { provider: Provider; index: 
       onPress={onPress}
       accessibilityLabel={`Edit ${provider.name}`}
       trailing={
-        <View style={[styles.rowStatus, { gap: space.sm }]}>
-          <StatusDot label={provider.enabled ? 'enabled' : 'disabled'} tone={provider.enabled ? 'success' : 'ink3'} />
-          <View>
-            <Badge label={provider.hasApiKey ? 'key set' : 'no key'} tone={provider.hasApiKey ? 'neutral' : 'danger'} />
+        <View style={[styles.rowTrailing, { gap: wide ? space.xl : space.md }]}>
+          <View style={[styles.rowStatus, { gap: space.sm }]}>
+            <StatusDot label={provider.enabled ? 'enabled' : 'disabled'} tone={provider.enabled ? 'success' : 'ink3'} />
+            <View>
+              <Badge
+                label={provider.hasApiKey ? 'key set' : 'no key'}
+                tone={provider.hasApiKey ? 'neutral' : 'danger'}
+              />
+            </View>
+            {wide ? null : edit}
           </View>
+          {wide ? edit : null}
         </View>
       }
     />
@@ -177,6 +191,56 @@ function KeyField({ form, patch }: { form: FormState; patch: (updates: Partial<F
         </View>
       </View>
     </View>
+  );
+}
+
+function ProviderSheetFooter({
+  canDelete,
+  confirming,
+  busy,
+  onSave,
+  onDelete,
+}: {
+  canDelete: boolean;
+  confirming: boolean;
+  busy: boolean;
+  onSave: () => void;
+  onDelete: () => void;
+}) {
+  const wide = useIsWide();
+  const { space } = useTheme();
+  const save = (
+    <Button
+      label="Save"
+      loading={busy && !confirming}
+      onPress={onSave}
+      fill={!wide}
+      style={wide ? styles.saveWide : undefined}
+    />
+  );
+  const remove = canDelete ? (
+    <Button
+      label={confirming ? 'Confirm delete' : 'Delete provider'}
+      variant="ghost-danger"
+      loading={busy && confirming}
+      onPress={onDelete}
+      style={wide ? undefined : styles.deleteNarrow}
+    />
+  ) : null;
+  if (!wide) {
+    return (
+      <View style={[styles.footerStack, { gap: space.sm }]}>
+        {save}
+        {remove}
+      </View>
+    );
+  }
+  return (
+    <>
+      {remove}
+      <View style={styles.flex} />
+      {save}
+    </>
   );
 }
 
@@ -313,18 +377,13 @@ export default function ProvidersScreen() {
         onDismiss={() => setForm(null)}
         title={form?.id === null ? 'New provider' : `Edit · ${form?.name ?? ''}`}
         footer={
-          <>
-            <Button label="Save" loading={busy && !confirmDelete} onPress={() => void submit()} />
-            <View style={styles.flex} />
-            {form?.id !== null ? (
-              <Button
-                label={confirmDelete ? 'Confirm delete' : 'Delete provider'}
-                variant="danger"
-                loading={busy && confirmDelete}
-                onPress={() => (confirmDelete ? void remove() : setConfirmDelete(true))}
-              />
-            ) : null}
-          </>
+          <ProviderSheetFooter
+            canDelete={form?.id !== null}
+            confirming={confirmDelete}
+            busy={busy}
+            onSave={() => void submit()}
+            onDelete={() => (confirmDelete ? void remove() : setConfirmDelete(true))}
+          />
         }
       >
         {form !== null ? (
@@ -361,7 +420,7 @@ export default function ProvidersScreen() {
             />
             <View style={[styles.switchRow, { gap: space.lg }]}>
               <View style={styles.flex}>
-                <Text variant="body">Enabled</Text>
+                <Text variant="monoStrong">Enabled</Text>
                 <Text variant="meta" tone="ink3">
                   Disabled providers are skipped in every chain
                 </Text>
@@ -390,7 +449,11 @@ export default function ProvidersScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  rowTrailing: { flexDirection: 'row', alignItems: 'flex-start' },
   rowStatus: { alignItems: 'flex-end' },
+  saveWide: { minWidth: 160 },
+  deleteNarrow: { alignSelf: 'center' },
+  footerStack: { flex: 1, alignItems: 'stretch' },
   keyBox: { flexDirection: 'row', alignItems: 'center' },
   keyActions: { flexDirection: 'row', alignItems: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center' },

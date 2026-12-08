@@ -8,7 +8,19 @@ import { useAppData } from '../../../src/chat-ui/app-data';
 import { errorText, modelLabel, ordinal } from '../../../src/chat-ui/format';
 import { fetchModelChain, fetchProviders, saveModelChain } from '../../../src/settings-api';
 import { SettingsPage } from '../../../src/settings-ui/settings-page';
-import { Avatar, Button, IconButton, Index, IndexRow, Section, Sheet, Text, useTheme, useToast } from '../../../src/ui';
+import {
+  Avatar,
+  Button,
+  IconButton,
+  Index,
+  IndexRow,
+  Section,
+  Sheet,
+  Text,
+  useIsWide,
+  useTheme,
+  useToast,
+} from '../../../src/ui';
 
 const CHAIN_MAX = 5;
 
@@ -96,6 +108,7 @@ function AddModelSheet({
 export default function SettingsScreen() {
   const router = useRouter();
   const toast = useToast();
+  const wide = useIsWide();
   const { me, models } = useAppData();
   const [chain, setChain] = useState<string[]>([]);
   const [providerCount, setProviderCount] = useState<number | null>(null);
@@ -136,6 +149,7 @@ export default function SettingsScreen() {
 
   const available = models.filter((model) => !chain.includes(model.id));
   const sessionOrdinal = isAdmin ? '04' : '03';
+  const providerMeta = providerCount === null ? '→' : `${providerCount} configured →`;
 
   return (
     <SettingsPage title="Settings" backLabel="chats">
@@ -205,7 +219,8 @@ export default function SettingsScreen() {
             <IndexRow
               title="Model providers"
               description="Endpoints, keys and the models they serve"
-              meta={providerCount === null ? '→' : `${providerCount} configured →`}
+              meta={wide ? providerMeta : undefined}
+              detail={wide ? undefined : providerMeta}
               onPress={() => router.push('/settings/providers')}
             />
           </Index>

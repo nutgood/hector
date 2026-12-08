@@ -25,7 +25,8 @@ export function IconButton({
   disabled = false,
 }: IconButtonProps) {
   const { c, border } = useTheme();
-  const color = tone === 'accent' ? c.accent : tone === 'danger' ? c.danger : tone === 'muted' ? c.ink3 : c.ink2;
+  const toneColor = tone === 'accent' ? c.accent : tone === 'danger' ? c.danger : tone === 'muted' ? c.ink3 : c.ink2;
+  const color = disabled ? c.lineStrong : toneColor;
   return (
     <Pressable
       onPress={disabled ? undefined : onPress}
@@ -37,7 +38,6 @@ export function IconButton({
         styles.base,
         { width: SIDE, height: SIDE },
         variant === 'bordered' && { borderWidth: border.hairline, borderColor: c.line },
-        disabled && { opacity: 0.45 },
       ]}
     >
       <Icon size={size} color={color} strokeWidth={1.5} />

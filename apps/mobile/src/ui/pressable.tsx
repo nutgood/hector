@@ -19,6 +19,7 @@ export function animatedViewStyle(style: Record<string, unknown>): ViewStyle {
 
 const webOnly = Platform.OS === 'web';
 const webCursor: ViewStyle | undefined = webOnly ? { cursor: 'pointer' } : undefined;
+const webNotAllowed: ViewStyle | undefined = webOnly ? { cursor: 'not-allowed' } : undefined;
 
 export interface PressableProps {
   children?: ReactNode;
@@ -84,7 +85,7 @@ export function Pressable({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={disabled ? { ...accessibilityState, disabled: true } : accessibilityState}
       style={[
-        disabled ? undefined : webCursor,
+        disabled ? webNotAllowed : webCursor,
         style,
         hovered && !disabled ? hoverStyle : undefined,
         animatedViewStyle({
