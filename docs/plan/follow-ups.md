@@ -15,7 +15,8 @@
 | B-02 review | later | live view only re-resolves the page when the watched target closes (switching tabs keeps the old one); no max duration for a live session; no modifier key combos. |
 | B-04 review | release | `hector runner browser install` from a compiled binary needs `BUN_BE_BUN=1` on the child; the sandbox image's `playwright-mcp` stage installs without a lockfile (exact pins only); sandbox image is +508 MB (arm64, amd64 unmeasured); no CJK/emoji fonts in sandbox screenshots. |
 | I-05 review | later | native push needs an EAS `projectId` in app config; add `GET /inbox/:id` (detail currently fetches via `PATCH {read:true}`); inbox items should carry the approval kind instead of the app inferring takeovers from the title. |
-| I-05 merge | watch | one `test:integration` run had 8 failures while another agent ran Chromium tests; rerun was green. Check for load-sensitive timeouts if it recurs. |
 | I-05 polish | UI pass | memory "Create" sheet and chat rename/delete sheets still put the primary first and Cancel second; move primary to the trailing edge. |
 | B-03 review | later | screenshots sent to a text-only model fail the turn (needs a per-model vision flag); assistant parts persist only at turn end, so reloading during a pending takeover hides the tool rows above it; native bearer-header live WebSocket unverified on iOS. |
 | B-03 polish | later | phone live view: no pinch or double-tap zoom; at 1:1 you switch to fit to scroll the page; on phone web a pan stops when the finger leaves the frame. |
+| M3.5 fix | later | browser URL guard checks only the requested URL (a public page redirecting to loopback gets through); `browser_tabs new` accepts an unguarded `isolatedContext`; the 2-live-view cap is per pod; the app shows a generic error for close code 4429; Linux personal runners run Playwright Chromium with `--no-sandbox`. |
+| M4 fix | later | a digest's own push isn't un-marked when every send fails. |

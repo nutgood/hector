@@ -37,8 +37,8 @@ versions pinned.
 | M1 Chat ✅ (2026-12-07; one codex review, findings fixed) | [phase-01-chat.md](phase-01-chat.md) | Expo app (web + iOS) signs in (web passkeys, native hand-off), chats with streaming, fallback across providers set by the admin, attachments; web build served by the api; kind smoke includes a chat turn. |
 | M2 Memory ✅ (2026-12-08; one codex review, 4 findings fixed) | [phase-02-memory.md](phase-02-memory.md) | Personal and household markdown memory with versions, hybrid recall, memory tools in a multi-step loop, Memory screen. |
 | M3 Runners & tools ✅ (2026-12-08; one codex review, 6 findings fixed) | [phase-03-runners.md](phase-03-runners.md) | Pair a Mac or Linux box, run shell/fs/MCP tools with trust and approvals, sandbox pods on k8s, local inference through a paired Mac, web search and fetch. |
-| M3.5 Browser | [phase-03b-browser.md](phase-03b-browser.md) | A dedicated per-person Chrome on runners driven by the agent, live view and takeover in the app, headless Chromium in sandboxes. |
-| M4 Inbox & scheduling | [phase-04-inbox.md](phase-04-inbox.md) | Scheduled jobs, watches and heartbeat post to an inbox. Content-free pushes, quiet hours, digests and feedback. |
+| M3.5 Browser ✅ (2026-12-08; review by Claude after codex was filtered, 7 findings fixed; UI codex ≥ 9) | [phase-03b-browser.md](phase-03b-browser.md) | A dedicated per-person Chrome on runners driven by the agent, live view and takeover in the app, headless Chromium in sandboxes. |
+| M4 Inbox & scheduling ✅ (2026-12-08; one codex review, 9 findings fixed; UI codex ≥ 9) | [phase-04-inbox.md](phase-04-inbox.md) | Scheduled jobs, watches and heartbeat post to an inbox. Content-free pushes, quiet hours, digests and feedback. |
 | M4.5 Vault & self-extension | — | |
 | M5 Pursuits | — | |
 
@@ -54,7 +54,7 @@ P0-04 testkit ───────────────┘(used by P0-07)   
 
 ## Approved dependencies
 
-Pinned exactly. M1 adds `ai` 7.1.1, `@ai-sdk/openai-compatible` 3.0.100, `@ai-sdk/openai` 4.0.130, `@ai-sdk/anthropic` 4.0.115 (agent-core only) and Expo SDK 58 packages (apps/mobile). Already declared in the scaffold's `package.json` files:
+Pinned exactly. M3.5 adds `@playwright/mcp` 0.0.86 (apps/cli). M4 adds `croner` 11.1.0, `web-push` 4.0.0, `expo-server-sdk` 8.0.0 (api) and `expo-notifications` 58.1.11 (mobile). M1 adds `ai` 7.1.1, `@ai-sdk/openai-compatible` 3.0.100, `@ai-sdk/openai` 4.0.130, `@ai-sdk/anthropic` 4.0.115 (agent-core only) and Expo SDK 58 packages (apps/mobile). Already declared in the scaffold's `package.json` files:
 - `zod` 4.6.7, `pino` 10.4.0, `hono` 4.13.23, `@simplewebauthn/server` 14.1.0
 - `drizzle-orm` 0.45.4, `postgres` 4.2.0, `drizzle-kit` 0.31.11 (dev)
 - dev: `@biomejs/biome` 2.6.10, `typescript` 7.0.2, `@types/bun` 1.4.5
