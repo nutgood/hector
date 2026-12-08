@@ -1,11 +1,8 @@
-import type { FetchLike, TokenStore } from '@hector/client/api';
-import { createApi, sameOriginBaseUrl } from '@hector/client/api';
-import { webDeviceName } from '@hector/client/device-name';
+import type { FetchLike } from '@hector/client/api';
+import { createApi } from '@hector/client/api';
 import { createServerBoundTokenStore, originOf } from '@hector/client/token-store';
-import type { DeviceInput } from '@hector/protocol';
 import { fetch as expoFetch } from 'expo/fetch';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
-import { Platform } from 'react-native';
 
 const secureKv = {
   get: (key: string) => getItemAsync(key),
@@ -13,75 +10,70 @@ const secureKv = {
   remove: (key: string) => deleteItemAsync(key),
 };
 
-const emptyTokenStore: TokenStore = {
-  load: async () => null,
-  save: async () => {},
-};
-
-const isWeb = Platform.OS === 'web';
-
 const SERVER_URL_KEY = 'hector.serverUrl';
 
-let nativeServerUrl = '';
+let serverUrl = '';
+const signedOutListeners = new Set<() => void>();
 
-const secureTokenStore = createServerBoundTokenStore(secureKv, () => originOf(nativeServerUrl));
+export const tokenStore = createServerBoundTokenStore(secureKv, () => originOf(serverUrl));
 
-const serverUrlReady: Promise<void> = isWeb
-  ? Promise.resolve()
-  : getItemAsync(SERVER_URL_KEY)
-      .then((value) => {
-        if (value !== null) {
-          nativeServerUrl = value;
-        }
-      })
-      .catch(() => undefined);
+const serverUrlReady: Promise<void> = getItemAsync(SERVER_URL_KEY)
+  .then((value) => {
+    if (value !== null) {
+      serverUrl = value;
+    }
+  })
+  .catch(() => undefined);
 
 export function apiReady(): Promise<void> {
   return serverUrlReady;
 }
 
-export function setNativeServerUrl(url: string): void {
-  nativeServerUrl = url;
+export function savedServerUrl(): Promise<string> {
+  return serverUrlReady.then(() => serverUrl);
 }
 
-export function savedServerUrl(): Promise<string> {
-  return serverUrlReady.then(() => nativeServerUrl);
+export function currentServerUrl(): string {
+  return serverUrl;
 }
 
 export async function saveServerUrl(url: string): Promise<void> {
-  if (originOf(url) !== originOf(nativeServerUrl) && (await secureTokenStore.load()) !== null) {
-    await secureTokenStore.save(null);
+  if (originOf(url) !== originOf(serverUrl) && (await tokenStore.load()) !== null) {
+    await tokenStore.save(null);
   }
-  nativeServerUrl = url;
+  serverUrl = url;
   await setItemAsync(SERVER_URL_KEY, url);
 }
 
-export const api = createApi({
-  baseUrl: () => (isWeb ? sameOriginBaseUrl() : nativeServerUrl),
-  mode: isWeb ? 'web' : 'native',
-  tokenStore: isWeb ? emptyTokenStore : secureTokenStore,
-  fetchImpl: isWeb ? undefined : (expoFetch as unknown as FetchLike),
-});
-
-export function webDevice(): DeviceInput {
-  return { name: webDeviceName(navigator.userAgent), client: 'web' };
+export function onSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => signedOutListeners.delete(listener);
 }
+
+export const api = createApi({
+  baseUrl: () => serverUrl,
+  mode: 'native',
+  tokenStore,
+  fetchImpl: expoFetch as unknown as FetchLike,
+  onSignedOut: () => {
+    for (const listener of signedOutListeners) {
+      listener();
+    }
+  },
+});
 
 export interface LiveSocketTarget {
   base: string;
-  headers: Record<string, string> | null;
+  headers: Record<string, string>;
 }
 
 export async function liveSocketTarget(): Promise<LiveSocketTarget> {
   // A WebSocket upgrade can't refresh an expired access token, so a cheap request refreshes it first.
   await api.me();
-  if (isWeb) {
-    return { base: sameOriginBaseUrl(), headers: null };
-  }
   await serverUrlReady;
-  const tokens = await secureTokenStore.load();
+  const tokens = await tokenStore.load();
   return {
-    base: nativeServerUrl,
+    base: serverUrl,
     headers: tokens === null ? {} : { Authorization: `Bearer ${tokens.accessToken}` },
   };
 }

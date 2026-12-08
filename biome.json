@@ -78,6 +78,32 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/mobile/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": {
+              "level": "error",
+              "options": {
+                "skip": ["AppText"]
+              }
+            },
+            "useReactNativePlatformComponents": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/**/*.web.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": "off"
+          }
+        }
+      }
     }
   ]
 }

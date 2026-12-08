@@ -10,12 +10,22 @@
       "bundleIdentifier": "org.futo.hector",
       "supportsTablet": true
     },
-    "android": {
-      "package": "org.futo.hector"
-    },
     "web": {
       "output": "single"
     },
-    "plugins": ["expo-router", "expo-notifications"]
+    "plugins": [
+      "expo-notifications",
+      "expo-secure-store",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#fcfcfc",
+          "dark": {
+            "backgroundColor": "#0a0a0a"
+          }
+        }
+      ]
+    ]
   }
 }

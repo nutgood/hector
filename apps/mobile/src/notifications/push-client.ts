@@ -1,97 +1,71 @@
 import type { Api } from '@hector/client/api';
-import { fetchVapidPublicKey, registerPushTarget, removePushTargets } from '@hector/client/inbox-api';
-import { inboxHref } from '@hector/client/inbox-format';
-import { base64UrlToBytes } from '@hector/client/notification-format';
-import type { WebPushSubscription } from '@hector/protocol';
-import { useEffect } from 'react';
+import { registerPushTarget, removePushTargets } from '@hector/client/inbox-api';
+import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
+import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
+import { useEffect, useRef } from 'react';
+import { type NotificationTarget, notificationTarget } from './notification-target';
+import { easProjectId } from './push-project';
 
 export type PushState = 'unsupported' | 'unconfigured' | 'denied' | 'off' | 'on';
 
-export const pushTransportLabel = 'Web Push';
+export const pushTransportLabel = 'Expo push';
 
-const WORKER_URL = '/sw.js';
+const ENABLED_KEY = 'hector.pushEnabled';
 
-function supported(): boolean {
-  return (
-    typeof navigator !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    typeof window !== 'undefined' &&
-    'PushManager' in window &&
-    'Notification' in window
-  );
-}
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
 
-async function currentSubscription(): Promise<PushSubscription | null> {
-  const registration = await navigator.serviceWorker.getRegistration('/');
-  return registration === undefined ? null : registration.pushManager.getSubscription();
-}
-
-function subscriptionBody(subscription: PushSubscription): WebPushSubscription {
-  const json = subscription.toJSON();
-  return {
-    endpoint: subscription.endpoint,
-    expirationTime: subscription.expirationTime,
-    keys: { p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' },
-  };
-}
-
-export async function pushState(client: Api): Promise<PushState> {
-  if (!supported()) {
-    return 'unsupported';
-  }
-  if ((await fetchVapidPublicKey(client)) === null) {
+export async function pushState(_client: Api): Promise<PushState> {
+  if (easProjectId(Constants) === undefined) {
     return 'unconfigured';
   }
-  if (Notification.permission === 'denied') {
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted && !permission.canAskAgain) {
     return 'denied';
   }
-  return Notification.permission === 'granted' && (await currentSubscription()) !== null ? 'on' : 'off';
+  return permission.granted && (await getItemAsync(ENABLED_KEY)) === '1' ? 'on' : 'off';
 }
 
 export async function enablePush(client: Api): Promise<PushState> {
-  if (!supported()) {
-    return 'unsupported';
-  }
-  const key = await fetchVapidPublicKey(client);
-  if (key === null) {
+  const projectId = easProjectId(Constants);
+  if (projectId === undefined) {
     return 'unconfigured';
   }
-  if ((await Notification.requestPermission()) !== 'granted') {
+  const permission = await Notifications.requestPermissionsAsync();
+  if (!permission.granted) {
     return 'denied';
   }
-  await navigator.serviceWorker.register(WORKER_URL, { scope: '/' });
-  const registration = await navigator.serviceWorker.ready;
-  const subscription =
-    (await registration.pushManager.getSubscription()) ??
-    (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(key) }));
-  await registerPushTarget(client, { kind: 'webpush', subscription: subscriptionBody(subscription) });
+  const token = await Notifications.getExpoPushTokenAsync({ projectId });
+  await registerPushTarget(client, { kind: 'expo', token: token.data });
+  await setItemAsync(ENABLED_KEY, '1');
   return 'on';
 }
 
 export async function disablePush(client: Api): Promise<PushState> {
-  const subscription = supported() ? await currentSubscription() : null;
   await removePushTargets(client);
-  await subscription?.unsubscribe();
+  await deleteItemAsync(ENABLED_KEY);
   return 'off';
 }
 
-export function useNotificationTaps(open: (path: string) => void): void {
+export function useNotificationTaps(open: (target: NotificationTarget) => void): void {
+  const response = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
   useEffect(() => {
-    if (!supported()) {
+    if (response === null || response === undefined) {
       return;
     }
-    const onMessage = (event: MessageEvent<unknown>): void => {
-      const data = event.data;
-      if (typeof data !== 'object' || data === null) {
-        return;
-      }
-      const { type, path } = data as { type?: unknown; path?: unknown };
-      if (type !== 'hector.open' || typeof path !== 'string') {
-        return;
-      }
-      open(inboxHref(path) ?? '/inbox');
-    };
-    navigator.serviceWorker.addEventListener('message', onMessage);
-    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
-  }, [open]);
+    const id = response.notification.request.identifier;
+    if (handled.current === id) {
+      return;
+    }
+    handled.current = id;
+    open(notificationTarget(response.notification.request.content.data));
+  }, [response, open]);
 }
