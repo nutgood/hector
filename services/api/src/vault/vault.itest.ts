@@ -432,7 +432,17 @@ test(
   'an oauth card waits for the OAuth flow and rejects pasted values',
   async () => {
     const threadId = await chatThread(alice, 'oauth-card', [
-      toolCall('oauth-1', 'secrets_request', { ...mailRequest, name: 'calendar-oauth', kind: 'oauth' }),
+      toolCall('oauth-1', 'secrets_request', {
+        ...mailRequest,
+        name: 'calendar-oauth',
+        kind: 'oauth',
+        oauth: {
+          authorizeUrl: 'https://auth.example.com/authorize',
+          tokenUrl: 'https://auth.example.com/token',
+          scopes: ['calendar'],
+          clientId: 'hector',
+        },
+      }),
       { deltas: ['ok'] },
     ]);
     const stream = await send(alice, threadId);

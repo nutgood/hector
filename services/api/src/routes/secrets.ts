@@ -88,6 +88,7 @@ function mapSecret(row: SecretRow): Secret {
     rotatedAt: row.rotatedAt?.toISOString() ?? null,
     lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
     revokedAt: row.revokedAt?.toISOString() ?? null,
+    needsReconnect: row.needsReconnect,
   };
 }
 
@@ -121,7 +122,7 @@ function requestedMaterial(request: SecretRequest, body: AnswerSecretRequest): S
   return material;
 }
 
-async function pendingSecretRequest(deps: Deps, auth: UserContext, approvalId: string): Promise<SecretRequest> {
+export async function pendingSecretRequest(deps: Deps, auth: UserContext, approvalId: string): Promise<SecretRequest> {
   const rows = await withUser(deps.db.app, auth, (tx) =>
     tx
       .select({

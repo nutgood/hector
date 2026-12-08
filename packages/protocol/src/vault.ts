@@ -41,6 +41,27 @@ export function isHttpsHelpUrl(value: string): boolean {
 
 export const HelpUrl = z.string().max(2048).refine(isHttpsHelpUrl, { error: 'must be an https URL' });
 
+export function isOAuthEndpointUrl(value: string): boolean {
+  if (!isHttpsHelpUrl(value)) return false;
+  const url = new URL(value);
+  return url.port === '' && url.hash === '' && isAllowedHostPattern(url.hostname) && !url.hostname.startsWith('*.');
+}
+
+export const OAuthEndpointUrl = z.string().max(2048).refine(isOAuthEndpointUrl, {
+  error: 'must be an https URL on a public hostname, without port, credentials or fragment',
+});
+
+const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]{1,200}$/;
+
+export const OAuthProvider = z.strictObject({
+  authorizeUrl: OAuthEndpointUrl,
+  tokenUrl: OAuthEndpointUrl,
+  scopes: z.array(z.string().regex(SCOPE_TOKEN)).max(50),
+  clientId: z.string().regex(/^[\x20-\x7E]{1,512}$/),
+  clientSecretName: SecretName.optional(),
+});
+export type OAuthProvider = z.infer<typeof OAuthProvider>;
+
 export const SecretField = z.object({ name: SecretFieldName, label: NameString, secret: z.boolean() });
 export type SecretField = z.infer<typeof SecretField>;
 
@@ -53,10 +74,14 @@ export const SecretRequest = z
     fields: z.array(SecretField).min(1).max(20).optional(),
     helpUrl: HelpUrl.optional(),
     integration: IntegrationName.optional(),
+    oauth: OAuthProvider.optional(),
   })
   .superRefine((value, ctx) => {
     if ((value.kind === 'fields') !== (value.fields !== undefined)) {
       ctx.addIssue({ code: 'custom', path: ['fields'], message: 'fields is required for kind fields only' });
+    }
+    if ((value.kind === 'oauth') !== (value.oauth !== undefined)) {
+      ctx.addIssue({ code: 'custom', path: ['oauth'], message: 'oauth is required for kind oauth only' });
     }
     const names = value.fields?.map((field) => field.name) ?? [];
     if (new Set(names).size !== names.length) {
@@ -104,6 +129,7 @@ export const Secret = z.object({
   rotatedAt: Timestamp.nullable(),
   lastUsedAt: Timestamp.nullable(),
   revokedAt: Timestamp.nullable(),
+  needsReconnect: z.boolean(),
 });
 export type Secret = z.infer<typeof Secret>;
 
@@ -118,3 +144,13 @@ export type SecretNameParam = z.infer<typeof SecretNameParam>;
 
 export const SecretRequestParam = z.strictObject({ approvalId: z.uuid() });
 export type SecretRequestParam = z.infer<typeof SecretRequestParam>;
+
+export const OAuthStartQuery = z.strictObject({ approval: z.uuid() });
+export type OAuthStartQuery = z.infer<typeof OAuthStartQuery>;
+
+export const OAuthCallbackQuery = z.object({
+  code: z.string().min(1).max(4096).optional(),
+  state: z.string().min(1).max(256).optional(),
+  error: z.string().max(256).optional(),
+});
+export type OAuthCallbackQuery = z.infer<typeof OAuthCallbackQuery>;

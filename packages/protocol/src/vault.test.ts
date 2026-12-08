@@ -66,10 +66,44 @@ for (const [name, tc] of Object.entries(names)) {
 
 const base = { name: 'mail', purpose: 'Read your calendar', allowedHosts: ['caldav.fastmail.com'] };
 const field = { name: 'username', label: 'Username', secret: false };
+const oauth = {
+  authorizeUrl: 'https://auth.example.com/authorize',
+  tokenUrl: 'https://auth.example.com/token',
+  scopes: ['calendar.read'],
+  clientId: 'hector-client',
+};
 
 const requests: Record<string, { input: unknown; valid: boolean }> = {
   password: { input: { ...base, kind: 'password' }, valid: true },
-  oauth: { input: { ...base, kind: 'oauth', integration: 'fastmail-calendar' }, valid: true },
+  oauth: { input: { ...base, kind: 'oauth', integration: 'fastmail-calendar', oauth }, valid: true },
+  'oauth with client secret name': {
+    input: { ...base, kind: 'oauth', oauth: { ...oauth, clientSecretName: 'calendar-client' } },
+    valid: true,
+  },
+  'oauth kind without provider': { input: { ...base, kind: 'oauth' }, valid: false },
+  'provider on a password': { input: { ...base, kind: 'password', oauth }, valid: false },
+  'http token url': {
+    input: { ...base, kind: 'oauth', oauth: { ...oauth, tokenUrl: 'http://auth.example.com/token' } },
+    valid: false,
+  },
+  'http authorize url': {
+    input: { ...base, kind: 'oauth', oauth: { ...oauth, authorizeUrl: 'http://auth.example.com/authorize' } },
+    valid: false,
+  },
+  'ip token url': {
+    input: { ...base, kind: 'oauth', oauth: { ...oauth, tokenUrl: 'https://10.0.0.5/token' } },
+    valid: false,
+  },
+  'localhost token url': {
+    input: { ...base, kind: 'oauth', oauth: { ...oauth, tokenUrl: 'https://localhost/token' } },
+    valid: false,
+  },
+  'token url with port': {
+    input: { ...base, kind: 'oauth', oauth: { ...oauth, tokenUrl: 'https://auth.example.com:8443/token' } },
+    valid: false,
+  },
+  'scope with a space': { input: { ...base, kind: 'oauth', oauth: { ...oauth, scopes: ['a b'] } }, valid: false },
+  'unknown provider key': { input: { ...base, kind: 'oauth', oauth: { ...oauth, extra: 1 } }, valid: false },
   fields: { input: { ...base, kind: 'fields', fields: [field] }, valid: true },
   'fields kind without fields': { input: { ...base, kind: 'fields' }, valid: false },
   'fields on a password': { input: { ...base, kind: 'password', fields: [field] }, valid: false },

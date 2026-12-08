@@ -62,7 +62,10 @@ function collapseWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-async function readCappedBody(response: Response, maxBytes: number): Promise<{ body: string; truncated: boolean }> {
+export async function readCappedBody(
+  response: Response,
+  maxBytes: number,
+): Promise<{ body: string; truncated: boolean }> {
   if (response.body === null) {
     return { body: '', truncated: false };
   }

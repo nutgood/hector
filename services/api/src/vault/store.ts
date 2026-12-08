@@ -22,6 +22,7 @@ export const secretColumns = {
   rotatedAt: secrets.rotatedAt,
   lastUsedAt: secrets.lastUsedAt,
   revokedAt: secrets.revokedAt,
+  needsReconnect: secrets.needsReconnect,
 };
 
 export interface StoreSecretInput {
@@ -70,9 +71,14 @@ function decodeMaterial(kind: string, plaintext: string): SecretMaterial {
   return { fields: Object.fromEntries(Object.entries(parsed)) };
 }
 
-function materialStrings(material: SecretMaterial): string[] {
+const OAUTH_TOKEN_FIELDS = ['access_token', 'refresh_token'];
+
+function materialStrings(kind: string, material: SecretMaterial): string[] {
   if ('value' in material) return [material.value];
-  return Object.values(material.fields).filter((entry): entry is string => typeof entry === 'string');
+  const entries = Object.entries(material.fields).filter(
+    ([key]) => kind !== 'oauth' || OAUTH_TOKEN_FIELDS.includes(key),
+  );
+  return entries.map(([, entry]) => entry).filter((entry): entry is string => typeof entry === 'string');
 }
 
 async function upsertSecret(deps: Deps, tx: Tx, input: StoreSecretInput, now: Date): Promise<StoredSecret> {
@@ -109,6 +115,7 @@ async function upsertSecret(deps: Deps, tx: Tx, input: StoreSecretInput, now: Da
       integrations: [...new Set([...current.integrations, ...input.integrations])],
       rotatedAt: now,
       revokedAt: null,
+      needsReconnect: false,
     })
     .where(eq(secrets.id, current.id))
     .returning(secretColumns);
@@ -194,7 +201,7 @@ export async function loadRedactor(deps: Deps, ownerId: string): Promise<Redacto
   for (const row of rows) {
     if (row.valueEnc === null) continue;
     const material = decodeMaterial(row.kind, await open(row.valueEnc, deps.secretKey));
-    entries.push({ handle: secretHandle(row.name), values: materialStrings(material) });
+    entries.push({ handle: secretHandle(row.name), values: materialStrings(row.kind, material) });
   }
   return createRedactor(entries);
 }

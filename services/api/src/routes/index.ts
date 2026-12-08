@@ -18,6 +18,7 @@ import { meRouteSpecs, meRoutes } from './me';
 import { meCredentialRouteSpecs, meCredentialRoutes } from './me-credentials';
 import { memoryRouteSpecs, memoryRoutes } from './memory';
 import { modelsRouteSpecs, modelsRoutes } from './models';
+import { oauthRouteSpecs, oauthRoutes } from './oauth';
 import { providersRouteSpecs, providersRoutes } from './providers';
 import { runnersRouteSpecs, runnersRoutes } from './runners';
 import { secretsRouteSpecs, secretsRoutes } from './secrets';
@@ -53,6 +54,7 @@ export const routeSpecs: RouteSpec[] = [
   ...inboxRouteSpecs,
   ...jobsRouteSpecs,
   ...secretsRouteSpecs,
+  ...oauthRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -82,4 +84,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', inboxRoutes(deps));
   app.route('/', jobsRoutes(deps));
   app.route('/', secretsRoutes(deps));
+  app.route('/', oauthRoutes(deps));
 }

@@ -2,6 +2,7 @@ export {
   type FetchedPage,
   type FetchPageOptions,
   fetchPage,
+  readCappedBody,
   UnsupportedContentError,
   WebFetchError,
 } from './fetch-page';

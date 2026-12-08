@@ -112,6 +112,7 @@ test('every table in public has row level security enabled', async () => {
     'memory_versions',
     'messages',
     'native_codes',
+    'oauth_states',
     'passkeys',
     'providers',
     'push_targets',

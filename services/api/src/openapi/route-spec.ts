@@ -10,7 +10,7 @@ export interface RouteResponse {
   contentType?: string;
 }
 
-export type ResponseCode = 200 | 201 | 204 | 503;
+export type ResponseCode = 200 | 201 | 204 | 302 | 503;
 
 export interface RouteSpec {
   method: HttpMethod;
