@@ -38,7 +38,7 @@ versions pinned.
 | M2 Memory ✅ (2026-12-08; one codex review, 4 findings fixed) | [phase-02-memory.md](phase-02-memory.md) | Personal and household markdown memory with versions, hybrid recall, memory tools in a multi-step loop, Memory screen. |
 | M3 Runners & tools ✅ (2026-12-08; one codex review, 6 findings fixed) | [phase-03-runners.md](phase-03-runners.md) | Pair a Mac or Linux box, run shell/fs/MCP tools with trust and approvals, sandbox pods on k8s, local inference through a paired Mac, web search and fetch. |
 | M3.5 Browser | [phase-03b-browser.md](phase-03b-browser.md) | A dedicated per-person Chrome on runners driven by the agent, live view and takeover in the app, headless Chromium in sandboxes. |
-| M4 Inbox & scheduling | [phase-04-inbox.md](phase-04-inbox.md) | Scheduled jobs, watches and heartbeat post to an inbox. Content-free pushes, quiet hours, digests and feedback. |
+| M4 Inbox & scheduling (UI rated: codex ≥ 9 after polish) | [phase-04-inbox.md](phase-04-inbox.md) | Scheduled jobs, watches and heartbeat post to an inbox. Content-free pushes, quiet hours, digests and feedback. |
 | M4.5 Vault & self-extension | — | |
 | M5 Pursuits | — | |
 
