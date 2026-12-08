@@ -9,6 +9,7 @@ export * from './integrations';
 export * from './jobs';
 export * from './me';
 export * from './memory';
+export * from './providers-config';
 export * from './pursuits';
 export * from './runner';
 export * from './settings';
