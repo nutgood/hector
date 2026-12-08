@@ -5,6 +5,7 @@ import { createApi } from './api';
 import {
   fetchUnreadCount,
   fetchVapidPublicKey,
+  getInboxItem,
   type InboxStatus,
   listInbox,
   markAllRead,
@@ -88,10 +89,44 @@ test('patchInboxItem sends the patch and returns the item', async () => {
   });
 });
 
-test('openInboxItem marks the item read', async () => {
-  const { client, calls } = fakeClient(200, { item: { ...item, readAt: '2026-12-07T10:05:00.000Z' } });
-  expect((await openInboxItem(client, itemId)).readAt).not.toBeNull();
-  expect(calls[0]?.body).toEqual({ read: true });
+test('getInboxItem reads one item without changing it', async () => {
+  const { client, calls } = fakeClient(200, { item });
+  expect(await getInboxItem(client, itemId)).toEqual(item);
+  expect(calls).toEqual([{ url: `http://api.test/api/v1/inbox/${itemId}`, method: 'GET', body: null }]);
+});
+
+test('openInboxItem loads an unread item then marks it read', async () => {
+  const read = { ...item, readAt: '2026-12-07T10:05:00.000Z' };
+  const responses = [{ item }, { item: read }];
+  const calls: RecordedCall[] = [];
+  const client = createApi({
+    baseUrl: 'http://api.test',
+    mode: 'web',
+    tokenStore: { load: async () => null, save: async () => {} },
+    fetchImpl: async (input, init) => {
+      calls.push({
+        url: input,
+        method: init.method ?? 'GET',
+        body: typeof init.body === 'string' ? JSON.parse(init.body) : null,
+      });
+      return new Response(JSON.stringify(responses.shift()), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+  expect(await openInboxItem(client, itemId)).toEqual(read);
+  expect(calls.map((call) => [call.method, call.body])).toEqual([
+    ['GET', null],
+    ['PATCH', { read: true }],
+  ]);
+});
+
+test('openInboxItem leaves an already read item alone', async () => {
+  const read = { ...item, readAt: '2026-12-07T10:05:00.000Z' };
+  const { client, calls } = fakeClient(200, { item: read });
+  expect(await openInboxItem(client, itemId)).toEqual(read);
+  expect(calls.map((call) => call.method)).toEqual(['GET']);
 });
 
 test('openInboxItem surfaces a missing item', async () => {

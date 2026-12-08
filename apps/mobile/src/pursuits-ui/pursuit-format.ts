@@ -2,6 +2,8 @@ import type { Pursuit, PursuitSettings, PursuitStatus, PursuitUsage, Runner } fr
 
 const MINUTE_MS = 60_000;
 
+export const PURSUITS_PAUSED_NOTICE = 'paused by your admin · nothing new starts';
+
 export type PursuitTone = 'accent' | 'success' | 'danger' | 'ink3';
 
 const STATUS_TONES: Record<PursuitStatus, PursuitTone> = {

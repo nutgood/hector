@@ -28,8 +28,13 @@ export function patchInboxItem(client: Api, id: string, patch: InboxPatch): Prom
   return client.request(`/inbox/${id}`, 'PATCH', InboxItemResponse, patch).then((data) => data.item);
 }
 
-export function openInboxItem(client: Api, id: string): Promise<InboxItem> {
-  return patchInboxItem(client, id, { read: true });
+export function getInboxItem(client: Api, id: string): Promise<InboxItem> {
+  return client.request(`/inbox/${id}`, 'GET', InboxItemResponse).then((data) => data.item);
+}
+
+export async function openInboxItem(client: Api, id: string): Promise<InboxItem> {
+  const item = await getInboxItem(client, id);
+  return item.readAt === null ? patchInboxItem(client, id, { read: true }) : item;
 }
 
 export function markAllRead(client: Api): Promise<void> {

@@ -24,6 +24,7 @@ export function useColumnOverhang(): number {
 export interface SettingsPageProps {
   title: string;
   lede?: string;
+  notice?: string;
   action?: ReactNode;
   backLabel?: string;
   onBack?: () => void;
@@ -36,6 +37,7 @@ export interface SettingsPageProps {
 export function SettingsPage({
   title,
   lede,
+  notice,
   action,
   backLabel,
   onBack,
@@ -83,6 +85,11 @@ export function SettingsPage({
             {lede !== undefined ? (
               <Text variant="body" tone="ink2">
                 {lede}
+              </Text>
+            ) : null}
+            {notice !== undefined ? (
+              <Text variant="meta" tone="ink2">
+                {notice}
               </Text>
             ) : null}
             {action !== undefined ? <View style={{ marginTop: space.md }}>{action}</View> : null}

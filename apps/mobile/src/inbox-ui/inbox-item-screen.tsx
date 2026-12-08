@@ -8,7 +8,7 @@ import type {
 } from '@hector/protocol';
 import { useRouter } from 'expo-router';
 import { Download, File, FileImage, FileText, type LucideIcon, ThumbsDown, ThumbsUp } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
 import { decideApproval } from '../approvals-api';
@@ -213,10 +213,6 @@ export function InboxItemScreen({ id }: { id: string }) {
   const [item, setItem] = useState<InboxItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'archive' | InboxFeedback | null>(null);
-  const approvalKinds = useMemo(
-    () => new Map(pendingApprovals.map((approval) => [approval.id, approval.kind])),
-    [pendingApprovals],
-  );
   const [blocking, setBlocking] = useState<Approval | null>(null);
 
   useEffect(() => {
@@ -285,7 +281,7 @@ export function InboxItemScreen({ id }: { id: string }) {
     }
   }
 
-  const kind = item === null ? 'item' : kindLabel(item, approvalKinds);
+  const kind = item === null ? 'item' : kindLabel(item);
   const threadId = item?.threadId ?? null;
   const blocker = item?.priority === 'blocker';
 

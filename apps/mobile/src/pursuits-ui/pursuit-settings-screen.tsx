@@ -11,7 +11,7 @@ import { fetchModelChain } from '../settings-api';
 import { ChainEditor } from '../settings-ui/model-chain';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Ellipsis, Index, IndexRow, Section, Segmented, StatusDot, Switch, Text, useTheme, useToast } from '../ui';
-import { perDayText } from './pursuit-format';
+import { PURSUITS_PAUSED_NOTICE, perDayText } from './pursuit-format';
 
 const PER_DAY_MIN = 1;
 const PER_DAY_MAX = 10;
@@ -66,6 +66,7 @@ export function PursuitSettingsScreen() {
   const toast = useToast();
   const { me, models, runners } = useAppData();
   const [settings, setSettings] = useState<PursuitSettings | null>(null);
+  const [paused, setPaused] = useState(false);
   const [defaultChain, setDefaultChain] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [chainError, setChainError] = useState<string | null>(null);
@@ -73,7 +74,10 @@ export function PursuitSettingsScreen() {
 
   useEffect(() => {
     fetchUserSettings(api).then(
-      (loaded) => setSettings(loaded.pursuits),
+      (loaded) => {
+        setSettings(loaded.pursuits);
+        setPaused(loaded.pursuitsPaused);
+      },
       (cause: unknown) => setError(errorText(cause)),
     );
     fetchModelChain(api).then(setDefaultChain, () => undefined);
@@ -150,6 +154,11 @@ export function PursuitSettingsScreen() {
                 }
               />
             </Index>
+            {paused ? (
+              <Text variant="meta" tone="ink2">
+                {PURSUITS_PAUSED_NOTICE}
+              </Text>
+            ) : null}
             <Text variant="meta" tone="ink2">
               Turning this off starts no new ones. Pursuits already running finish; stop them from the Pursuits screen.
             </Text>

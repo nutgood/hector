@@ -1,26 +1,18 @@
-import type { ApprovalKind, AttachmentInfo, InboxItem } from '@hector/protocol';
+import type { AttachmentInfo, InboxItem } from '@hector/protocol';
 import { dateTime, fileSize } from '../chat-ui/format';
 
-function approvalKindOf(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): ApprovalKind | null {
+export function isTakeover(item: InboxItem): boolean {
+  return item.kind === 'approval' && item.approvalKind === 'takeover';
+}
+
+export function kindLabel(item: InboxItem): string {
   if (item.kind !== 'approval') {
-    return null;
+    return item.kind;
   }
-  if (item.approvalKind !== null) {
+  if (item.approvalKind === 'takeover' || item.approvalKind === 'install') {
     return item.approvalKind;
   }
-  return item.approvalId === null ? null : (approvalKinds?.get(item.approvalId) ?? null);
-}
-
-export function isTakeover(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
-  return approvalKindOf(item, approvalKinds) === 'takeover';
-}
-
-export function kindLabel(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): string {
-  const approvalKind = approvalKindOf(item, approvalKinds);
-  if (approvalKind === 'takeover' || approvalKind === 'install') {
-    return approvalKind;
-  }
-  return approvalKind === 'secret' ? 'credential' : item.kind;
+  return item.approvalKind === 'secret' ? 'credential' : item.kind;
 }
 
 export function needsYou(item: InboxItem): boolean {

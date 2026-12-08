@@ -1,6 +1,6 @@
-import type { ApprovalKind, InboxItem } from '@hector/protocol';
+import type { InboxItem } from '@hector/protocol';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
 import { useAppData } from '../chat-ui/app-data';
@@ -12,19 +12,9 @@ import { Button, Ellipsis, EmptyState, Index, IndexRow, Section, Segmented, Text
 import { kindLabel, mergeItems, splitInbox } from './inbox-format';
 import { UnreadMark } from './unread-mark';
 
-function InboxRow({
-  item,
-  approvalKinds,
-  now,
-  onOpen,
-}: {
-  item: InboxItem;
-  approvalKinds: ReadonlyMap<string, ApprovalKind>;
-  now: Date;
-  onOpen: () => void;
-}) {
+function InboxRow({ item, now, onOpen }: { item: InboxItem; now: Date; onOpen: () => void }) {
   const unread = item.readAt === null;
-  const kind = kindLabel(item, approvalKinds);
+  const kind = kindLabel(item);
   return (
     <IndexRow
       leading={<UnreadMark unread={unread} />}
@@ -43,17 +33,13 @@ export function InboxScreen() {
   const { space } = useTheme();
   const router = useRouter();
   const toast = useToast();
-  const { pendingApprovals, unreadCount, reloadUnread } = useAppData();
+  const { unreadCount, reloadUnread } = useAppData();
   const [status, setStatus] = useState<InboxStatus>('all');
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const approvalKinds = useMemo(
-    () => new Map(pendingApprovals.map((approval) => [approval.id, approval.kind])),
-    [pendingApprovals],
-  );
   const now = new Date();
 
   const load = useCallback(async (): Promise<void> => {
@@ -172,13 +158,7 @@ export function InboxScreen() {
             <Section ordinal="01" label="Needs you">
               <Index>
                 {blockers.map((item) => (
-                  <InboxRow
-                    key={item.id}
-                    item={item}
-                    approvalKinds={approvalKinds}
-                    now={now}
-                    onOpen={() => open(item)}
-                  />
+                  <InboxRow key={item.id} item={item} now={now} onOpen={() => open(item)} />
                 ))}
               </Index>
             </Section>
@@ -187,13 +167,7 @@ export function InboxScreen() {
             <Section ordinal={blockers.length > 0 ? '02' : '01'} label={status === 'unread' ? 'Unread' : 'Latest'}>
               <Index>
                 {rest.map((item) => (
-                  <InboxRow
-                    key={item.id}
-                    item={item}
-                    approvalKinds={approvalKinds}
-                    now={now}
-                    onOpen={() => open(item)}
-                  />
+                  <InboxRow key={item.id} item={item} now={now} onOpen={() => open(item)} />
                 ))}
               </Index>
             </Section>

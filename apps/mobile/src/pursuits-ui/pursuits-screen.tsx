@@ -10,7 +10,7 @@ import { PhoneHomeHeader } from '../chat-ui/phone-nav';
 import { listPursuits } from '../pursuits-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Button, Ellipsis, EmptyState, Index, Section, Text, useTheme } from '../ui';
-import { canStop, groupPursuits } from './pursuit-format';
+import { canStop, groupPursuits, PURSUITS_PAUSED_NOTICE } from './pursuit-format';
 import { PursuitRow } from './pursuit-row';
 import { useStopPursuit } from './use-stop-pursuit';
 
@@ -38,6 +38,7 @@ export function PursuitsScreen() {
   const { runners, reloadPursuits } = useAppData();
   const [pursuits, setPursuits] = useState<Pursuit[] | null>(null);
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const now = new Date();
 
@@ -54,7 +55,10 @@ export function PursuitsScreen() {
     useCallback(() => {
       void load();
       fetchUserSettings(api).then(
-        (settings) => setEnabled(settings.pursuits.enabled),
+        (settings) => {
+          setEnabled(settings.pursuits.enabled);
+          setPaused(settings.pursuitsPaused);
+        },
         () => undefined,
       );
       const timer = setInterval(() => void load(), POLL_MS);
@@ -83,6 +87,7 @@ export function PursuitsScreen() {
     <SettingsPage
       title="Pursuits"
       lede="Things Hector looks into on its own, from what it knows you care about. Each one ends with a result in your inbox."
+      notice={paused ? PURSUITS_PAUSED_NOTICE : undefined}
       phoneHeader={<PhoneHomeHeader current="pursuits" />}
       action={
         pursuits === null || pursuits.length === 0 ? undefined : (

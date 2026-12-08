@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { ApprovalKind, InboxItem } from '@hector/protocol';
+import type { InboxItem } from '@hector/protocol';
 import { relativeAge } from '../chat-ui/format';
 import {
   attachmentMeta,
@@ -51,31 +51,19 @@ const takeover: InboxItem = {
 };
 
 describe('kindLabel', () => {
-  const kinds = new Map<string, ApprovalKind>([
-    ['ap-1', 'tool'],
-    ['ap-3', 'takeover'],
-    ['ap-4', 'secret'],
-    ['ap-5', 'install'],
-  ]);
-  const cases: Record<string, { item: InboxItem; map?: ReadonlyMap<string, ApprovalKind>; expected: string }> = {
+  const cases: Record<string, { item: InboxItem; expected: string }> = {
     'a job keeps its kind': { item, expected: 'job' },
     'a digest keeps its kind': { item: { ...item, kind: 'digest' }, expected: 'digest' },
-    'a tool approval': { item: approval, map: kinds, expected: 'approval' },
+    'a tool approval': { item: { ...approval, approvalKind: 'tool' }, expected: 'approval' },
     'a takeover from the item approval kind': { item: takeover, expected: 'takeover' },
     'an install from the item approval kind': { item: { ...approval, approvalKind: 'install' }, expected: 'install' },
     'a credential request from the item approval kind': {
       item: { ...approval, approvalKind: 'secret' },
       expected: 'credential',
     },
-    'the item approval kind wins over the pending approvals': {
-      item: { ...approval, approvalId: 'ap-3', approvalKind: 'tool' },
-      map: kinds,
-      expected: 'approval',
-    },
-    'a takeover known only from the pending approvals': {
+    'an approval without a kind': {
       item: { ...approval, approvalId: 'ap-3', approvalKind: null },
-      map: kinds,
-      expected: 'takeover',
+      expected: 'approval',
     },
     'a title alone is not a takeover': {
       item: { ...approval, title: 'Needs you: sign in', approvalKind: null, approvalId: 'ap-9' },
@@ -83,7 +71,7 @@ describe('kindLabel', () => {
     },
   };
   for (const [name, tc] of Object.entries(cases)) {
-    test(name, () => expect(kindLabel(tc.item, tc.map)).toBe(tc.expected));
+    test(name, () => expect(kindLabel(tc.item)).toBe(tc.expected));
   }
   test('only approvals can be takeovers', () => {
     expect(isTakeover({ ...item, approvalKind: 'takeover' })).toBe(false);
