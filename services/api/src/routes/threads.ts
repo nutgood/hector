@@ -21,6 +21,7 @@ import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
+import { findUsableRunner } from '../tools/runner';
 import { splitModelId } from './models';
 
 export const threadsRouteSpecs = defineRoutes([
@@ -60,7 +61,7 @@ export const threadsRouteSpecs = defineRoutes([
     method: 'patch',
     path: '/api/v1/threads/:id',
     operationId: 'threadsUpdate',
-    summary: 'Update a thread title or model',
+    summary: 'Update a thread title, model, runner or working directory',
     tag: 'chat',
     auth: 'session',
     request: { params: IdParam, body: UpdateThreadRequest },
@@ -84,6 +85,8 @@ const threadColumns = {
   id: threads.id,
   title: threads.title,
   model: threads.model,
+  runnerId: threads.runnerId,
+  cwd: threads.cwd,
   createdAt: threads.createdAt,
   updatedAt: threads.updatedAt,
 };
@@ -105,6 +108,8 @@ type ThreadRow = {
   id: string;
   title: string;
   model: string | null;
+  runnerId: string | null;
+  cwd: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -127,6 +132,8 @@ function mapThread(row: ThreadRow): Thread {
     id: row.id,
     title: row.title,
     model: row.model,
+    runnerId: row.runnerId,
+    cwd: row.cwd,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -248,9 +255,16 @@ export function threadsRoutes(deps: Deps): Hono<AppEnv> {
     const actor = auth(c);
     const { id } = IdParam.parse(c.req.param());
     const body = await readJson(c, UpdateThreadRequest);
+    if (
+      body.runnerId !== undefined &&
+      body.runnerId !== null &&
+      (await findUsableRunner(deps, actor, body.runnerId)) === null
+    ) {
+      throw new HttpError(400, 'validation_failed', 'Runner is not available');
+    }
     const row = await withUser(deps.db.app, { userId: actor.userId, role: actor.role }, async (tx) => {
       const current = await selectThread(tx, id);
-      const patch: { title?: string; model?: string | null } = {};
+      const patch: { title?: string; model?: string | null; runnerId?: string | null; cwd?: string | null } = {};
       if (body.title !== undefined) {
         patch.title = body.title;
       }
@@ -260,6 +274,8 @@ export function threadsRoutes(deps: Deps): Hono<AppEnv> {
         }
         patch.model = body.model;
       }
+      if (body.runnerId !== undefined) patch.runnerId = body.runnerId;
+      if (body.cwd !== undefined) patch.cwd = body.cwd;
       if (Object.keys(patch).length === 0) {
         return current;
       }

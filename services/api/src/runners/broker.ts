@@ -5,7 +5,7 @@ import { type RunnerHello, RunnerMessage, RunnerRequest } from '@hector/protocol
 import type { Server, ServerWebSocket } from 'bun';
 import { z } from 'zod';
 import { tokenKind } from '../auth/tokens';
-import { findActiveRunnerByToken, recordHello, touchRunner } from './store';
+import { findActiveRunnerByToken, isRunnerActive, recordHello, touchRunner } from './store';
 
 export const MAX_RUNNER_FRAME_BYTES = 1024 * 1024;
 export const CLOSE_REPLACED = 4409;
@@ -15,6 +15,8 @@ export const CLOSE_PROTOCOL = 4400;
 const CLOSE_SHUTDOWN = 1001;
 const CLOSE_INTERNAL = 1011;
 const WS_IDLE_TIMEOUT_SEC = 120;
+const DEFAULT_RPC_TIMEOUT_MS = 120_000;
+const RPC_TIMEOUT_MARGIN_MS = 30_000;
 
 export interface BrokerOptions {
   db: Db;
@@ -25,6 +27,7 @@ export interface BrokerOptions {
   pingIntervalMs?: number;
   pongTimeoutMs?: number;
   lastSeenIntervalMs?: number;
+  rpcTimeoutMarginMs?: number;
 }
 
 export interface RunningBroker {
@@ -67,14 +70,12 @@ function digest(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
 }
 
+function errorFrame(id: string, code: string, message: string): string {
+  return JSON.stringify({ v: 1, type: 'result', id, ok: false, error: { code, message } });
+}
+
 function unavailableFrame(id: string): string {
-  return JSON.stringify({
-    v: 1,
-    type: 'result',
-    id,
-    ok: false,
-    error: { code: 'runner_unavailable', message: 'Runner disconnected' },
-  });
+  return errorFrame(id, 'runner_unavailable', 'Runner disconnected');
 }
 
 export function startBroker(opts: BrokerOptions): RunningBroker {
@@ -82,6 +83,7 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
   const pingIntervalMs = opts.pingIntervalMs ?? 30_000;
   const pongTimeoutMs = opts.pongTimeoutMs ?? 90_000;
   const lastSeenIntervalMs = opts.lastSeenIntervalMs ?? 60_000;
+  const rpcTimeoutMarginMs = opts.rpcTimeoutMarginMs ?? RPC_TIMEOUT_MARGIN_MS;
   const internalDigest = digest(opts.internalToken);
   const connections = new Map<string, Connection>();
   const bySocket = new WeakMap<RunnerSocket, Connection>();
@@ -193,10 +195,16 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     const conn = connections.get(runnerId);
     if (conn === undefined || !conn.ready) return failure(503, 'runner_unavailable', 'Runner is not connected');
     if (conn.pending.has(request.id)) return failure(409, 'duplicate_request', 'Request id is already in flight');
+    if (!(await isRunnerActive(db, runnerId))) {
+      conn.socket.close(CLOSE_REVOKED, 'revoked');
+      return failure(403, 'runner_revoked', 'Runner is revoked');
+    }
     const encoder = new TextEncoder();
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     let open = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finishStream = (): void => {
+      clearTimeout(timer);
       if (!open) return;
       open = false;
       streamController?.close();
@@ -206,11 +214,20 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
       streamController?.enqueue(encoder.encode(`${frame}\n`));
       if (last) finishStream();
     };
+    const cancelOnRunner = (): void => {
+      conn.socket.send(JSON.stringify({ v: 1, type: 'cancel', id: crypto.randomUUID(), targetId: request.id }));
+    };
     const abandon = (): void => {
       if (conn.pending.get(request.id) !== deliver) return;
       conn.pending.delete(request.id);
       finishStream();
-      conn.socket.send(JSON.stringify({ v: 1, type: 'cancel', id: crypto.randomUUID(), targetId: request.id }));
+      cancelOnRunner();
+    };
+    const expire = (): void => {
+      if (conn.pending.get(request.id) !== deliver) return;
+      conn.pending.delete(request.id);
+      deliver(errorFrame(request.id, 'timeout', 'Runner did not answer in time'), true);
+      cancelOnRunner();
     };
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -223,6 +240,10 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     });
     conn.pending.set(request.id, deliver);
     req.signal.addEventListener('abort', abandon, { once: true });
+    timer = setTimeout(
+      expire,
+      (request.type === 'exec' ? request.timeoutMs : DEFAULT_RPC_TIMEOUT_MS) + rpcTimeoutMarginMs,
+    );
     if (conn.socket.send(JSON.stringify(request)) === 0) {
       conn.pending.delete(request.id);
       deliver(unavailableFrame(request.id), true);

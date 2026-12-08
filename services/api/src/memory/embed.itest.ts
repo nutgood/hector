@@ -104,7 +104,7 @@ test('agent writes are embedded and recall falls back when embeddings fail', asy
   const tool = memoryTools.find((item) => item.spec.name === 'memory_write');
   if (!tool) throw new Error('Missing memory tool');
   const result = await tool.execute(
-    { deps: ctx.deps, auth },
+    { deps: ctx.deps, auth, callId: 'call-1', signal: new AbortController().signal, emit: () => undefined },
     {
       scope: 'personal',
       path: 'moon.md',

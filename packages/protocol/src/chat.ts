@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApprovalOutcome, ApprovalRunner, ToolTier } from './approvals';
 import { list, NameString, Timestamp } from './common';
 
 export const ProviderKind = z.enum(['openai_compatible', 'openai', 'anthropic']);
@@ -94,10 +95,19 @@ export type ModelChainRequest = z.infer<typeof ModelChainRequest>;
 export const ThreadTitle = z.string().trim().min(1).max(200);
 export type ThreadTitle = z.infer<typeof ThreadTitle>;
 
+export const AbsolutePath = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine((value) => value.startsWith('/'), { message: 'must be an absolute path' });
+export type AbsolutePath = z.infer<typeof AbsolutePath>;
+
 export const Thread = z.object({
   id: z.uuid(),
   title: ThreadTitle,
   model: ModelId.nullable(),
+  runnerId: z.uuid().nullable().optional(),
+  cwd: z.string().nullable().optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -171,6 +181,8 @@ export type CreateThreadRequest = z.infer<typeof CreateThreadRequest>;
 export const UpdateThreadRequest = z.strictObject({
   title: ThreadTitle.optional(),
   model: ModelId.nullable().optional(),
+  runnerId: z.uuid().nullable().optional(),
+  cwd: AbsolutePath.nullable().optional(),
 });
 export type UpdateThreadRequest = z.infer<typeof UpdateThreadRequest>;
 
@@ -198,6 +210,17 @@ export const StreamEvent = z.discriminatedUnion('type', [
     output: z.unknown(),
     isError: z.boolean(),
   }),
+  z.object({ type: z.literal('tool-output'), id: z.string(), stream: z.enum(['stdout', 'stderr']), data: z.string() }),
+  z.object({
+    type: z.literal('approval-request'),
+    approvalId: z.uuid(),
+    tool: z.string(),
+    input: z.unknown(),
+    tier: ToolTier,
+    tainted: z.boolean(),
+    runner: ApprovalRunner.nullable(),
+  }),
+  z.object({ type: z.literal('approval-resolved'), approvalId: z.uuid(), decision: ApprovalOutcome }),
   z.object({ type: z.literal('finish'), model: z.string(), usage: TokenUsage }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);

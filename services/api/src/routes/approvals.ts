@@ -1,0 +1,107 @@
+import { HttpError } from '@hector/core';
+import { and, approvals, desc, eq, gt, type SQL, withUser } from '@hector/db';
+import {
+  type Approval,
+  ApprovalDecisionRequest,
+  ApprovalList,
+  ApprovalListQuery,
+  ApprovalResponse,
+  ApprovalStatus,
+  IdParam,
+} from '@hector/protocol';
+import { Hono } from 'hono';
+import { requireSession } from '../auth/require-session';
+import type { Deps } from '../deps';
+import type { AppEnv } from '../http/env';
+import { readJson, readQuery } from '../http/validate';
+import { defineRoutes } from '../openapi/route-spec';
+import { openApprovalWhere, pendingCutoff } from '../tools/approvals';
+
+export const approvalsRouteSpecs = defineRoutes([
+  {
+    method: 'get',
+    path: '/api/v1/approvals',
+    operationId: 'approvalsList',
+    summary: 'List the current user tool approvals, newest first',
+    tag: 'approvals',
+    auth: 'session',
+    request: { query: ApprovalListQuery },
+    responses: { 200: { description: 'Approvals', schema: ApprovalList } },
+    errors: [400, 401],
+  },
+  {
+    method: 'post',
+    path: '/api/v1/approvals/:id',
+    operationId: 'approvalsDecide',
+    summary: 'Approve or deny a pending tool call',
+    tag: 'approvals',
+    auth: 'session',
+    request: { params: IdParam, body: ApprovalDecisionRequest },
+    responses: { 200: { description: 'The decided approval', schema: ApprovalResponse } },
+    errors: [400, 401, 404, 409],
+  },
+]);
+
+const LIST_LIMIT = 100;
+
+function mapApproval(row: typeof approvals.$inferSelect): Approval {
+  return {
+    id: row.id,
+    threadId: row.threadId,
+    messageId: row.messageId,
+    tool: row.tool,
+    input: row.input,
+    runnerId: row.runnerId,
+    tier: row.tier,
+    tainted: row.tainted,
+    status: ApprovalStatus.parse(row.status),
+    createdAt: row.createdAt.toISOString(),
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+  };
+}
+
+export function approvalsRoutes(deps: Deps): Hono<AppEnv> {
+  const routes = new Hono<AppEnv>();
+  routes.use('/api/v1/approvals', requireSession(deps));
+  routes.use('/api/v1/approvals/:id', requireSession(deps));
+
+  routes.get('/api/v1/approvals', async (c) => {
+    const auth = c.var.auth;
+    if (auth === undefined) throw new HttpError(401, 'unauthorized', 'Authentication required');
+    const { status } = readQuery(c, ApprovalListQuery);
+    const filters: SQL[] = [];
+    if (status !== undefined) filters.push(eq(approvals.status, status));
+    if (status === 'pending') filters.push(gt(approvals.createdAt, pendingCutoff(deps)));
+    const rows = await withUser(deps.db.app, auth, (tx) =>
+      tx
+        .select()
+        .from(approvals)
+        .where(and(...filters))
+        .orderBy(desc(approvals.createdAt))
+        .limit(LIST_LIMIT),
+    );
+    return c.json(ApprovalList.parse({ items: rows.map(mapApproval) }));
+  });
+
+  routes.post('/api/v1/approvals/:id', async (c) => {
+    const auth = c.var.auth;
+    if (auth === undefined) throw new HttpError(401, 'unauthorized', 'Authentication required');
+    const { id } = IdParam.parse(c.req.param());
+    const { decision } = await readJson(c, ApprovalDecisionRequest);
+    const row = await withUser(deps.db.app, auth, async (tx) => {
+      const updated = await tx
+        .update(approvals)
+        .set({ status: decision === 'approve' ? 'approved' : 'denied', decidedAt: deps.clock.now() })
+        .where(openApprovalWhere(deps, id))
+        .returning();
+      if (updated[0] !== undefined) return updated[0];
+      const existing = await tx.select({ id: approvals.id }).from(approvals).where(eq(approvals.id, id)).limit(1);
+      if (existing.length === 0) throw new HttpError(404, 'not_found', 'Approval not found');
+      throw new HttpError(409, 'conflict', 'Approval is already decided');
+    });
+    deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId: id });
+    return c.json(ApprovalResponse.parse({ approval: mapApproval(row) }));
+  });
+
+  return routes;
+}

@@ -14,6 +14,7 @@ export interface WsConnection {
 export interface WsHub {
   size(): number;
   closeAll(code: number, reason: string): void;
+  sendToUser(userId: string, frame: unknown): void;
 }
 
 export type LiveWsHub = WsHub & { add(ws: WsConnection): void; remove(ws: WsConnection): void };
@@ -33,6 +34,12 @@ export function createWsHub(): LiveWsHub {
     closeAll(code, reason) {
       for (const ws of [...connections]) {
         ws.close(code, reason);
+      }
+    },
+    sendToUser(userId, frame) {
+      const data = JSON.stringify(frame);
+      for (const ws of connections) {
+        if (ws.session.userId === userId) ws.send(data);
       }
     },
   };

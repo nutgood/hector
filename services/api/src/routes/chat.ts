@@ -20,8 +20,11 @@ import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
+import { loadToolSettings } from '../settings/instance';
 import { memoryTools } from '../tools/memory';
-import { executeTool } from '../tools/registry';
+import { createToolExecutor, type ToolDefinition, type TurnToolSetup } from '../tools/registry';
+import { loadRunnerTools, type RunnerBinding } from '../tools/runner';
+import { webTools } from '../tools/web';
 import { chainFromSettings, splitModelId } from './models';
 
 export const chatRouteSpecs = defineRoutes([
@@ -67,6 +70,8 @@ interface TurnPlan {
   threadModel: string | null;
   userChain: string[];
   setTitle: string | null;
+  runner: RunnerBinding;
+  bypassApprovals: boolean;
 }
 
 const historyColumns = {
@@ -157,7 +162,7 @@ function modelConfigs(configs: Map<string, ProviderRuntimeConfig>): Map<string, 
 async function planTurn(deps: Deps, auth: AuthContext, threadId: string, body: SendMessageRequest): Promise<TurnPlan> {
   return withUser(deps.db.app, dbCtx(auth), async (tx) => {
     const threadRows = await tx
-      .select({ title: threads.title, model: threads.model })
+      .select({ title: threads.title, model: threads.model, runnerId: threads.runnerId, cwd: threads.cwd })
       .from(threads)
       .where(eq(threads.id, threadId))
       .limit(1);
@@ -186,6 +191,8 @@ async function planTurn(deps: Deps, auth: AuthContext, threadId: string, body: S
       threadModel: thread.model,
       userChain: chainFromSettings(userRow.settings),
       setTitle: thread.title === NEW_THREAD_TITLE && title !== '' ? title.slice(0, TITLE_MAX_LENGTH) : null,
+      runner: { runnerId: thread.runnerId, cwd: thread.cwd },
+      bypassApprovals: userRow.settings.bypassApprovals === true,
     };
   });
 }
@@ -402,6 +409,20 @@ function clientToolOutput(output: unknown): unknown {
   return truncated;
 }
 
+async function loadTurnTools(
+  deps: Deps,
+  auth: AuthContext,
+  plan: TurnPlan,
+): Promise<Omit<TurnToolSetup, 'threadId' | 'messageId'>> {
+  const settings = await loadToolSettings(deps, auth);
+  const definitions: ToolDefinition[] = [
+    ...memoryTools,
+    ...webTools(deps, settings.webSearch),
+    ...(await loadRunnerTools(deps, auth, plan.runner)),
+  ];
+  return { definitions, toolPolicy: settings.toolPolicy, bypassApprovals: plan.bypassApprovals };
+}
+
 interface RunTurnArgs {
   deps: Deps;
   auth: AuthContext;
@@ -414,6 +435,7 @@ interface RunTurnArgs {
   setTitle: string | null;
   slot: TurnSlot;
   queue: EventQueue;
+  tools: Omit<TurnToolSetup, 'threadId' | 'messageId'>;
 }
 
 async function runTurn(args: RunTurnArgs): Promise<void> {
@@ -434,8 +456,13 @@ async function runTurn(args: RunTurnArgs): Promise<void> {
       providers: modelConfigs(args.providers),
       system,
       messages: args.history,
-      tools: memoryTools.map((tool) => tool.spec),
-      executeTool: (call) => executeTool(memoryTools, { deps, auth }, call),
+      tools: args.tools.definitions.map((tool) => tool.spec),
+      executeTool: createToolExecutor(
+        deps,
+        auth,
+        { ...args.tools, threadId: args.threadId, messageId: args.assistantId },
+        { signal: slot.controller.signal, emit: (event) => queue.push(event) },
+      ),
       maxSteps: deps.config.maxToolSteps,
       signal: slot.controller.signal,
       onProviderError: (info) =>
@@ -516,6 +543,7 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
     if (chain.length === 0) {
       throw new HttpError(400, 'bad_request', 'No model configured');
     }
+    const tools = await loadTurnTools(deps, auth, plan);
     const slot = beginTurn(auth.userId, threadId);
     if (slot === null) {
       throw new HttpError(429, 'rate_limited', 'Too many concurrent chat turns');
@@ -535,6 +563,7 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
         setTitle: plan.setTitle,
         slot,
         queue,
+        tools,
       }).catch(async (err: unknown) => {
         await markTurnCrashed({ deps, auth, threadId, assistantId: started.assistantId, err });
         queue.close();

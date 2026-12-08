@@ -20,6 +20,7 @@ import { sweepEmbeddings } from './memory/embed-sweep';
 import { startBroker } from './runners/broker';
 import { createBrokerClient } from './runners/broker-client';
 import { createWsRuntime, startServer } from './server';
+import { createWsHub } from './ws/hub';
 
 const usage = 'usage: hector-server [serve|broker|migrate|admin]';
 const TURN_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -47,6 +48,7 @@ async function serve(config: Config): Promise<void> {
   const secretKey = await importSecretKey(config.secretKey);
   const logger = createLogger(config);
   const pools = createPools({ appUrl, authUrl, max: config.dbPoolMax });
+  const hub = createWsHub();
   const deps: Deps = {
     config,
     logger,
@@ -57,8 +59,9 @@ async function serve(config: Config): Promise<void> {
     rateLimiter: createPgRateLimiter(pools.auth, systemClock),
     secretKey,
     broker,
+    wsHub: hub,
   };
-  const ws = createWsRuntime();
+  const ws = createWsRuntime({ hub });
   const app = createApp(deps, {
     peerAddress: (c) => getConnInfo(c).remote.address ?? '',
     ws: ws.options,

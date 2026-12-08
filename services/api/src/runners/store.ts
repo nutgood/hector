@@ -141,3 +141,12 @@ export async function touchRunner(db: Db, runnerId: string, now: Date): Promise<
     .returning({ id: runners.id });
   return rows.length > 0;
 }
+
+export async function isRunnerActive(db: Db, runnerId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(and(eq(runners.id, runnerId), isNull(runners.revokedAt)))
+    .limit(1);
+  return rows.length > 0;
+}

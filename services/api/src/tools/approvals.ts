@@ -1,0 +1,129 @@
+import { and, approvals, eq, gt, type Tx, withUser } from '@hector/db';
+import type { ApprovalOutcome, ApprovalRunner, StreamEvent } from '@hector/protocol';
+import type { ApprovalTiming, Deps } from '../deps';
+import type { AuthContext } from '../http/env';
+import type { Tier } from './policy';
+
+export const defaultApprovalTiming: ApprovalTiming = { pollMs: 1000, timeoutMs: 15 * 60 * 1000 };
+
+export interface ApprovalAsk {
+  threadId: string;
+  messageId: string;
+  tool: string;
+  input: unknown;
+  tier: Tier;
+  tainted: boolean;
+  runner: ApprovalRunner | null;
+}
+
+export type ApprovalWait = ApprovalOutcome | 'cancelled';
+
+export function approvalTiming(deps: Deps): ApprovalTiming {
+  return deps.approvalTiming ?? defaultApprovalTiming;
+}
+
+export function pendingCutoff(deps: Deps): Date {
+  return new Date(deps.clock.now().getTime() - approvalTiming(deps).timeoutMs);
+}
+
+export function openApprovalWhere(deps: Deps, id: string) {
+  return and(eq(approvals.id, id), eq(approvals.status, 'pending'), gt(approvals.createdAt, pendingCutoff(deps)));
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+function settledStatus(status: string): ApprovalOutcome | null {
+  return status === 'approved' || status === 'denied' || status === 'expired' ? status : null;
+}
+
+async function readStatus(tx: Tx, id: string): Promise<ApprovalOutcome | null> {
+  const rows = await tx.select({ status: approvals.status }).from(approvals).where(eq(approvals.id, id)).limit(1);
+  const row = rows[0];
+  return row === undefined ? 'expired' : settledStatus(row.status);
+}
+
+async function expire(deps: Deps, auth: AuthContext, id: string): Promise<ApprovalOutcome> {
+  return withUser(deps.db.app, auth, async (tx) => {
+    await tx
+      .update(approvals)
+      .set({ status: 'expired', decidedAt: deps.clock.now() })
+      .where(and(eq(approvals.id, id), eq(approvals.status, 'pending')));
+    return (await readStatus(tx, id)) ?? 'expired';
+  });
+}
+
+async function insertApproval(deps: Deps, auth: AuthContext, ask: ApprovalAsk, createdAt: Date): Promise<string> {
+  const rows = await withUser(deps.db.app, auth, (tx) =>
+    tx
+      .insert(approvals)
+      .values({
+        userId: auth.userId,
+        threadId: ask.threadId,
+        messageId: ask.messageId,
+        tool: ask.tool,
+        input: ask.input,
+        runnerId: ask.runner?.id ?? null,
+        tier: ask.tier,
+        tainted: ask.tainted,
+        createdAt,
+      })
+      .returning({ id: approvals.id }),
+  );
+  const row = rows[0];
+  if (row === undefined) throw new Error('approval insert returned no row');
+  return row.id;
+}
+
+async function waitForDecision(
+  deps: Deps,
+  auth: AuthContext,
+  id: string,
+  createdAt: Date,
+  signal: AbortSignal,
+): Promise<ApprovalWait> {
+  const timing = approvalTiming(deps);
+  for (;;) {
+    if (signal.aborted) {
+      await expire(deps, auth, id);
+      return 'cancelled';
+    }
+    const status = await withUser(deps.db.app, auth, (tx) => readStatus(tx, id));
+    if (status !== null) return status;
+    if (deps.clock.now().getTime() - createdAt.getTime() >= timing.timeoutMs) return expire(deps, auth, id);
+    await abortableSleep(timing.pollMs, signal);
+  }
+}
+
+export async function requestApproval(
+  deps: Deps,
+  auth: AuthContext,
+  ask: ApprovalAsk,
+  opts: { signal: AbortSignal; emit(event: StreamEvent): void },
+): Promise<ApprovalWait> {
+  const createdAt = deps.clock.now();
+  const approvalId = await insertApproval(deps, auth, ask, createdAt);
+  opts.emit({
+    type: 'approval-request',
+    approvalId,
+    tool: ask.tool,
+    input: ask.input,
+    tier: ask.tier,
+    tainted: ask.tainted,
+    runner: ask.runner,
+  });
+  deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId });
+  const outcome = await waitForDecision(deps, auth, approvalId, createdAt, opts.signal);
+  opts.emit({ type: 'approval-resolved', approvalId, decision: outcome === 'cancelled' ? 'expired' : outcome });
+  deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId });
+  return outcome;
+}

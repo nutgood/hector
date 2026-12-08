@@ -3,6 +3,7 @@ import type { Deps } from '../deps';
 import type { AppEnv } from '../http/env';
 import type { RouteSpec } from '../openapi/route-spec';
 import { adminRouteSpecs, adminRoutes } from './admin';
+import { approvalsRouteSpecs, approvalsRoutes } from './approvals';
 import { attachmentsRouteSpecs, attachmentsRoutes } from './attachments';
 import { auditRouteSpecs, auditRoutes } from './audit';
 import { authFlowRouteSpecs, authFlowRoutes } from './auth-flows';
@@ -43,6 +44,7 @@ export const routeSpecs: RouteSpec[] = [
   ...memoryRouteSpecs,
   ...settingsRouteSpecs,
   ...runnersRouteSpecs,
+  ...approvalsRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -67,4 +69,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', memoryRoutes(deps));
   app.route('/', settingsRoutes(deps));
   app.route('/', runnersRoutes(deps));
+  app.route('/', approvalsRoutes(deps));
 }

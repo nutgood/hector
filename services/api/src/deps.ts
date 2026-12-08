@@ -4,6 +4,18 @@ import type { AuditWriter } from './audit';
 import type { PgRateLimiter } from './auth/rate-limit';
 import type { Readiness } from './http/readiness';
 import type { BrokerClient } from './runners/broker-client';
+import type { HostResolver } from './web';
+import type { WsHub } from './ws/hub';
+
+export interface ApprovalTiming {
+  pollMs: number;
+  timeoutMs: number;
+}
+
+export interface WebOverrides {
+  fetch?: typeof fetch;
+  resolver?: HostResolver;
+}
 
 export interface Deps {
   config: Config;
@@ -15,4 +27,7 @@ export interface Deps {
   rateLimiter: PgRateLimiter;
   secretKey: CryptoKey;
   broker: BrokerClient;
+  wsHub: WsHub;
+  approvalTiming?: ApprovalTiming;
+  web?: WebOverrides;
 }

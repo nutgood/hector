@@ -5,7 +5,7 @@ import type { Deps } from './deps';
 import type { AppEnv } from './http/env';
 import type { WsRouteOptions } from './routes/ws';
 import { MAX_WS_MESSAGE_BYTES } from './routes/ws';
-import { createWsHub } from './ws/hub';
+import { createWsHub, type LiveWsHub } from './ws/hub';
 
 export interface RunningServer {
   port: number;
@@ -20,9 +20,9 @@ export interface WsRuntime {
   websocket: BunWebSocketHandler<BunWebSocketData>;
 }
 
-export function createWsRuntime(opts?: { revalidateMs?: number }): WsRuntime {
+export function createWsRuntime(opts?: { revalidateMs?: number; hub?: LiveWsHub }): WsRuntime {
   const { upgradeWebSocket, websocket } = createBunWebSocket();
-  const options: WsRouteOptions = { upgradeWebSocket, hub: createWsHub() };
+  const options: WsRouteOptions = { upgradeWebSocket, hub: opts?.hub ?? createWsHub() };
   if (opts?.revalidateMs !== undefined) {
     options.revalidateMs = opts.revalidateMs;
   }

@@ -9,6 +9,7 @@ import type { AppEnv } from './http/env';
 import type { IpRateLimiter } from './http/ip-rate-limit';
 import { createReadiness } from './http/readiness';
 import { type BrokerClient, BrokerError } from './runners/broker-client';
+import { createWsHub, type LiveWsHub } from './ws/hub';
 
 export const testSecretKeyBase64 = 'QEb0qMe4/eyM+9uAoJICUwa23GwTft4N8y1dAmK/OjA=';
 
@@ -20,6 +21,9 @@ export interface TestOverrides {
   rateLimiter?: PgRateLimiter;
   secretKey?: CryptoKey;
   broker?: BrokerClient;
+  wsHub?: LiveWsHub;
+  approvalTiming?: Deps['approvalTiming'];
+  web?: Deps['web'];
 }
 
 export interface PingState {
@@ -94,6 +98,9 @@ export function testDeps(overrides: TestOverrides = {}): TestContext {
     rateLimiter: overrides.rateLimiter ?? stubRateLimiter,
     secretKey: overrides.secretKey ?? defaultSecretKey,
     broker: overrides.broker ?? offlineBroker,
+    wsHub: overrides.wsHub ?? createWsHub(),
+    approvalTiming: overrides.approvalTiming,
+    web: overrides.web,
   };
   return { deps, config, clock, logs, pingState, auditEvents };
 }

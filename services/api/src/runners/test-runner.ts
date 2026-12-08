@@ -6,6 +6,8 @@ export interface ExecScript {
   hold?: boolean;
 }
 
+export type FsRequest = Extract<RunnerRequest, { type: 'fs.read' | 'fs.write' | 'fs.list' }>;
+
 export interface TestRunnerOptions {
   url: string;
   token: string;
@@ -16,6 +18,7 @@ export interface TestRunnerOptions {
   allowedDirs?: string[];
   answerPings?: boolean;
   exec?: (request: Extract<RunnerRequest, { type: 'exec' }>) => ExecScript;
+  fs?: (request: FsRequest) => unknown;
 }
 
 export interface TestRunner {
@@ -69,6 +72,12 @@ export function connectTestRunner(opts: TestRunnerOptions): TestRunner {
     received.push(request);
     for (const wake of waiters.splice(0)) wake();
     if (request.type === 'exec') runExec(request);
+    if (
+      opts.fs !== undefined &&
+      (request.type === 'fs.read' || request.type === 'fs.write' || request.type === 'fs.list')
+    ) {
+      send({ v: 1, type: 'result', id: request.id, ok: true, value: opts.fs(request) });
+    }
   });
 
   async function waitFor(predicate: (request: RunnerRequest) => boolean, timeoutMs = 5000): Promise<RunnerRequest> {

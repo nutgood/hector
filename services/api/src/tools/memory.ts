@@ -14,6 +14,7 @@ export const memoryTools: ToolDefinition[] = [
   {
     spec: { name: 'memory_search', description: 'Search memory for relevant notes', inputSchema: search },
     tier: 1,
+    taints: false,
     async execute({ deps, auth }, input) {
       const { query } = search.parse(input);
       const output = await withUser(deps.db.app, auth, (tx) => searchMemory(tx, query, 8));
@@ -23,6 +24,7 @@ export const memoryTools: ToolDefinition[] = [
   {
     spec: { name: 'memory_read', description: 'Read a memory file', inputSchema: location },
     tier: 1,
+    taints: false,
     async execute({ deps, auth }, input) {
       const loc = location.parse(input);
       const file = await withUser(deps.db.app, auth, (tx) =>
@@ -34,6 +36,7 @@ export const memoryTools: ToolDefinition[] = [
   {
     spec: { name: 'memory_write', description: 'Replace or append to a memory file', inputSchema: write },
     tier: 2,
+    taints: false,
     async execute({ deps, auth }, input) {
       const value = write.parse(input);
       const file = await withUser(deps.db.app, auth, (tx) =>
@@ -46,6 +49,7 @@ export const memoryTools: ToolDefinition[] = [
   {
     spec: { name: 'memory_list', description: 'List memory files', inputSchema: list },
     tier: 1,
+    taints: false,
     async execute({ deps, auth }, input) {
       const { scope } = list.parse(input);
       const files = await withUser(deps.db.app, auth, (tx) => listFiles(tx, scope));
