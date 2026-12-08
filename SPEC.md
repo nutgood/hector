@@ -299,6 +299,7 @@ The MVP is **M0–M5** (the point where Hermes and Open WebUI get switched off).
 - **Integrations for the first connected sources:** email (IMAP vs. Gmail), calendar (CalDAV vs. Google)?
   - *Decided (M4.5):* calendar over CalDAV first (Fastmail). Email waits for non-HTTP egress or a JMAP/Gmail API integration.
 - **Push for the Tauri app:** native macOS notifications through a WebSocket that stays connected, or a proper APNs setup?
+  - *Decided (D67):* the WebSocket, while the app runs; no APNs. Content-free like other pushes.
 - **Cleaning up Pursuit artifacts:** how long sandboxes and workspaces are kept after a Pursuit finishes.
   - *Decided (D62):* the sandbox pod is removed when the Pursuit ends and its workspace PVC 7 days later; attachments and the thread stay until the user deletes them.
 

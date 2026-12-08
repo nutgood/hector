@@ -68,3 +68,8 @@ Binding for implementation tasks unless a later entry supersedes it. Decisions t
 | D60 | Safeguards: per-Pursuit step and minute limits with a final write-up step, Stop, an admin pause that also stops running Pursuits, and usage per Pursuit. | SPEC §9 "light safeguards". |
 | D61 | Each Pursuit posts one `pursuit` inbox item ("Noticed → did → here it is") with artifacts copied from the workspace by `pursuit_attach`. | |
 | D62 | **Decided (SPEC §12 "Cleaning up Pursuit artifacts"):** the sandbox pod goes when the Pursuit ends, its PVC 7 days later; attachments and the thread stay until the user deletes them. | |
+| D63 | **Decided 2026-12-08 (user): M6 builds the Tauri macOS app and polish; Modal runners are deferred.** The desktop app is a Tauri 2 shell that loads the user's server web app, with persisted window state and optional autostart. Unsigned local builds. | Spec: `14-desktop.md`. |
+| D64 | Desktop sign-in reuses the D20 browser hand-off: the webview keeps the PKCE verifier, the system browser returns a code via `hector-desktop://`, and `POST /api/v1/auth/native/web-session` turns code + verifier into a cookie session. | The verifier never leaves the webview, so no login CSRF. |
+| D65 | Remote content in the shell gets only `open_external`, `set_badge`, `notify` and `show_window`, granted at runtime to the configured server origin. | |
+| D66 | A tray icon with a blocker/unread badge and a menu, and a configurable global shortcut (default ⌥Space) for a new chat. | |
+| D67 | **Decided (SPEC §12 "Push for the Tauri app"):** no APNs; while the app runs, a content-free `inbox` WebSocket event drives native notifications for items the server pushed. | |
