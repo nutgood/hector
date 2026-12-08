@@ -769,7 +769,11 @@ function ProvidersSection({ confirm }: { confirm: (request: ConfirmRequest) => v
                   subtitle={provider.enabled ? providerSubtitle(provider) : 'Disabled'}
                   trailing={
                     <>
-                      {provider.source === 'config' ? <Badge variant="secondary">Managed by config</Badge> : null}
+                      {provider.source === 'config' ? (
+                        <Badge size="sm" variant="secondary">
+                          Managed by config
+                        </Badge>
+                      ) : null}
                       {provider.hasApiKey || provider.kind === 'openai_compatible' ? null : (
                         <Badge variant="error">No key</Badge>
                       )}
@@ -794,13 +798,14 @@ function ProvidersSection({ confirm }: { confirm: (request: ConfirmRequest) => v
                           {busyRow === provider.id ? <Spinner size="sm" /> : <RefreshCwIcon />}
                         </Button>
                       ) : null}
-                      <Switch
-                        size="sm"
-                        aria-label={`${provider.name} enabled`}
-                        checked={provider.enabled}
-                        disabled={provider.source === 'config'}
-                        onCheckedChange={(enabled) => toggle(provider, enabled)}
-                      />
+                      {provider.source === 'config' ? null : (
+                        <Switch
+                          size="sm"
+                          aria-label={`${provider.name} enabled`}
+                          checked={provider.enabled}
+                          onCheckedChange={(enabled) => toggle(provider, enabled)}
+                        />
+                      )}
                     </>
                   }
                   onSelect={() => select(provider.id)}

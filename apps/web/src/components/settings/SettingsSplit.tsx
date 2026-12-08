@@ -18,7 +18,7 @@ export function SettingsSplit({
 }) {
   return (
     <div className="@container/split overflow-hidden rounded-xl border border-border/60 bg-card/40 shadow-xs/5">
-      <div className="grid @min-[46rem]/split:grid-cols-[minmax(15rem,19rem)_minmax(0,1fr)]">
+      <div className="grid @min-[46rem]/split:grid-cols-[minmax(15rem,24rem)_minmax(0,1fr)]">
         <div
           className={cn(
             'min-w-0 divide-y divide-border/50 @min-[46rem]/split:border-e @min-[46rem]/split:border-border/50',
@@ -93,9 +93,9 @@ export function SplitDetailHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 px-4 py-3">
+    <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3">
       {icon}
-      <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</h3>
+      <h3 className="min-w-0 flex-1 basis-40 truncate text-base font-semibold text-foreground">{title}</h3>
       {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
     </div>
   );
