@@ -110,8 +110,11 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
       loading={busy === 'revoke'}
       disabled={busy !== null}
       onPress={() => void revoke()}
-      style={wide ? undefined : styles.centered}
+      style={wide || confirming ? undefined : styles.centered}
     />
+  );
+  const cancelButton = (
+    <Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => setConfirming(false)} />
   );
   const valueField = secret === null ? undefined : valueFields(secret.kind)[0];
   const note = secret === null ? null : valueNote(secret);
@@ -120,9 +123,15 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
     <Sheet
       visible={secret !== null}
       onDismiss={onDismiss}
-      title={secret === null ? 'Secret' : `Rotate · ${secret.handle}`}
+      title={secret === null ? 'Secret' : `${confirming ? 'Revoke' : 'Rotate'} · ${secret.handle}`}
       footer={
-        wide ? (
+        confirming ? (
+          <>
+            {cancelButton}
+            <View style={styles.flex} />
+            {revokeButton}
+          </>
+        ) : wide ? (
           <>
             {revokeButton}
             <View style={styles.flex} />
@@ -136,7 +145,36 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
         )
       }
     >
-      {secret !== null ? (
+      {secret !== null && confirming ? (
+        <>
+          <View style={{ gap: space.md }}>
+            <Detail label="Name">
+              <Text variant="mono">{secret.handle}</Text>
+            </Detail>
+            <Detail label="Kind">
+              <Badge label={secretKindLabel(secret.kind)} />
+            </Detail>
+            <Detail label="Hosts">
+              <Text variant="mono" tone={secret.allowedHosts.length > 0 ? 'ink' : 'ink3'}>
+                {secret.allowedHosts.length > 0 ? secret.allowedHosts.join('\n') : 'no hosts'}
+              </Text>
+            </Detail>
+            <Detail label="Used by">
+              <Text variant="mono" tone={secret.integrations.length > 0 ? 'ink' : 'ink3'}>
+                {secret.integrations.length > 0 ? secret.integrations.join(' · ') : 'no integration yet'}
+              </Text>
+            </Detail>
+          </View>
+          <Text variant="meta" tone="danger">
+            {`This wipes the value now. Anything using ${secret.handle} stops working until Hector asks for it again.`}
+          </Text>
+          {error !== null ? (
+            <Text variant="meta" tone="danger">
+              {error}
+            </Text>
+          ) : null}
+        </>
+      ) : secret !== null ? (
         <>
           <View style={{ gap: space.md }}>
             <Detail label="Kind">
@@ -198,11 +236,6 @@ export function SecretSheet({ secret, onDismiss, onChanged }: SecretSheetProps) 
             autoCorrect={false}
             hint="One per line. The value is only ever sent to these hosts."
           />
-          {confirming ? (
-            <Text variant="meta" tone="danger">
-              {`This wipes the value now. Anything using ${secret.handle} stops working until Hector asks for it again.`}
-            </Text>
-          ) : null}
           {error !== null ? (
             <Text variant="meta" tone="danger">
               {error}
