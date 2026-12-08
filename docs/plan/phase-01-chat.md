@@ -36,10 +36,8 @@ Design: `docs/design/06-chat.md`. Decisions D20, D21, D23–D26. Larger tasks, o
 ### M1 review
 One codex pass, then a fix task.
 
-## UI polish (user: "must be ≥ 9/10 from both Claude and codex")
-Design: `docs/design/07-ui.md`, with tokens in `apps/mobile/src/ui/theme.ts`. The dependencies are already added.
-- **UI-1 · Foundation:** fonts, `ThemeProvider`, every primitive, and a `/gallery` route.
-- **UI-2 · Auth screens:** sign-in, invite, recover and native-signin. Deps: UI-1.
-- **UI-3 · App shell and chat:** sidebar on wide screens, stack on phone, thread list, chat, composer, markdown and the model sheet. Deps: UI-1.
-- **UI-4 · Settings and providers.** Deps: UI-1.
-- **Rating loop:** screenshots at phone and desktop sizes, in dark and light. Claude and codex rate each screen, then a fix task, until both give ≥ 9/10.
+## UI redesign (user: house style of opdns/opwan/opero; "must be ≥ 9/10 from both Claude and codex")
+Design: `docs/design/07-ui.md`, with tokens in `apps/mobile/src/ui/theme.ts`. Fonts are already swapped in `package.json`.
+- **UI-1b:** rework every primitive and the gallery to the house style.
+- **UI-2:** auth screens. **UI-3:** shell and chat. **UI-4:** settings and providers. All three depend on UI-1b.
+- **Rating loop:** screenshots at phone and desktop sizes, dark and light. Claude and codex rate them, then a fix task, until both give ≥ 9/10.
