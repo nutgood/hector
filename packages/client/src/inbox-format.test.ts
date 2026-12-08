@@ -2,9 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import type { InboxItem } from '@hector/protocol';
 import { relativeAge } from './format';
 import {
+  acceptsFeedback,
   attachmentMeta,
   bodyWithoutAttachmentList,
   emptyBody,
+  feedbackNote,
+  feedbackToast,
   inboxHref,
   isTakeover,
   itemMeta,
@@ -12,6 +15,7 @@ import {
   mergeItems,
   needsYou,
   replaceItem,
+  searchableInboxItems,
   splitInbox,
   unreadLabel,
 } from './inbox-format';
@@ -167,4 +171,36 @@ describe('bodyWithoutAttachmentList', () => {
   for (const [name, tc] of Object.entries(cases)) {
     test(name, () => expect(bodyWithoutAttachmentList(tc.body, tc.attachments)).toBe(tc.expected));
   }
+});
+
+describe('feedback', () => {
+  const kinds: Record<string, [InboxItem['kind'], boolean]> = {
+    job: ['job', true],
+    pursuit: ['pursuit', true],
+    approval: ['approval', false],
+    digest: ['digest', false],
+  };
+  for (const [name, [kind, expected]] of Object.entries(kinds)) {
+    test(`${name} ${expected ? 'takes' : 'skips'} feedback`, () => expect(acceptsFeedback({ kind })).toBe(expected));
+  }
+
+  test('pursuit feedback goes to interests', () => {
+    expect(feedbackNote({ kind: 'pursuit' })).toContain('interests.md');
+    expect(feedbackNote({ kind: 'heartbeat' })).toContain('preferences.md');
+  });
+
+  test('toast copy', () => {
+    expect(feedbackToast('up')).toBe('Noted: more like this');
+    expect(feedbackToast('down')).toBe('Noted: less like this');
+    expect(feedbackToast(null)).toBe('Feedback cleared');
+  });
+});
+
+describe('searchableInboxItems', () => {
+  test('puts unread blockers first, drops archived, caps the count', () => {
+    const blocker = { ...item, id: 'b', priority: 'blocker' as const };
+    const archived = { ...item, id: 'z', archivedAt: item.createdAt };
+    const result = searchableInboxItems([item, archived, blocker, { ...item, id: 'c' }], 2);
+    expect(result.map((entry) => entry.id)).toEqual(['b', item.id]);
+  });
 });

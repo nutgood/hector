@@ -23,6 +23,7 @@ import {
 } from './ui/command';
 import { Kbd, KbdGroup } from './ui/kbd';
 import { PickerRowContent } from './ui/picker-row-content';
+import { usePaletteWorkGroups } from './usePaletteWorkGroups';
 
 const ITEM_ICON_CLASS = 'size-4 text-icon-muted';
 
@@ -49,6 +50,7 @@ function usePaletteGroups(close: () => void, query: string): PaletteGroup<Palett
   const navigate = useNavigate();
   const theme = useThemePreference();
   const chat = useChatPaletteGroups(close, query);
+  const work = usePaletteWorkGroups(close, query);
   const go = (to: string) => () => {
     close();
     void navigate({ to });
@@ -71,14 +73,22 @@ function usePaletteGroups(close: () => void, query: string): PaletteGroup<Palett
           run: go('/'),
         },
         ...chat.actions,
+        ...work.actions,
       ],
     },
     chat.threads,
     {
       value: 'go',
       label: 'Go to',
-      items: [destination('inbox'), destination('pursuits'), destination('memory'), destination('settings')],
+      items: [
+        destination('inbox'),
+        destination('pursuits'),
+        destination('memory'),
+        destination('jobs'),
+        destination('settings'),
+      ],
     },
+    ...work.groups,
     {
       value: 'appearance',
       label: 'Appearance',

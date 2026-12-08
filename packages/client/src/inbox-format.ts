@@ -83,3 +83,27 @@ export function bodyWithoutAttachmentList(body: string, attachments: AttachmentI
   const list = ['**Attachments**', ...attachments.map((attachment) => `- ${attachment.name}`)].join('\n');
   return body.endsWith(list) ? body.slice(0, -list.length).trimEnd() : body;
 }
+
+const FEEDBACK_KINDS = new Set<InboxItem['kind']>(['job', 'watch', 'heartbeat', 'system', 'pursuit']);
+
+export function acceptsFeedback(item: Pick<InboxItem, 'kind'>): boolean {
+  return FEEDBACK_KINDS.has(item.kind);
+}
+
+export function feedbackNote(item: Pick<InboxItem, 'kind'>): string {
+  return item.kind === 'pursuit'
+    ? 'Hector notes this in interests.md and leans on it for future Pursuits.'
+    : 'Hector notes this in preferences.md and leans on it for future heartbeats.';
+}
+
+export function feedbackToast(feedback: InboxItem['feedback']): string {
+  if (feedback === null) {
+    return 'Feedback cleared';
+  }
+  return feedback === 'up' ? 'Noted: more like this' : 'Noted: less like this';
+}
+
+export function searchableInboxItems(items: InboxItem[], limit: number): InboxItem[] {
+  const { blockers, rest } = splitInbox(items.filter((item) => item.archivedAt === null));
+  return [...blockers, ...rest].slice(0, limit);
+}

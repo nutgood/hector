@@ -7,6 +7,7 @@ import { ThreadActionDialogs } from '~/chat/ThreadActionDialogs';
 import { AppSidebarLayout } from '~/components/AppSidebarLayout';
 import { CommandPalette } from '~/components/CommandPalette';
 import { DesktopSync } from '~/components/DesktopSync';
+import { StopPursuitDialog } from '~/components/pursuits/StopPursuitDialog';
 import { useSession } from '~/session';
 
 export const Route = createFileRoute('/_app')({
@@ -41,6 +42,7 @@ function AppLayout() {
       </AppSidebarLayout>
       <DesktopSync />
       <ThreadActionDialogs />
+      <StopPursuitDialog />
     </CommandPalette>
   );
 }

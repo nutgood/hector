@@ -17,12 +17,15 @@ import { Route as InviteRouteImport } from './routes/invite'
 import { Route as DesktopSigninRouteImport } from './routes/desktop-signin'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
-import { Route as AppPursuitsRouteImport } from './routes/_app.pursuits'
 import { Route as AppMemoryRouteImport } from './routes/_app.memory'
-import { Route as AppInboxRouteImport } from './routes/_app.inbox'
+import { Route as AppJobsRouteImport } from './routes/_app.jobs'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
+import { Route as AppPursuitsIndexRouteImport } from './routes/_app.pursuits.index'
+import { Route as AppInboxIndexRouteImport } from './routes/_app.inbox.index'
 import { Route as AppThreadsIdRouteImport } from './routes/_app.threads.$id'
 import { Route as AppSettingsSplatRouteImport } from './routes/_app.settings.$'
+import { Route as AppPursuitsIdRouteImport } from './routes/_app.pursuits.$id'
+import { Route as AppInboxIdRouteImport } from './routes/_app.inbox.$id'
 
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
@@ -63,24 +66,29 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppPursuitsRoute = AppPursuitsRouteImport.update({
-  id: '/pursuits',
-  path: '/pursuits',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppMemoryRoute = AppMemoryRouteImport.update({
   id: '/memory',
   path: '/memory',
   getParentRoute: () => AppRoute,
 } as any)
-const AppInboxRoute = AppInboxRouteImport.update({
-  id: '/inbox',
-  path: '/inbox',
+const AppJobsRoute = AppJobsRouteImport.update({
+  id: '/jobs',
+  path: '/jobs',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/settings/',
   path: '/settings/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPursuitsIndexRoute = AppPursuitsIndexRouteImport.update({
+  id: '/pursuits/',
+  path: '/pursuits/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxIndexRoute = AppInboxIndexRouteImport.update({
+  id: '/inbox/',
+  path: '/inbox/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppThreadsIdRoute = AppThreadsIdRouteImport.update({
@@ -93,6 +101,16 @@ const AppSettingsSplatRoute = AppSettingsSplatRouteImport.update({
   path: '/settings/$',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPursuitsIdRoute = AppPursuitsIdRouteImport.update({
+  id: '/pursuits/$id',
+  path: '/pursuits/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxIdRoute = AppInboxIdRouteImport.update({
+  id: '/inbox/$id',
+  path: '/inbox/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -102,11 +120,14 @@ export interface FileRoutesByFullPath {
   '/native-signin': typeof NativeSigninRoute
   '/recover': typeof RecoverRoute
   '/sign-in': typeof SignInRoute
-  '/inbox': typeof AppInboxRoute
+  '/jobs': typeof AppJobsRoute
   '/memory': typeof AppMemoryRoute
-  '/pursuits': typeof AppPursuitsRoute
+  '/inbox/$id': typeof AppInboxIdRoute
+  '/pursuits/$id': typeof AppPursuitsIdRoute
   '/settings/$': typeof AppSettingsSplatRoute
   '/threads/$id': typeof AppThreadsIdRoute
+  '/inbox/': typeof AppInboxIndexRoute
+  '/pursuits/': typeof AppPursuitsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -116,12 +137,15 @@ export interface FileRoutesByTo {
   '/native-signin': typeof NativeSigninRoute
   '/recover': typeof RecoverRoute
   '/sign-in': typeof SignInRoute
-  '/inbox': typeof AppInboxRoute
+  '/jobs': typeof AppJobsRoute
   '/memory': typeof AppMemoryRoute
-  '/pursuits': typeof AppPursuitsRoute
   '/': typeof AppIndexRoute
+  '/inbox/$id': typeof AppInboxIdRoute
+  '/pursuits/$id': typeof AppPursuitsIdRoute
   '/settings/$': typeof AppSettingsSplatRoute
   '/threads/$id': typeof AppThreadsIdRoute
+  '/inbox': typeof AppInboxIndexRoute
+  '/pursuits': typeof AppPursuitsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
 }
 export interface FileRoutesById {
@@ -133,12 +157,15 @@ export interface FileRoutesById {
   '/native-signin': typeof NativeSigninRoute
   '/recover': typeof RecoverRoute
   '/sign-in': typeof SignInRoute
-  '/_app/inbox': typeof AppInboxRoute
+  '/_app/jobs': typeof AppJobsRoute
   '/_app/memory': typeof AppMemoryRoute
-  '/_app/pursuits': typeof AppPursuitsRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/inbox/$id': typeof AppInboxIdRoute
+  '/_app/pursuits/$id': typeof AppPursuitsIdRoute
   '/_app/settings/$': typeof AppSettingsSplatRoute
   '/_app/threads/$id': typeof AppThreadsIdRoute
+  '/_app/inbox/': typeof AppInboxIndexRoute
+  '/_app/pursuits/': typeof AppPursuitsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
 }
 export interface FileRouteTypes {
@@ -151,11 +178,14 @@ export interface FileRouteTypes {
     | '/native-signin'
     | '/recover'
     | '/sign-in'
-    | '/inbox'
+    | '/jobs'
     | '/memory'
-    | '/pursuits'
+    | '/inbox/$id'
+    | '/pursuits/$id'
     | '/settings/$'
     | '/threads/$id'
+    | '/inbox/'
+    | '/pursuits/'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -165,12 +195,15 @@ export interface FileRouteTypes {
     | '/native-signin'
     | '/recover'
     | '/sign-in'
-    | '/inbox'
+    | '/jobs'
     | '/memory'
-    | '/pursuits'
     | '/'
+    | '/inbox/$id'
+    | '/pursuits/$id'
     | '/settings/$'
     | '/threads/$id'
+    | '/inbox'
+    | '/pursuits'
     | '/settings'
   id:
     | '__root__'
@@ -181,12 +214,15 @@ export interface FileRouteTypes {
     | '/native-signin'
     | '/recover'
     | '/sign-in'
-    | '/_app/inbox'
+    | '/_app/jobs'
     | '/_app/memory'
-    | '/_app/pursuits'
     | '/_app/'
+    | '/_app/inbox/$id'
+    | '/_app/pursuits/$id'
     | '/_app/settings/$'
     | '/_app/threads/$id'
+    | '/_app/inbox/'
+    | '/_app/pursuits/'
     | '/_app/settings/'
   fileRoutesById: FileRoutesById
 }
@@ -258,13 +294,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/pursuits': {
-      id: '/_app/pursuits'
-      path: '/pursuits'
-      fullPath: '/pursuits'
-      preLoaderRoute: typeof AppPursuitsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/memory': {
       id: '/_app/memory'
       path: '/memory'
@@ -272,11 +301,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMemoryRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/inbox': {
-      id: '/_app/inbox'
-      path: '/inbox'
-      fullPath: '/inbox'
-      preLoaderRoute: typeof AppInboxRouteImport
+    '/_app/jobs': {
+      id: '/_app/jobs'
+      path: '/jobs'
+      fullPath: '/jobs'
+      preLoaderRoute: typeof AppJobsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings/': {
@@ -284,6 +313,20 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings/'
       preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/pursuits/': {
+      id: '/_app/pursuits/'
+      path: '/pursuits'
+      fullPath: '/pursuits/'
+      preLoaderRoute: typeof AppPursuitsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox/': {
+      id: '/_app/inbox/'
+      path: '/inbox'
+      fullPath: '/inbox/'
+      preLoaderRoute: typeof AppInboxIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/threads/$id': {
@@ -300,26 +343,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsSplatRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/pursuits/$id': {
+      id: '/_app/pursuits/$id'
+      path: '/pursuits/$id'
+      fullPath: '/pursuits/$id'
+      preLoaderRoute: typeof AppPursuitsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox/$id': {
+      id: '/_app/inbox/$id'
+      path: '/inbox/$id'
+      fullPath: '/inbox/$id'
+      preLoaderRoute: typeof AppInboxIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
-  AppInboxRoute: typeof AppInboxRoute
+  AppJobsRoute: typeof AppJobsRoute
   AppMemoryRoute: typeof AppMemoryRoute
-  AppPursuitsRoute: typeof AppPursuitsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppInboxIdRoute: typeof AppInboxIdRoute
+  AppPursuitsIdRoute: typeof AppPursuitsIdRoute
   AppSettingsSplatRoute: typeof AppSettingsSplatRoute
   AppThreadsIdRoute: typeof AppThreadsIdRoute
+  AppInboxIndexRoute: typeof AppInboxIndexRoute
+  AppPursuitsIndexRoute: typeof AppPursuitsIndexRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppInboxRoute: AppInboxRoute,
+  AppJobsRoute: AppJobsRoute,
   AppMemoryRoute: AppMemoryRoute,
-  AppPursuitsRoute: AppPursuitsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppInboxIdRoute: AppInboxIdRoute,
+  AppPursuitsIdRoute: AppPursuitsIdRoute,
   AppSettingsSplatRoute: AppSettingsSplatRoute,
   AppThreadsIdRoute: AppThreadsIdRoute,
+  AppInboxIndexRoute: AppInboxIndexRoute,
+  AppPursuitsIndexRoute: AppPursuitsIndexRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 
