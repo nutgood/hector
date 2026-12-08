@@ -34,7 +34,7 @@ import { SharedTooltipTrigger } from '~/components/ui/shared-tooltip';
 import { SidebarInset } from '~/components/ui/sidebar';
 import { Spinner } from '~/components/ui/spinner';
 import { WorkspacePageHeader } from '~/components/WorkspacePageHeader';
-import { browserLivePath } from '~/navigation';
+import { liveViewLink } from '~/live-view';
 import { useSession } from '~/session';
 import { ApprovalRow, InstallCard, SecureCard, TakeoverCard } from './Cards';
 import { Composer, type PendingFile } from './Composer';
@@ -349,8 +349,15 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
   const browserHost = browserUrl === null ? null : hostOfUrl(browserUrl);
   const canWatch = boundRunner?.capabilities.includes(BROWSER_CAPABILITY) === true && usedBrowser(threadParts);
 
-  function openLive(runnerId: string, approvalId: string | null): void {
-    router.history.push(browserLivePath(runnerId, approvalId));
+  function openLive(runnerId: string, takeover?: ApprovalView): void {
+    void router.navigate(
+      liveViewLink(
+        runnerId,
+        takeover === undefined
+          ? undefined
+          : { approvalId: takeover.id, reason: takeover.reason ?? null, host: browserHost },
+      ),
+    );
   }
 
   const tools: TranscriptTools = {
@@ -362,7 +369,7 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
     settle: settleApproval,
     openTakeover: (approval: ApprovalView) => {
       const runnerId = approval.runner?.id ?? boundRunner?.id ?? null;
-      if (runnerId !== null) openLive(runnerId, approval.id);
+      if (runnerId !== null) openLive(runnerId, approval);
     },
     sendText: (text) => void send(text),
   };
@@ -439,7 +446,7 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
             {canWatch && boundRunner !== null ? (
               <SharedTooltipTrigger
                 label={`Watch the browser on ${boundRunner.name}`}
-                render={<Button size="sm" variant="outline" onClick={() => openLive(boundRunner.id, null)} />}
+                render={<Button size="sm" variant="outline" onClick={() => openLive(boundRunner.id)} />}
               >
                 <MonitorPlayIcon />
                 Watch
