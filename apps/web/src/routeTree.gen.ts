@@ -17,15 +17,29 @@ import { Route as InviteRouteImport } from './routes/invite'
 import { Route as DesktopSigninRouteImport } from './routes/desktop-signin'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppMemoryRouteImport } from './routes/_app.memory'
 import { Route as AppJobsRouteImport } from './routes/_app.jobs'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppPursuitsIndexRouteImport } from './routes/_app.pursuits.index'
+import { Route as AppMemoryIndexRouteImport } from './routes/_app.memory.index'
 import { Route as AppInboxIndexRouteImport } from './routes/_app.inbox.index'
 import { Route as AppThreadsIdRouteImport } from './routes/_app.threads.$id'
-import { Route as AppSettingsSplatRouteImport } from './routes/_app.settings.$'
+import { Route as AppSettingsUsersRouteImport } from './routes/_app.settings.users'
+import { Route as AppSettingsSecretsRouteImport } from './routes/_app.settings.secrets'
+import { Route as AppSettingsRunnersRouteImport } from './routes/_app.settings.runners'
+import { Route as AppSettingsPursuitsRouteImport } from './routes/_app.settings.pursuits'
+import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
+import { Route as AppSettingsModelsRouteImport } from './routes/_app.settings.models'
+import { Route as AppSettingsIntegrationsRouteImport } from './routes/_app.settings.integrations'
+import { Route as AppSettingsInstanceRouteImport } from './routes/_app.settings.instance'
+import { Route as AppSettingsGeneralRouteImport } from './routes/_app.settings.general'
+import { Route as AppSettingsAuditRouteImport } from './routes/_app.settings.audit'
+import { Route as AppSettingsAboutRouteImport } from './routes/_app.settings.about'
 import { Route as AppPursuitsIdRouteImport } from './routes/_app.pursuits.$id'
 import { Route as AppInboxIdRouteImport } from './routes/_app.inbox.$id'
+import { Route as AppRunnersIdLiveRouteImport } from './routes/_app.runners.$id.live'
+import { Route as AppMemoryScopeSplatRouteImport } from './routes/_app.memory.$scope.$'
 
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
@@ -66,6 +80,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppMemoryRoute = AppMemoryRouteImport.update({
   id: '/memory',
   path: '/memory',
@@ -77,14 +96,19 @@ const AppJobsRoute = AppJobsRouteImport.update({
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
-  getParentRoute: () => AppRoute,
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppPursuitsIndexRoute = AppPursuitsIndexRouteImport.update({
   id: '/pursuits/',
   path: '/pursuits/',
   getParentRoute: () => AppRoute,
+} as any)
+const AppMemoryIndexRoute = AppMemoryIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppMemoryRoute,
 } as any)
 const AppInboxIndexRoute = AppInboxIndexRouteImport.update({
   id: '/inbox/',
@@ -96,10 +120,61 @@ const AppThreadsIdRoute = AppThreadsIdRouteImport.update({
   path: '/threads/$id',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSettingsSplatRoute = AppSettingsSplatRouteImport.update({
-  id: '/settings/$',
-  path: '/settings/$',
-  getParentRoute: () => AppRoute,
+const AppSettingsUsersRoute = AppSettingsUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsSecretsRoute = AppSettingsSecretsRouteImport.update({
+  id: '/secrets',
+  path: '/secrets',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsRunnersRoute = AppSettingsRunnersRouteImport.update({
+  id: '/runners',
+  path: '/runners',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsPursuitsRoute = AppSettingsPursuitsRouteImport.update({
+  id: '/pursuits',
+  path: '/pursuits',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsNotificationsRoute =
+  AppSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
+const AppSettingsModelsRoute = AppSettingsModelsRouteImport.update({
+  id: '/models',
+  path: '/models',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsIntegrationsRoute = AppSettingsIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsInstanceRoute = AppSettingsInstanceRouteImport.update({
+  id: '/instance',
+  path: '/instance',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsGeneralRoute = AppSettingsGeneralRouteImport.update({
+  id: '/general',
+  path: '/general',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsAuditRoute = AppSettingsAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsAboutRoute = AppSettingsAboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppPursuitsIdRoute = AppPursuitsIdRouteImport.update({
   id: '/pursuits/$id',
@@ -111,6 +186,16 @@ const AppInboxIdRoute = AppInboxIdRouteImport.update({
   path: '/inbox/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRunnersIdLiveRoute = AppRunnersIdLiveRouteImport.update({
+  id: '/runners/$id/live',
+  path: '/runners/$id/live',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMemoryScopeSplatRoute = AppMemoryScopeSplatRouteImport.update({
+  id: '/$scope/$',
+  path: '/$scope/$',
+  getParentRoute: () => AppMemoryRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -121,14 +206,28 @@ export interface FileRoutesByFullPath {
   '/recover': typeof RecoverRoute
   '/sign-in': typeof SignInRoute
   '/jobs': typeof AppJobsRoute
-  '/memory': typeof AppMemoryRoute
+  '/memory': typeof AppMemoryRouteWithChildren
+  '/settings': typeof AppSettingsRouteWithChildren
   '/inbox/$id': typeof AppInboxIdRoute
   '/pursuits/$id': typeof AppPursuitsIdRoute
-  '/settings/$': typeof AppSettingsSplatRoute
+  '/settings/about': typeof AppSettingsAboutRoute
+  '/settings/audit': typeof AppSettingsAuditRoute
+  '/settings/general': typeof AppSettingsGeneralRoute
+  '/settings/instance': typeof AppSettingsInstanceRoute
+  '/settings/integrations': typeof AppSettingsIntegrationsRoute
+  '/settings/models': typeof AppSettingsModelsRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
+  '/settings/pursuits': typeof AppSettingsPursuitsRoute
+  '/settings/runners': typeof AppSettingsRunnersRoute
+  '/settings/secrets': typeof AppSettingsSecretsRoute
+  '/settings/users': typeof AppSettingsUsersRoute
   '/threads/$id': typeof AppThreadsIdRoute
   '/inbox/': typeof AppInboxIndexRoute
+  '/memory/': typeof AppMemoryIndexRoute
   '/pursuits/': typeof AppPursuitsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/memory/$scope/$': typeof AppMemoryScopeSplatRoute
+  '/runners/$id/live': typeof AppRunnersIdLiveRoute
 }
 export interface FileRoutesByTo {
   '/desktop-signin': typeof DesktopSigninRoute
@@ -138,15 +237,27 @@ export interface FileRoutesByTo {
   '/recover': typeof RecoverRoute
   '/sign-in': typeof SignInRoute
   '/jobs': typeof AppJobsRoute
-  '/memory': typeof AppMemoryRoute
   '/': typeof AppIndexRoute
   '/inbox/$id': typeof AppInboxIdRoute
   '/pursuits/$id': typeof AppPursuitsIdRoute
-  '/settings/$': typeof AppSettingsSplatRoute
+  '/settings/about': typeof AppSettingsAboutRoute
+  '/settings/audit': typeof AppSettingsAuditRoute
+  '/settings/general': typeof AppSettingsGeneralRoute
+  '/settings/instance': typeof AppSettingsInstanceRoute
+  '/settings/integrations': typeof AppSettingsIntegrationsRoute
+  '/settings/models': typeof AppSettingsModelsRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
+  '/settings/pursuits': typeof AppSettingsPursuitsRoute
+  '/settings/runners': typeof AppSettingsRunnersRoute
+  '/settings/secrets': typeof AppSettingsSecretsRoute
+  '/settings/users': typeof AppSettingsUsersRoute
   '/threads/$id': typeof AppThreadsIdRoute
   '/inbox': typeof AppInboxIndexRoute
+  '/memory': typeof AppMemoryIndexRoute
   '/pursuits': typeof AppPursuitsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/memory/$scope/$': typeof AppMemoryScopeSplatRoute
+  '/runners/$id/live': typeof AppRunnersIdLiveRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -158,15 +269,29 @@ export interface FileRoutesById {
   '/recover': typeof RecoverRoute
   '/sign-in': typeof SignInRoute
   '/_app/jobs': typeof AppJobsRoute
-  '/_app/memory': typeof AppMemoryRoute
+  '/_app/memory': typeof AppMemoryRouteWithChildren
+  '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/': typeof AppIndexRoute
   '/_app/inbox/$id': typeof AppInboxIdRoute
   '/_app/pursuits/$id': typeof AppPursuitsIdRoute
-  '/_app/settings/$': typeof AppSettingsSplatRoute
+  '/_app/settings/about': typeof AppSettingsAboutRoute
+  '/_app/settings/audit': typeof AppSettingsAuditRoute
+  '/_app/settings/general': typeof AppSettingsGeneralRoute
+  '/_app/settings/instance': typeof AppSettingsInstanceRoute
+  '/_app/settings/integrations': typeof AppSettingsIntegrationsRoute
+  '/_app/settings/models': typeof AppSettingsModelsRoute
+  '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
+  '/_app/settings/pursuits': typeof AppSettingsPursuitsRoute
+  '/_app/settings/runners': typeof AppSettingsRunnersRoute
+  '/_app/settings/secrets': typeof AppSettingsSecretsRoute
+  '/_app/settings/users': typeof AppSettingsUsersRoute
   '/_app/threads/$id': typeof AppThreadsIdRoute
   '/_app/inbox/': typeof AppInboxIndexRoute
+  '/_app/memory/': typeof AppMemoryIndexRoute
   '/_app/pursuits/': typeof AppPursuitsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/memory/$scope/$': typeof AppMemoryScopeSplatRoute
+  '/_app/runners/$id/live': typeof AppRunnersIdLiveRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -180,13 +305,27 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/jobs'
     | '/memory'
+    | '/settings'
     | '/inbox/$id'
     | '/pursuits/$id'
-    | '/settings/$'
+    | '/settings/about'
+    | '/settings/audit'
+    | '/settings/general'
+    | '/settings/instance'
+    | '/settings/integrations'
+    | '/settings/models'
+    | '/settings/notifications'
+    | '/settings/pursuits'
+    | '/settings/runners'
+    | '/settings/secrets'
+    | '/settings/users'
     | '/threads/$id'
     | '/inbox/'
+    | '/memory/'
     | '/pursuits/'
     | '/settings/'
+    | '/memory/$scope/$'
+    | '/runners/$id/live'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/desktop-signin'
@@ -196,15 +335,27 @@ export interface FileRouteTypes {
     | '/recover'
     | '/sign-in'
     | '/jobs'
-    | '/memory'
     | '/'
     | '/inbox/$id'
     | '/pursuits/$id'
-    | '/settings/$'
+    | '/settings/about'
+    | '/settings/audit'
+    | '/settings/general'
+    | '/settings/instance'
+    | '/settings/integrations'
+    | '/settings/models'
+    | '/settings/notifications'
+    | '/settings/pursuits'
+    | '/settings/runners'
+    | '/settings/secrets'
+    | '/settings/users'
     | '/threads/$id'
     | '/inbox'
+    | '/memory'
     | '/pursuits'
     | '/settings'
+    | '/memory/$scope/$'
+    | '/runners/$id/live'
   id:
     | '__root__'
     | '/_app'
@@ -216,14 +367,28 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_app/jobs'
     | '/_app/memory'
+    | '/_app/settings'
     | '/_app/'
     | '/_app/inbox/$id'
     | '/_app/pursuits/$id'
-    | '/_app/settings/$'
+    | '/_app/settings/about'
+    | '/_app/settings/audit'
+    | '/_app/settings/general'
+    | '/_app/settings/instance'
+    | '/_app/settings/integrations'
+    | '/_app/settings/models'
+    | '/_app/settings/notifications'
+    | '/_app/settings/pursuits'
+    | '/_app/settings/runners'
+    | '/_app/settings/secrets'
+    | '/_app/settings/users'
     | '/_app/threads/$id'
     | '/_app/inbox/'
+    | '/_app/memory/'
     | '/_app/pursuits/'
     | '/_app/settings/'
+    | '/_app/memory/$scope/$'
+    | '/_app/runners/$id/live'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -294,6 +459,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/memory': {
       id: '/_app/memory'
       path: '/memory'
@@ -310,10 +482,10 @@ declare module '@tanstack/react-router' {
     }
     '/_app/settings/': {
       id: '/_app/settings/'
-      path: '/settings'
+      path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof AppSettingsIndexRouteImport
-      parentRoute: typeof AppRoute
+      parentRoute: typeof AppSettingsRoute
     }
     '/_app/pursuits/': {
       id: '/_app/pursuits/'
@@ -321,6 +493,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/pursuits/'
       preLoaderRoute: typeof AppPursuitsIndexRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/memory/': {
+      id: '/_app/memory/'
+      path: '/'
+      fullPath: '/memory/'
+      preLoaderRoute: typeof AppMemoryIndexRouteImport
+      parentRoute: typeof AppMemoryRoute
     }
     '/_app/inbox/': {
       id: '/_app/inbox/'
@@ -336,12 +515,82 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppThreadsIdRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/settings/$': {
-      id: '/_app/settings/$'
-      path: '/settings/$'
-      fullPath: '/settings/$'
-      preLoaderRoute: typeof AppSettingsSplatRouteImport
-      parentRoute: typeof AppRoute
+    '/_app/settings/users': {
+      id: '/_app/settings/users'
+      path: '/users'
+      fullPath: '/settings/users'
+      preLoaderRoute: typeof AppSettingsUsersRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/secrets': {
+      id: '/_app/settings/secrets'
+      path: '/secrets'
+      fullPath: '/settings/secrets'
+      preLoaderRoute: typeof AppSettingsSecretsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/runners': {
+      id: '/_app/settings/runners'
+      path: '/runners'
+      fullPath: '/settings/runners'
+      preLoaderRoute: typeof AppSettingsRunnersRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/pursuits': {
+      id: '/_app/settings/pursuits'
+      path: '/pursuits'
+      fullPath: '/settings/pursuits'
+      preLoaderRoute: typeof AppSettingsPursuitsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/notifications': {
+      id: '/_app/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof AppSettingsNotificationsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/models': {
+      id: '/_app/settings/models'
+      path: '/models'
+      fullPath: '/settings/models'
+      preLoaderRoute: typeof AppSettingsModelsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/integrations': {
+      id: '/_app/settings/integrations'
+      path: '/integrations'
+      fullPath: '/settings/integrations'
+      preLoaderRoute: typeof AppSettingsIntegrationsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/instance': {
+      id: '/_app/settings/instance'
+      path: '/instance'
+      fullPath: '/settings/instance'
+      preLoaderRoute: typeof AppSettingsInstanceRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/general': {
+      id: '/_app/settings/general'
+      path: '/general'
+      fullPath: '/settings/general'
+      preLoaderRoute: typeof AppSettingsGeneralRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/audit': {
+      id: '/_app/settings/audit'
+      path: '/audit'
+      fullPath: '/settings/audit'
+      preLoaderRoute: typeof AppSettingsAuditRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/about': {
+      id: '/_app/settings/about'
+      path: '/about'
+      fullPath: '/settings/about'
+      preLoaderRoute: typeof AppSettingsAboutRouteImport
+      parentRoute: typeof AppSettingsRoute
     }
     '/_app/pursuits/$id': {
       id: '/_app/pursuits/$id'
@@ -357,33 +606,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInboxIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/runners/$id/live': {
+      id: '/_app/runners/$id/live'
+      path: '/runners/$id/live'
+      fullPath: '/runners/$id/live'
+      preLoaderRoute: typeof AppRunnersIdLiveRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/memory/$scope/$': {
+      id: '/_app/memory/$scope/$'
+      path: '/$scope/$'
+      fullPath: '/memory/$scope/$'
+      preLoaderRoute: typeof AppMemoryScopeSplatRouteImport
+      parentRoute: typeof AppMemoryRoute
+    }
   }
 }
 
+interface AppMemoryRouteChildren {
+  AppMemoryIndexRoute: typeof AppMemoryIndexRoute
+  AppMemoryScopeSplatRoute: typeof AppMemoryScopeSplatRoute
+}
+
+const AppMemoryRouteChildren: AppMemoryRouteChildren = {
+  AppMemoryIndexRoute: AppMemoryIndexRoute,
+  AppMemoryScopeSplatRoute: AppMemoryScopeSplatRoute,
+}
+
+const AppMemoryRouteWithChildren = AppMemoryRoute._addFileChildren(
+  AppMemoryRouteChildren,
+)
+
+interface AppSettingsRouteChildren {
+  AppSettingsAboutRoute: typeof AppSettingsAboutRoute
+  AppSettingsAuditRoute: typeof AppSettingsAuditRoute
+  AppSettingsGeneralRoute: typeof AppSettingsGeneralRoute
+  AppSettingsInstanceRoute: typeof AppSettingsInstanceRoute
+  AppSettingsIntegrationsRoute: typeof AppSettingsIntegrationsRoute
+  AppSettingsModelsRoute: typeof AppSettingsModelsRoute
+  AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
+  AppSettingsPursuitsRoute: typeof AppSettingsPursuitsRoute
+  AppSettingsRunnersRoute: typeof AppSettingsRunnersRoute
+  AppSettingsSecretsRoute: typeof AppSettingsSecretsRoute
+  AppSettingsUsersRoute: typeof AppSettingsUsersRoute
+  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+}
+
+const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsAboutRoute: AppSettingsAboutRoute,
+  AppSettingsAuditRoute: AppSettingsAuditRoute,
+  AppSettingsGeneralRoute: AppSettingsGeneralRoute,
+  AppSettingsInstanceRoute: AppSettingsInstanceRoute,
+  AppSettingsIntegrationsRoute: AppSettingsIntegrationsRoute,
+  AppSettingsModelsRoute: AppSettingsModelsRoute,
+  AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
+  AppSettingsPursuitsRoute: AppSettingsPursuitsRoute,
+  AppSettingsRunnersRoute: AppSettingsRunnersRoute,
+  AppSettingsSecretsRoute: AppSettingsSecretsRoute,
+  AppSettingsUsersRoute: AppSettingsUsersRoute,
+  AppSettingsIndexRoute: AppSettingsIndexRoute,
+}
+
+const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
+  AppSettingsRouteChildren,
+)
+
 interface AppRouteChildren {
   AppJobsRoute: typeof AppJobsRoute
-  AppMemoryRoute: typeof AppMemoryRoute
+  AppMemoryRoute: typeof AppMemoryRouteWithChildren
+  AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
   AppInboxIdRoute: typeof AppInboxIdRoute
   AppPursuitsIdRoute: typeof AppPursuitsIdRoute
-  AppSettingsSplatRoute: typeof AppSettingsSplatRoute
   AppThreadsIdRoute: typeof AppThreadsIdRoute
   AppInboxIndexRoute: typeof AppInboxIndexRoute
   AppPursuitsIndexRoute: typeof AppPursuitsIndexRoute
-  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+  AppRunnersIdLiveRoute: typeof AppRunnersIdLiveRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppJobsRoute: AppJobsRoute,
-  AppMemoryRoute: AppMemoryRoute,
+  AppMemoryRoute: AppMemoryRouteWithChildren,
+  AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
   AppInboxIdRoute: AppInboxIdRoute,
   AppPursuitsIdRoute: AppPursuitsIdRoute,
-  AppSettingsSplatRoute: AppSettingsSplatRoute,
   AppThreadsIdRoute: AppThreadsIdRoute,
   AppInboxIndexRoute: AppInboxIndexRoute,
   AppPursuitsIndexRoute: AppPursuitsIndexRoute,
-  AppSettingsIndexRoute: AppSettingsIndexRoute,
+  AppRunnersIdLiveRoute: AppRunnersIdLiveRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

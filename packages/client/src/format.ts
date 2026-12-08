@@ -144,3 +144,9 @@ export function dateTime(iso: string): string {
   const date = new Date(iso);
   return `${MONTHS[date.getMonth()] ?? ''} ${date.getDate()} ${clockTime(iso)}`;
 }
+
+export function timeAgo(iso: string, now: Date): string {
+  const age = relativeAge(iso, now);
+  if (age === 'now') return 'just now';
+  return /^\d/.test(age) ? `${age} ago` : `on ${age}`;
+}

@@ -13,6 +13,7 @@ import {
   type ThreadGroupKey,
   threadGroup,
   threadTime,
+  timeAgo,
 } from './format';
 
 const now = new Date(2026, 11, 8, 19, 30);
@@ -123,4 +124,11 @@ describe('relativeAge', () => {
 
 test('dateTime shows the month, day and clock', () => {
   expect(dateTime(at(8, 14, 2))).toBe('Dec 8 14:02');
+});
+
+test('timeAgo reads naturally for recent and older times', () => {
+  const now = new Date('2026-12-08T12:00:00.000Z');
+  expect(timeAgo('2026-12-08T11:59:40.000Z', now)).toBe('just now');
+  expect(timeAgo('2026-12-08T10:00:00.000Z', now)).toBe('2h ago');
+  expect(timeAgo('2026-11-01T10:00:00.000Z', now)).toBe('on Nov 1');
 });

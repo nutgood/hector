@@ -113,7 +113,7 @@ function PursuitGroup({
 
 function SettingsLink({ children }: { children: ReactNode }) {
   return (
-    <Button size="xs" variant="ghost-muted" render={<Link to="/settings/$" params={{ _splat: 'pursuits' }} />}>
+    <Button size="xs" variant="ghost-muted" render={<Link to="/settings/pursuits" />}>
       <Settings2Icon />
       {children}
     </Button>
@@ -175,11 +175,7 @@ export function PursuitsPage() {
               : 'Hector starts these on its own from your interests: a price you track, a plan that stalled. It works in a sandbox and posts the result to your inbox.'
           }
         >
-          <Button
-            size="sm"
-            variant={off ? 'default' : 'outline'}
-            render={<Link to="/settings/$" params={{ _splat: 'pursuits' }} />}
-          >
+          <Button size="sm" variant={off ? 'default' : 'outline'} render={<Link to="/settings/pursuits" />}>
             {off ? 'Turn on in settings' : 'Pursuit settings'}
           </Button>
         </WorkspaceEmpty>

@@ -1,6 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { SettingsPlaceholder } from '~/components/SettingsPlaceholder';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/_app/settings/')({
-  component: SettingsPlaceholder,
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/general', replace: true });
+  },
 });

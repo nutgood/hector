@@ -8,6 +8,8 @@ import { AppSidebarLayout } from '~/components/AppSidebarLayout';
 import { CommandPalette } from '~/components/CommandPalette';
 import { DesktopSync } from '~/components/DesktopSync';
 import { StopPursuitDialog } from '~/components/pursuits/StopPursuitDialog';
+import { useRememberMainLocation } from '~/main-location';
+import { usePushNavigation } from '~/push';
 import { useSession } from '~/session';
 
 export const Route = createFileRoute('/_app')({
@@ -35,6 +37,8 @@ function AppLayout() {
   useSignedOutRedirect();
   useAppDataPolling();
   useChatDataLoader();
+  useRememberMainLocation();
+  usePushNavigation();
   return (
     <CommandPalette>
       <AppSidebarLayout>

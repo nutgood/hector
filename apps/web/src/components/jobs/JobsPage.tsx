@@ -160,7 +160,7 @@ function HeartbeatRow({ job, now }: { job: Job; now: Date }) {
           size="xs"
           variant="outline"
           className="max-[32rem]:ms-5.5"
-          render={<Link to="/settings/$" params={{ _splat: 'notifications' }} />}
+          render={<Link to="/settings/notifications" />}
         >
           Notifications
           <ChevronRightIcon />
