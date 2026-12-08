@@ -14,6 +14,17 @@ const server = Bun.serve({
     if (request.method === 'GET' && pathname === '/health') {
       return Response.json({ ok: true });
     }
+    if (request.method === 'GET' && pathname === '/v1/models') {
+      return Response.json({
+        object: 'list',
+        data: ['mock-1', SHELL_MODEL].map((id) => ({
+          id,
+          object: 'model',
+          created: 1796673600,
+          owned_by: 'hector-mock',
+        })),
+      });
+    }
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const model = typeof body.model === 'string' ? body.model : 'mock-1';
     const messages = Array.isArray(body.messages) ? (body.messages as { role?: unknown }[]) : [];

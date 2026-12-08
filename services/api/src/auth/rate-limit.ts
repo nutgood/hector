@@ -14,6 +14,7 @@ export const RATE_RULES = {
   recoveryIp: { capacity: 5, refillPerSec: 5 / 3600 },
   recoveryUser: { capacity: 5, refillPerSec: 5 / 3600 },
   authFail: { capacity: 10, refillPerSec: 10 / 3600 },
+  providerProbe: { capacity: 30, refillPerSec: 30 / 60 },
 } as const satisfies Record<string, RateRule>;
 
 export interface BucketDecision {

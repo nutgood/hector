@@ -22,6 +22,7 @@ import { createPushTransports } from './inbox/transports';
 import { defaultCatalogDir, loadCatalog } from './integrations/catalog';
 import { createInClusterK8sClient } from './k8s/client';
 import { sweepEmbeddings } from './memory/embed-sweep';
+import { refreshAutoModels } from './providers/refresh';
 import { startBroker } from './runners/broker';
 import { createBrokerClient } from './runners/broker-client';
 import { createIntegrationPods } from './runners/integration-pods';
@@ -34,6 +35,7 @@ import { createWsHub } from './ws/hub';
 
 const usage = 'usage: hector-server [serve|broker|egress|migrate|admin|push]';
 const TURN_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const AUTO_MODELS_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 
 function reportConfigError(err: ConfigError): void {
   for (const issue of err.issues) {
@@ -118,6 +120,11 @@ async function serve(config: Config): Promise<void> {
   };
   sweepMemory();
   const embeddingTimer = setInterval(sweepMemory, 10 * 60 * 1000);
+  const refreshModels = (): void => {
+    void refreshAutoModels(deps).catch((err: unknown) => logger.warn({ err }, 'provider auto model refresh failed'));
+  };
+  refreshModels();
+  const refreshTimer = setInterval(refreshModels, AUTO_MODELS_REFRESH_INTERVAL_MS);
   const scheduler = startScheduler(deps);
   let closing = false;
   const shutdown = (): void => {
@@ -127,6 +134,7 @@ async function serve(config: Config): Promise<void> {
     closing = true;
     clearInterval(sweepTimer);
     clearInterval(embeddingTimer);
+    clearInterval(refreshTimer);
     scheduler.stop();
     void (async () => {
       logger.info('shutting down');

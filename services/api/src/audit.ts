@@ -23,6 +23,7 @@ export type AuditAction =
   | 'provider.created'
   | 'provider.updated'
   | 'provider.deleted'
+  | 'provider.models_refreshed'
   | 'runner.paired'
   | 'runner.revoked'
   | 'secret.store'

@@ -81,6 +81,8 @@ interface ProviderJson {
   baseUrl: string | null;
   models: string[];
   enabled: boolean;
+  modelsAuto: boolean;
+  source: string;
   hasApiKey: boolean;
   createdAt: string;
 }
@@ -125,6 +127,8 @@ describe('provider admin authorization', () => {
       const requests: [string, string, RequestInit][] = [
         ['GET', '/api/v1/admin/providers', { method: 'GET' }],
         ['POST', '/api/v1/admin/providers', { method: 'POST', body: '{}' }],
+        ['POST', '/api/v1/admin/providers/probe', { method: 'POST', body: '{}' }],
+        ['POST', `/api/v1/admin/providers/${crypto.randomUUID()}/refresh`, { method: 'POST' }],
         ['PATCH', `/api/v1/admin/providers/${crypto.randomUUID()}`, { method: 'PATCH', body: '{}' }],
         ['DELETE', `/api/v1/admin/providers/${crypto.randomUUID()}`, { method: 'DELETE' }],
       ];
@@ -480,6 +484,260 @@ describe('loadProviderConfigs', () => {
       }
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toBe('sealed secret failed authentication');
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+interface FakeProvider {
+  baseUrl: string;
+  setList(ids: string[]): void;
+  setFailing(status: number): void;
+  authHeaders(): (string | null)[];
+  stop(): void;
+}
+
+function startFakeProvider(): FakeProvider {
+  let ids: string[] = [];
+  let failing: number | null = null;
+  const authHeaders: (string | null)[] = [];
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: (request) => {
+      const { pathname } = new URL(request.url);
+      if (request.method === 'GET' && pathname === '/v1/models') {
+        authHeaders.push(request.headers.get('authorization'));
+        if (failing !== null) {
+          return new Response('provider internals', { status: failing });
+        }
+        return Response.json({ object: 'list', data: ids.map((id) => ({ id, object: 'model' })) });
+      }
+      return new Response('not found', { status: 404 });
+    },
+  });
+  return {
+    baseUrl: `http://127.0.0.1:${server.port}`,
+    setList: (next) => {
+      failing = null;
+      ids = next;
+    },
+    setFailing: (status) => {
+      failing = status;
+    },
+    authHeaders: () => [...authHeaders],
+    stop: () => {
+      server.stop(true);
+    },
+  };
+}
+
+interface ProbeJson {
+  models: { ok: boolean; models?: string[]; latencyMs?: number; error?: string; status?: number };
+  chat?: { ok: boolean; latencyMs?: number; error?: string };
+}
+
+async function probe(
+  admin: Harness,
+  body: Record<string, unknown>,
+): Promise<{ res: Response; text: string; probe: ProbeJson }> {
+  const res = await admin.app.request('/api/v1/admin/providers/probe', {
+    method: 'POST',
+    headers: jsonBearer(admin.access),
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { res, text, probe: JSON.parse(text) as ProbeJson };
+}
+
+describe('provider probe', () => {
+  test(
+    'probe with providerId fills in kind, base url and the stored key',
+    async () => {
+      const fake = startFakeProvider();
+      const admin = await makeActor('admin');
+      try {
+        fake.setList(['zeta', 'alpha', 'alpha']);
+        const created = await createProvider(admin, {
+          name: 'ProbeStored',
+          kind: 'openai_compatible',
+          baseUrl: `${fake.baseUrl}/v1`,
+          apiKey,
+          models: ['placeholder'],
+          enabled: true,
+        });
+        const direct = await probe(admin, {
+          kind: 'openai_compatible',
+          baseUrl: `${fake.baseUrl}/v1`,
+          apiKey: 'sk-direct',
+        });
+        expect(direct.res.status).toBe(200);
+        expect(direct.probe.models?.ok).toBe(true);
+        expect(direct.probe.models?.models).toEqual(['alpha', 'zeta']);
+        expect(typeof direct.probe.models?.latencyMs).toBe('number');
+        expect(fake.authHeaders()).toEqual(['Bearer sk-direct']);
+
+        const stored = await probe(admin, { providerId: created.provider.id });
+        expect(stored.res.status).toBe(200);
+        expect(stored.probe.models?.ok).toBe(true);
+        expect(stored.probe.models?.models).toEqual(['alpha', 'zeta']);
+        expect(fake.authHeaders().at(-1)).toBe(`Bearer ${apiKey}`);
+        expect(stored.text).not.toContain(apiKey);
+
+        const rejected = await probe(admin, {
+          kind: 'openai_compatible',
+          baseUrl: `${fake.baseUrl}/v1`,
+        });
+        fake.setFailing(401);
+        const denied = await probe(admin, { providerId: created.provider.id });
+        expect(denied.res.status).toBe(200);
+        expect(denied.probe.models).toEqual({ ok: false, error: 'unauthorized' });
+        expect(rejected.probe.models?.ok).toBe(true);
+      } finally {
+        fake.stop();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'probe 404s on an unknown providerId and 400s on an invalid body',
+    async () => {
+      const admin = await makeActor('admin');
+      const missing = await probe(admin, { providerId: crypto.randomUUID() });
+      expect(missing.res.status).toBe(404);
+      const noKind = await probe(admin, {});
+      expect(noKind.res.status).toBe(400);
+      expect((JSON.parse(noKind.text) as { error: { code: string } }).error.code).toBe('validation_failed');
+      const openaiWithUrl = await probe(admin, { kind: 'openai', baseUrl: 'http://x.test/v1' });
+      expect(openaiWithUrl.res.status).toBe(400);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('provider auto models', () => {
+  test(
+    'create with modelsAuto and empty models stores the discovered list',
+    async () => {
+      const fake = startFakeProvider();
+      const admin = await makeActor('admin');
+      try {
+        fake.setList(['m-c', 'm-a', 'm-a']);
+        const created = await createProvider(admin, {
+          name: 'AutoOn',
+          kind: 'openai_compatible',
+          baseUrl: `${fake.baseUrl}/v1`,
+          models: [],
+          modelsAuto: true,
+          enabled: true,
+        });
+        expect(created.res.status).toBe(201);
+        expect(created.provider.models).toEqual(['m-a', 'm-c']);
+        expect(created.provider.modelsAuto).toBe(true);
+        expect(created.provider.source).toBe('ui');
+
+        fake.setFailing(500);
+        const broken = await createProvider(admin, {
+          name: 'AutoBroken',
+          kind: 'openai_compatible',
+          baseUrl: `${fake.baseUrl}/v1`,
+          models: [],
+          modelsAuto: true,
+          enabled: true,
+        });
+        expect(broken.res.status).toBe(201);
+        expect(broken.provider.models).toEqual([]);
+      } finally {
+        fake.stop();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'patching modelsAuto true probes immediately',
+    async () => {
+      const fake = startFakeProvider();
+      const admin = await makeActor('admin');
+      try {
+        const created = await createProvider(admin, {
+          name: 'FlipAuto',
+          kind: 'openai_compatible',
+          baseUrl: `${fake.baseUrl}/v1`,
+          models: ['hand-typed'],
+          enabled: true,
+        });
+        expect(created.provider.modelsAuto).toBe(false);
+        fake.setList(['discovered']);
+        const patched = await patchProvider(admin, created.provider.id, { modelsAuto: true });
+        expect(patched.res.status).toBe(200);
+        const body = JSON.parse(patched.text) as { provider: ProviderJson };
+        expect(body.provider.modelsAuto).toBe(true);
+        expect(body.provider.models).toEqual(['discovered']);
+      } finally {
+        fake.stop();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'refresh keeps the last good list on failure and audits only on change',
+    async () => {
+      const fake = startFakeProvider();
+      const admin = await makeActor('admin');
+      try {
+        const created = await createProvider(admin, {
+          name: 'AutoRefresh',
+          kind: 'openai_compatible',
+          baseUrl: `${fake.baseUrl}/v1`,
+          models: [],
+          modelsAuto: true,
+          enabled: true,
+        });
+        const id = created.provider.id;
+        fake.setList(['one', 'two']);
+
+        const first = await admin.app.request(`/api/v1/admin/providers/${id}/refresh`, {
+          method: 'POST',
+          headers: bearer(admin.access),
+        });
+        expect(first.status).toBe(200);
+        const firstBody = JSON.parse(await first.text()) as { provider: ProviderJson };
+        expect(firstBody.provider.models).toEqual(['one', 'two']);
+        const firstAudit = admin.ctx.auditEvents.filter((event) => event.action === 'provider.models_refreshed');
+        expect(firstAudit.length).toBe(1);
+        expect(firstAudit[0]?.data).toEqual({ providerId: id, added: ['one', 'two'], removed: [] });
+
+        const second = await admin.app.request(`/api/v1/admin/providers/${id}/refresh`, {
+          method: 'POST',
+          headers: bearer(admin.access),
+        });
+        expect(second.status).toBe(200);
+        await second.body?.cancel();
+        const afterNoChange = admin.ctx.auditEvents.filter((event) => event.action === 'provider.models_refreshed');
+        expect(afterNoChange.length).toBe(1);
+
+        fake.setFailing(500);
+        const failing = await admin.app.request(`/api/v1/admin/providers/${id}/refresh`, {
+          method: 'POST',
+          headers: bearer(admin.access),
+        });
+        expect(failing.status).toBe(200);
+        const failingBody = JSON.parse(await failing.text()) as { provider: ProviderJson };
+        expect(failingBody.provider.models).toEqual(['one', 'two']);
+        const afterFailure = admin.ctx.auditEvents.filter((event) => event.action === 'provider.models_refreshed');
+        expect(afterFailure.length).toBe(1);
+
+        const missing = await admin.app.request(`/api/v1/admin/providers/${crypto.randomUUID()}/refresh`, {
+          method: 'POST',
+          headers: bearer(admin.access),
+        });
+        expect(missing.status).toBe(404);
+      } finally {
+        fake.stop();
+      }
     },
     TEST_TIMEOUT_MS,
   );
