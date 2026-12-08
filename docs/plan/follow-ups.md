@@ -7,7 +7,6 @@
 | M3-03 review | M4 | approval WebSocket frames only reach sockets on the same API pod; other devices see the approval through push (M4) or a reload. |
 | M3-07 review | later | sandbox restart lock is per pod (two API pods can race and leave a stale token; the 60 s self-heal recovers it); sandbox netpol is IPv4 only; no ResourceQuota on the sandbox namespace. |
 | I-04a review | I-02 | `inbox/schedule.ts` `validateSchedule` uses the wall clock; take `now` from `deps.clock`. |
-| I-01 review | I-04 | `inbox/delivery.ts` has its own `NotificationSettings`; switch to the protocol type. |
 | I-01 review | B-01 | takeover approvals must post blocker inbox items too (reuse `inbox/approvals.ts`). |
 | M3 fix | later | revoking a runner doesn't drop its socket until the broker's next rpc or 60 s last-seen check; the revoke route could tell the broker to disconnect. `GET /v1/models` through a runner only lists the first matching server's models. |
 | I-02 review | later | stopping the scheduler only clears the timer; a run cut off by pod exit is recovered by the 30-min sweep without a failure item. `splitModelId`/`chainFromSettings` live in `routes/models` but are used by `chat/engine.ts` and `inbox/job-run.ts`. |
@@ -15,3 +14,4 @@
 | B-01 review | release | the compiled `hector` binary doesn't bundle `@playwright/mcp`; ship it next to the binary (run with `BUN_BE_BUN=1`). No `hector runner browser enable` yet: users set `browser.enabled` in `runner.json`. |
 | B-01 review | B-03 | `browser_take_screenshot` images reach the model as "[image content omitted]"; pass the image through for the tool-row thumbnail. |
 | B-01 review | B-04 | sandbox Chromium may need `--no-sandbox` and a writable tmp on the read-only root fs. |
+| I-04 review | later | Expo push receipts aren't polled, so `DeviceNotRegistered` reported only in a receipt never prunes the target. The delivery pass checks every active user each 15 s tick; throttle if the user count grows. |
