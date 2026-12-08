@@ -26,6 +26,12 @@ runner-managed Playwright MCP server, so tools, approvals and taint reuse the M3
   - So on personal runners interactions ask unless the user bypasses approvals, and on sandbox runners they run freely.
   - Tier 3–4 tools (shell on personal runners, credentials, email and so on) in the same turn still hit the taint guard.
   - Admins can override per tool.
+  - `browser_navigate` and `browser_tabs` accept only `http:`, `https:` and `about:blank` URLs, and refuse loopback,
+    unspecified and the runner's own addresses, so a page or the agent can't reach another profile's debugging port
+    or the runner's local services.
+  - Each user's instance writes files only under its own output directory.
+  - On a personal runner with `browser`, only the owner is offered `shell_run`: Playwright stores profiles without
+    OS keychain encryption, so a shell would expose every member's cookies.
 - **D40 · Live view** streams Chrome over CDP `Page.startScreencast`:
   - JPEG frames at quality 60, capped at 2 fps, at most 1280 px wide.
   - The runner opens its own CDP session to that profile's browser, using `--cdp-endpoint` or the remote-debugging
