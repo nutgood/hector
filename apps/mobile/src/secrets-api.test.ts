@@ -6,7 +6,9 @@ import {
   answerBody,
   answerSecretRequest,
   lastUsedText,
+  launchOAuth,
   listSecrets,
+  type OAuthOpeners,
   oauthStartPath,
   parseHosts,
   type RotateResult,
@@ -123,6 +125,60 @@ test('startOAuth posts the approval and returns the provider url', async () => {
     { url: 'http://api.test/api/v1/oauth/start', method: 'POST', body: { approval: approvalId } },
   ]);
 });
+
+function recordingOpeners(flags: { browserTab: boolean; desktop: boolean }): {
+  openers: OAuthOpeners;
+  opened: string[];
+} {
+  const opened: string[] = [];
+  const record =
+    (via: string) =>
+    async (url: string): Promise<void> => {
+      opened.push(`${via} ${url}`);
+    };
+  return {
+    opened,
+    openers: {
+      ...flags,
+      openTab: record('tab'),
+      openExternal: record('external'),
+      openAuthSession: record('session'),
+    },
+  };
+}
+
+const startUrl = 'https://hector.test/api/v1/oauth/start?start=tok';
+
+const launchCases: Record<
+  string,
+  { flags: { browserTab: boolean; desktop: boolean }; posts: boolean; opened: string }
+> = {
+  'a browser tab follows the session redirect': {
+    flags: { browserTab: true, desktop: false },
+    posts: false,
+    opened: `tab https://hector.test/api/v1/oauth/start?approval=${approvalId}`,
+  },
+  'the desktop shell opens the one-time start URL in the system browser': {
+    flags: { browserTab: true, desktop: true },
+    posts: true,
+    opened: `external ${startUrl}`,
+  },
+  'native apps start OAuth in an auth session': {
+    flags: { browserTab: false, desktop: false },
+    posts: true,
+    opened: `session ${startUrl}`,
+  },
+};
+
+for (const [name, tc] of Object.entries(launchCases)) {
+  test(`launchOAuth: ${name}`, async () => {
+    const { client, calls } = fakeClient(200, { url: startUrl });
+    const { openers, opened } = recordingOpeners(tc.flags);
+    await launchOAuth(client, approvalId, 'https://hector.test', openers);
+    expect(opened).toEqual([tc.opened]);
+    expect(calls.length).toBe(tc.posts ? 1 : 0);
+  });
+}
 
 test('oauthStartPath targets the session redirect', () => {
   expect(oauthStartPath(approvalId)).toBe(`/api/v1/oauth/start?approval=${approvalId}`);

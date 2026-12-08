@@ -42,36 +42,42 @@ fn error_for_exit(code: Option<i32>) -> HealthError {
     }
 }
 
-// The webview can't read a cross-origin response without CORS headers, and the shell ships no HTTP client crate,
-// so the probe uses the system curl with redirects off and a small size cap.
-pub fn check(server: &Url, policy: UrlPolicy) -> Result<(), HealthError> {
-    let probe = server
-        .join(HEALTH_PATH)
-        .map_err(|_| HealthError::Unreachable)?;
+fn curl_args(probe: &Url, policy: UrlPolicy) -> Vec<String> {
     let protocols = if policy.allow_http_localhost {
         "=https,http"
     } else {
         "=https"
     };
+    [
+        "--disable",
+        "--silent",
+        "--fail",
+        "--max-time",
+        "8",
+        "--max-redirs",
+        "0",
+        "--max-filesize",
+        "4096",
+        "--proto",
+        protocols,
+        "--header",
+        "Accept: application/json",
+        "--url",
+        probe.as_str(),
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+// The webview can't read a cross-origin response without CORS headers, and the shell ships no HTTP client crate,
+// so the probe uses the system curl with redirects off and a small size cap. `--disable` must come first or curl
+// reads ~/.curlrc, which could re-enable redirects or add proxies.
+pub fn check(server: &Url, policy: UrlPolicy) -> Result<(), HealthError> {
+    let probe = server
+        .join(HEALTH_PATH)
+        .map_err(|_| HealthError::Unreachable)?;
     let output = Command::new(CURL)
-        .args([
-            "--silent",
-            "--fail",
-            "--max-time",
-            "8",
-            "--max-redirs",
-            "0",
-            "--max-filesize",
-            "4096",
-        ])
-        .args([
-            "--proto",
-            protocols,
-            "--header",
-            "Accept: application/json",
-            "--url",
-            probe.as_str(),
-        ])
+        .args(curl_args(&probe, policy))
         .output()
         .map_err(|_| HealthError::Unreachable)?;
     if !output.status.success() {
@@ -100,6 +106,28 @@ mod tests {
         for (body, expected) in cases {
             assert_eq!(is_healthy_body(body), expected, "{body:?}");
         }
+    }
+
+    #[test]
+    fn curl_ignores_the_user_config_and_redirects() {
+        let probe = Url::parse("https://hector.example.org/healthz").unwrap();
+        let args = curl_args(
+            &probe,
+            UrlPolicy {
+                allow_http_localhost: false,
+            },
+        );
+        assert_eq!(args.first().map(String::as_str), Some("--disable"));
+        assert_eq!(args.iter().filter(|arg| *arg == "--disable").count(), 1);
+        let after = |flag: &str| {
+            args.iter()
+                .position(|arg| arg == flag)
+                .and_then(|index| args.get(index + 1))
+                .map(String::as_str)
+        };
+        assert_eq!(after("--max-redirs"), Some("0"));
+        assert_eq!(after("--proto"), Some("=https"));
+        assert_eq!(after("--url"), Some("https://hector.example.org/healthz"));
     }
 
     #[test]

@@ -33,9 +33,46 @@ pub fn decide_local_only(target: &Url) -> Navigation {
     Navigation::Block
 }
 
+pub fn decide_new_window(target: &Url) -> Navigation {
+    if is_external_https(target) {
+        Navigation::OpenExternally
+    } else {
+        Navigation::Block
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_windows_never_open_inside_the_shell() {
+        let cases = [
+            ("https://example.org/docs", Navigation::OpenExternally),
+            (
+                "https://accounts.example.com/oauth/authorize?x=1",
+                Navigation::OpenExternally,
+            ),
+            (
+                "https://hector.example.org/inbox",
+                Navigation::OpenExternally,
+            ),
+            ("https://user@example.org/", Navigation::Block),
+            ("http://example.org/", Navigation::Block),
+            ("tauri://localhost/setup.html", Navigation::Block),
+            ("javascript:alert(1)", Navigation::Block),
+            ("file:///etc/hosts", Navigation::Block),
+            ("hector-desktop://auth?code=x", Navigation::Block),
+            ("about:blank", Navigation::Block),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                decide_new_window(&Url::parse(input).unwrap()),
+                expected,
+                "{input}"
+            );
+        }
+    }
 
     #[test]
     fn main_window_stays_on_the_server_or_bundled_pages() {

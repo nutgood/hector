@@ -1,5 +1,7 @@
 use tauri::Url;
 
+use crate::server_url::same_origin;
+
 pub const DEEP_LINK_SCHEME: &str = "hector-desktop";
 const CODE_PREFIX: &str = "hcn_";
 const CODE_BODY_LEN: usize = 43;
@@ -36,6 +38,10 @@ pub fn auth_code(link: &str) -> Option<String> {
         return None;
     }
     Some(code.into_owned())
+}
+
+pub fn is_sign_in_start(target: &Url, server: &Url) -> bool {
+    same_origin(target, server) && target.path() == "/native-signin"
 }
 
 pub fn sign_in_url(server: &Url, code: &str) -> Url {
@@ -114,6 +120,29 @@ mod tests {
         ];
         for (link, expected) in cases {
             assert_eq!(auth_code(&link).as_deref(), expected, "{link}");
+        }
+    }
+
+    #[test]
+    fn recognises_the_sign_in_hand_off() {
+        let server = Url::parse("https://hector.example.org/").unwrap();
+        let cases = [
+            (
+                "https://hector.example.org/native-signin?challenge=x&redirect=hector-desktop://auth",
+                true,
+            ),
+            ("https://hector.example.org/native-signin", true),
+            ("https://hector.example.org/native-signin/x", false),
+            ("https://hector.example.org/sign-in", false),
+            ("https://evil.example.org/native-signin", false),
+            ("https://hector.example.org:8443/native-signin", false),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                is_sign_in_start(&Url::parse(input).unwrap(), &server),
+                expected,
+                "{input}"
+            );
         }
     }
 

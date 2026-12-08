@@ -133,13 +133,17 @@ async function unclaimPush(deps: Deps, user: UserContext, item: ClaimedPush): Pr
   );
 }
 
+function announce(deps: Deps, user: UserContext, item: PushableItem): void {
+  const event: InboxWsEvent = { type: 'inbox', itemId: item.id, priority: item.priority };
+  deps.wsHub.sendToUser(user.userId, event);
+}
+
 export async function deliverNewItem(deps: Deps, user: UserContext, itemId: string): Promise<void> {
   try {
     const now = deps.clock.now();
     const item = await withUser(deps.db.app, user, (tx) => decideNewItem(tx, user, itemId, now));
     if (item === null) return;
-    const event: InboxWsEvent = { type: 'inbox', itemId: item.id, priority: item.priority };
-    deps.wsHub.sendToUser(user.userId, event);
+    announce(deps, user, item);
     const { allFailed } = await sendPush(deps, user, item);
     if (allFailed) await unclaimPush(deps, user, item);
   } catch (err) {
@@ -170,7 +174,9 @@ async function claimHeldBlockers(tx: Tx, user: UserContext, now: Date): Promise<
 export async function releaseHeldBlockers(deps: Deps, user: UserContext): Promise<void> {
   const now = deps.clock.now();
   const item = await withUser(deps.db.app, user, (tx) => claimHeldBlockers(tx, user, now));
-  if (item !== null) await sendPush(deps, user, item);
+  if (item === null) return;
+  announce(deps, user, item);
+  await sendPush(deps, user, item);
 }
 
 async function createDigest(tx: Tx, user: UserContext, now: Date): Promise<PushableItem | null> {
@@ -229,5 +235,7 @@ async function createDigest(tx: Tx, user: UserContext, now: Date): Promise<Pusha
 export async function deliverDigest(deps: Deps, user: UserContext): Promise<void> {
   const now = deps.clock.now();
   const digest = await withUser(deps.db.app, user, (tx) => createDigest(tx, user, now));
-  if (digest !== null) await sendPush(deps, user, digest);
+  if (digest === null) return;
+  announce(deps, user, digest);
+  await sendPush(deps, user, digest);
 }

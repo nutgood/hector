@@ -28,6 +28,18 @@ pub fn parse_shortcut(value: &str) -> Option<Shortcut> {
     shortcut.mods.intersects(modifiers).then_some(shortcut)
 }
 
+pub fn commit(
+    current: &mut Settings,
+    change: impl FnOnce(&mut Settings),
+    write: impl FnOnce(&Settings) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut next = current.clone();
+    change(&mut next);
+    write(&next)?;
+    *current = next;
+    Ok(())
+}
+
 pub fn parse(text: &str, policy: UrlPolicy) -> Settings {
     let mut settings = Settings::default();
     for line in text.lines() {
@@ -61,6 +73,33 @@ mod tests {
     const RELEASE: UrlPolicy = UrlPolicy {
         allow_http_localhost: false,
     };
+
+    #[test]
+    fn a_failed_write_keeps_the_previous_settings() {
+        let before = Settings::default();
+        let server = Url::parse("https://hector.example.org/").unwrap();
+        let mut current = before.clone();
+        let failed = commit(
+            &mut current,
+            |next| next.server = Some(server.clone()),
+            |_| Err("write_failed".to_owned()),
+        );
+        assert_eq!(failed, Err("write_failed".to_owned()));
+        assert_eq!(current, before);
+
+        let mut written = None;
+        let saved = commit(
+            &mut current,
+            |next| next.server = Some(server.clone()),
+            |next| {
+                written = Some(next.clone());
+                Ok(())
+            },
+        );
+        assert_eq!(saved, Ok(()));
+        assert_eq!(current.server.as_ref(), Some(&server));
+        assert_eq!(written.as_ref(), Some(&current));
+    }
 
     #[test]
     fn round_trips() {

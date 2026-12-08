@@ -48,6 +48,23 @@ export function oauthStartPath(approvalId: string): string {
   return `/api/v1/oauth/start?approval=${encodeURIComponent(approvalId)}`;
 }
 
+export interface OAuthOpeners {
+  browserTab: boolean;
+  desktop: boolean;
+  openTab(url: string): Promise<unknown>;
+  openExternal(url: string): Promise<unknown>;
+  openAuthSession(url: string): Promise<unknown>;
+}
+
+export async function launchOAuth(client: Api, approvalId: string, origin: string, open: OAuthOpeners): Promise<void> {
+  if (open.browserTab && !open.desktop) {
+    await open.openTab(`${origin}${oauthStartPath(approvalId)}`);
+    return;
+  }
+  const url = await startOAuth(client, approvalId);
+  await (open.desktop ? open.openExternal(url) : open.openAuthSession(url));
+}
+
 export function secretRequestOf(approval: { kind: string; payload: unknown }): SecretRequest | null {
   if (approval.kind !== 'secret') return null;
   const parsed = SecretRequestSchema.safeParse(approval.payload);

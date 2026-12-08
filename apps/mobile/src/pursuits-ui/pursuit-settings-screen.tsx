@@ -141,6 +141,11 @@ export function PursuitSettingsScreen() {
       ) : (
         <>
           <Section ordinal="01" label="Pursuits">
+            {paused ? (
+              <Text variant="meta" tone="ink2">
+                {PURSUITS_PAUSED_NOTICE}
+              </Text>
+            ) : null}
             <Index>
               <IndexRow
                 title="Start Pursuits"
@@ -154,11 +159,6 @@ export function PursuitSettingsScreen() {
                 }
               />
             </Index>
-            {paused ? (
-              <Text variant="meta" tone="ink2">
-                {PURSUITS_PAUSED_NOTICE}
-              </Text>
-            ) : null}
             <Text variant="meta" tone="ink2">
               Turning this off starts no new ones. Pursuits already running finish; stop them from the Pursuits screen.
             </Text>

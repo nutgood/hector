@@ -2,11 +2,12 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::menu::CheckMenuItem;
+use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use tauri_plugin_notification::NotificationExt;
@@ -15,7 +16,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::bridge::{NOTIFICATION_TITLE, badge_label, notification_body};
 use crate::dev::DevOptions;
 use crate::links::{Destination, destination_url, sign_in_url};
-use crate::navigation::{Navigation, decide, decide_local_only};
+use crate::navigation::{Navigation, decide, decide_local_only, decide_new_window};
 use crate::server_url::{origin_of, parse_server};
 use crate::settings::{self, Settings, parse_shortcut};
 
@@ -39,6 +40,7 @@ pub struct Shell {
     granted: Mutex<HashSet<String>>,
     notifications: Mutex<HashMap<i32, String>>,
     next_notification: AtomicI32,
+    sign_in_pending: AtomicBool,
     autostart_item: Mutex<Option<CheckMenuItem<Wry>>>,
 }
 
@@ -74,6 +76,7 @@ impl Shell {
             granted: Mutex::new(HashSet::new()),
             notifications: Mutex::new(HashMap::new()),
             next_notification: AtomicI32::new(1),
+            sign_in_pending: AtomicBool::new(false),
             autostart_item: Mutex::new(None),
         }
     }
@@ -98,7 +101,10 @@ impl Shell {
 
     fn update(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
         let mut current = lock(&self.settings);
-        change(&mut current);
+        settings::commit(&mut current, change, |next| self.write(next))
+    }
+
+    fn write(&self, next: &Settings) -> Result<(), String> {
         let Some(path) = &self.config_path else {
             return Err("No place to save settings · no_config_dir".to_owned());
         };
@@ -106,8 +112,12 @@ impl Shell {
             fs::create_dir_all(dir)
                 .map_err(|_| "Couldn't save settings · write_failed".to_owned())?;
         }
-        fs::write(path, settings::render(&current))
+        fs::write(path, settings::render(next))
             .map_err(|_| "Couldn't save settings · write_failed".to_owned())
+    }
+
+    pub fn expect_sign_in(&self) {
+        self.sign_in_pending.store(true, Ordering::Relaxed);
     }
 }
 
@@ -161,6 +171,18 @@ fn grant(app: &AppHandle, server: &Url) {
     }
 }
 
+fn new_window_handler(
+    app: &AppHandle,
+) -> impl Fn(Url, NewWindowFeatures) -> NewWindowResponse<Wry> + Send + 'static {
+    let handle = app.clone();
+    move |target, _features| {
+        if decide_new_window(&target) == Navigation::OpenExternally {
+            open_external(&handle, &target);
+        }
+        NewWindowResponse::Deny
+    }
+}
+
 pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let server = shell(app).server();
     let url = match &server {
@@ -193,6 +215,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                 Navigation::Block => false,
             },
         )
+        .on_new_window(new_window_handler(app))
         .build()?;
     window.set_focus()
 }
@@ -218,6 +241,7 @@ pub fn open_settings(app: &AppHandle) {
             }
             Navigation::Block => false,
         })
+        .on_new_window(new_window_handler(app))
         .build();
     if let Ok(window) = built {
         let _ = window.set_focus();
@@ -318,6 +342,9 @@ pub fn handle_deep_links(app: &AppHandle, links: &[Url]) {
     else {
         return;
     };
+    if !shell(app).sign_in_pending.swap(false, Ordering::Relaxed) {
+        return;
+    }
     if let Some(window) = main_window(app) {
         let _ = window.navigate(sign_in_url(&server, &code));
     }

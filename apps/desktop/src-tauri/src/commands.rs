@@ -2,6 +2,7 @@ use tauri::{AppHandle, Url, Webview};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::health;
+use crate::links::is_sign_in_start;
 use crate::navigation::is_bundled_page;
 use crate::server_url::{is_external_https, parse_server, same_origin};
 use crate::shell::{self, shell};
@@ -36,6 +37,9 @@ pub fn open_external(app: AppHandle, webview: Webview, url: String) -> Result<()
         shell(&app).dev.policy.allow_http_localhost && same_origin(&target, &server);
     if !is_external_https(&target) && !dev_server_link {
         return Err("only https links open externally".to_owned());
+    }
+    if is_sign_in_start(&target, &server) {
+        shell(&app).expect_sign_in();
     }
     shell::open_external(&app, &target);
     Ok(())

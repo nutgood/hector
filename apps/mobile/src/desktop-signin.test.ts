@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { appCallbackUrl, codeFromHash, desktopSignInUrl, isNativeRedirect } from './desktop-signin';
+import type { NativeWebSessionRequest } from '@hector/protocol';
+import { ApiError } from './api';
+import {
+  appCallbackUrl,
+  codeFromHash,
+  DESKTOP_VERIFIER_KEY,
+  type DesktopFinish,
+  desktopSignInUrl,
+  finishDesktopSignIn,
+  isNativeRedirect,
+  nativeTargetName,
+} from './desktop-signin';
 
 const CODE = `hcn_${'A'.repeat(43)}`;
 
@@ -15,6 +26,11 @@ describe('isNativeRedirect', () => {
   for (const [name, tc] of Object.entries(cases)) {
     test(name, () => expect(isNativeRedirect(tc.value)).toBe(tc.expected));
   }
+});
+
+test('nativeTargetName names the app the code goes to', () => {
+  expect(nativeTargetName('hector-desktop://auth')).toBe('Hector for Mac');
+  expect(nativeTargetName('hector://auth')).toBe('the Hector app');
 });
 
 test('appCallbackUrl encodes the code onto the allowed redirect', () => {
@@ -40,5 +56,84 @@ describe('codeFromHash', () => {
   };
   for (const [name, tc] of Object.entries(cases)) {
     test(name, () => expect(codeFromHash(tc.hash)).toBe(tc.expected));
+  }
+});
+
+function memoryStore(initial: string | null): Map<string, string> {
+  const store = new Map<string, string>();
+  if (initial !== null) store.set(DESKTOP_VERIFIER_KEY, initial);
+  return store;
+}
+
+function storeOf(map: Map<string, string>) {
+  return { getItem: (key: string) => map.get(key) ?? null, removeItem: (key: string) => void map.delete(key) };
+}
+
+describe('finishDesktopSignIn', () => {
+  const verifier = 'v'.repeat(43);
+  const cases: Record<
+    string,
+    {
+      stored: string | null;
+      exchange: () => Promise<unknown>;
+      kind: DesktopFinish['kind'];
+      keepsVerifier: boolean;
+      calls: number;
+    }
+  > = {
+    'a successful exchange removes the verifier': {
+      stored: verifier,
+      exchange: async () => ({}),
+      kind: 'signed-in',
+      keepsVerifier: false,
+      calls: 1,
+    },
+    'an invalid_grant removes the verifier': {
+      stored: verifier,
+      exchange: async () => {
+        throw new ApiError(400, 'invalid_grant', 'Invalid code');
+      },
+      kind: 'failed',
+      keepsVerifier: false,
+      calls: 1,
+    },
+    'a network failure keeps the verifier for a retry': {
+      stored: verifier,
+      exchange: async () => {
+        throw new TypeError('Load failed');
+      },
+      kind: 'failed',
+      keepsVerifier: true,
+      calls: 1,
+    },
+    'a rate limit keeps the verifier': {
+      stored: verifier,
+      exchange: async () => {
+        throw new ApiError(429, 'rate_limited', 'Slow down');
+      },
+      kind: 'failed',
+      keepsVerifier: true,
+      calls: 1,
+    },
+    'no verifier skips the exchange': {
+      stored: null,
+      exchange: async () => ({}),
+      kind: 'no-verifier',
+      keepsVerifier: false,
+      calls: 0,
+    },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, async () => {
+      const map = memoryStore(tc.stored);
+      const sent: NativeWebSessionRequest[] = [];
+      const outcome = await finishDesktopSignIn(CODE, storeOf(map), (body) => {
+        sent.push(body);
+        return tc.exchange();
+      });
+      expect(outcome.kind).toBe(tc.kind);
+      expect(map.has(DESKTOP_VERIFIER_KEY)).toBe(tc.keepsVerifier);
+      expect(sent).toEqual(tc.calls === 0 ? [] : [{ code: CODE, verifier }]);
+    });
   }
 });

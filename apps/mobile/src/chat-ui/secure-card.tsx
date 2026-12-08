@@ -6,15 +6,15 @@ import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { sameOriginBaseUrl } from '../api';
 import { api } from '../app-context';
 import { listApprovals } from '../approvals-api';
+import { isDesktop, openExternal } from '../desktop-bridge';
 import {
   answerBody,
   answerSecretRequest,
+  launchOAuth,
   listSecrets,
-  oauthStartPath,
   type SecretValues,
   secretHandle,
   secretKindLabel,
-  startOAuth,
   valueFields,
 } from '../secrets-api';
 import { Badge, Button, Ellipsis, IconButton, Pressable, StatusDot, Text, TextField, useIsWide, useTheme } from '../ui';
@@ -205,11 +205,14 @@ function PendingCard({ approvalId, request, cancelling, onCancel, onSettled }: S
   async function connect(): Promise<void> {
     setError(null);
     try {
-      if (Platform.OS === 'web') {
-        await Linking.openURL(`${sameOriginBaseUrl()}${oauthStartPath(approvalId)}`);
-      } else {
-        await WebBrowser.openAuthSessionAsync(await startOAuth(api, approvalId), null);
-      }
+      const browserTab = Platform.OS === 'web';
+      await launchOAuth(api, approvalId, browserTab ? sameOriginBaseUrl() : '', {
+        browserTab,
+        desktop: browserTab && isDesktop(),
+        openTab: (url) => Linking.openURL(url),
+        openExternal,
+        openAuthSession: (url) => WebBrowser.openAuthSessionAsync(url, null),
+      });
       setConnecting(true);
       if (pollTimer.current !== null) {
         clearTimeout(pollTimer.current);

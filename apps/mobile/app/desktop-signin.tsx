@@ -5,7 +5,7 @@ import { api } from '../src/app-context';
 import { Actions, AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
 import { errorText } from '../src/chat-ui/format';
 import { isDesktop, openExternal } from '../src/desktop-bridge';
-import { codeFromHash, DESKTOP_VERIFIER_KEY, desktopSignInUrl } from '../src/desktop-signin';
+import { codeFromHash, DESKTOP_VERIFIER_KEY, desktopSignInUrl, finishDesktopSignIn } from '../src/desktop-signin';
 import { createPkce } from '../src/pkce';
 import { Button, Ellipsis } from '../src/ui';
 
@@ -28,18 +28,12 @@ async function openBrowser(): Promise<Step> {
 }
 
 async function finish(code: string): Promise<Step> {
-  const verifier = sessionStorage.getItem(DESKTOP_VERIFIER_KEY);
-  sessionStorage.removeItem(DESKTOP_VERIFIER_KEY);
-  if (verifier === null) {
-    return { kind: 'failed', message: 'This sign-in started in another window · missing_verifier' };
+  const outcome = await finishDesktopSignIn(code, sessionStorage, (body) => api.nativeWebSession(body));
+  if (outcome.kind === 'failed') {
+    return { kind: 'failed', message: errorText(outcome.cause) };
   }
-  try {
-    await api.nativeWebSession({ code, verifier });
-    location.replace('/');
-    return { kind: 'working' };
-  } catch (cause) {
-    return { kind: 'failed', message: errorText(cause) };
-  }
+  location.replace('/');
+  return { kind: 'working' };
 }
 
 function start(): Promise<Step> {
@@ -51,6 +45,10 @@ function start(): Promise<Step> {
     return openBrowser();
   }
   history.replaceState(null, '', location.pathname);
+  if (sessionStorage.getItem(DESKTOP_VERIFIER_KEY) === null) {
+    location.replace('/');
+    return Promise.resolve({ kind: 'working' });
+  }
   const code = codeFromHash(hash);
   if (code === null) {
     return Promise.resolve({ kind: 'failed', message: 'The browser sent back an invalid sign-in · invalid_callback' });

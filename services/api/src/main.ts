@@ -7,7 +7,7 @@ import {
   requireFor,
   systemClock,
 } from '@hector/core';
-import { createDb, createPools, migrate, ping } from '@hector/db';
+import { createDb, createNotifications, createPools, migrate, ping } from '@hector/db';
 import { getConnInfo } from 'hono/bun';
 import { createApp } from './app';
 import { createAuditWriter } from './audit';
@@ -29,6 +29,7 @@ import { createSandboxReaper, REAP_INTERVAL_MS } from './runners/reaper';
 import { createSandboxManager } from './runners/sandbox';
 import { createWsRuntime, startServer } from './server';
 import { startEgress } from './vault/egress';
+import { createWsFanout } from './ws/fanout';
 import { createWsHub } from './ws/hub';
 
 const usage = 'usage: hector-server [serve|broker|egress|migrate|admin|push]';
@@ -58,6 +59,9 @@ async function serve(config: Config): Promise<void> {
   const logger = createLogger(config);
   const pools = createPools({ appUrl, authUrl, max: config.dbPoolMax });
   const hub = createWsHub();
+  const notifications = createNotifications(appUrl);
+  const wsHub = createWsFanout({ hub, notifications, logger });
+  await wsHub.start();
   const deps: Deps = {
     config,
     logger,
@@ -68,7 +72,7 @@ async function serve(config: Config): Promise<void> {
     rateLimiter: createPgRateLimiter(pools.auth, systemClock),
     secretKey,
     broker,
-    wsHub: hub,
+    wsHub,
     push: createPushTransports(config.push),
     catalog: await loadCatalog(config.integrationsDir ?? defaultCatalogDir(), logger),
   };
@@ -127,6 +131,7 @@ async function serve(config: Config): Promise<void> {
     void (async () => {
       logger.info('shutting down');
       await running.shutdown();
+      await notifications.close();
       await pools.close();
       process.exit(0);
     })();

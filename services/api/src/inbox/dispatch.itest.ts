@@ -204,7 +204,7 @@ test(
 );
 
 test(
-  'a pushed item sends one content-free inbox frame; digest and held items send none',
+  'every pushed item sends one content-free inbox frame, including digests and released blockers',
   async () => {
     const actor = await makeActor('2026-12-07T12:00:00.000Z', { pushBudget: 1 });
     await registerTargets(actor);
@@ -220,7 +220,11 @@ test(
     actor.frames.length = 0;
     actor.clock.set('2026-12-08T08:00:00.000Z');
     await runDeliveryPass(actor.ctx.deps);
-    expect((await digestsOf(actor)).length).toBe(1);
+    const digests = await digestsOf(actor);
+    expect(digests.length).toBe(1);
+    expect(actor.frames).toEqual([{ type: 'inbox', itemId: digests[0]?.id, priority: 'normal' }]);
+    actor.frames.length = 0;
+    await runDeliveryPass(actor.ctx.deps);
     expect(actor.frames).toEqual([]);
 
     const quiet = await makeActor('2026-12-07T23:30:00.000Z', {
@@ -228,10 +232,14 @@ test(
       quietHours: { start: '17:00', end: '07:00' },
     });
     await registerTargets(quiet);
-    await postItem(quiet, { title: 'Held blocker', priority: 'blocker' });
+    const held = await postItem(quiet, { title: 'Held blocker', priority: 'blocker' });
+    expect(quiet.frames).toEqual([]);
     quiet.clock.set('2026-12-08T12:00:00.000Z');
     await runDeliveryPass(quiet.ctx.deps);
     expect(sentTo(quiet).length).toBe(2);
+    expect(quiet.frames).toEqual([{ type: 'inbox', itemId: held, priority: 'blocker' }]);
+    quiet.frames.length = 0;
+    await runDeliveryPass(quiet.ctx.deps);
     expect(quiet.frames).toEqual([]);
   },
   TIMEOUT_MS,
