@@ -58,7 +58,8 @@ sections your task names. Plan and task cards: `docs/plan/`. Agents never edit `
   `services/api/src/auth/rate-limit.ts`, `services/api/src/chat/sweep.ts`, `services/api/src/memory/embed-sweep.ts`, `services/api/src/inbox/scheduler.ts`, `services/api/src/vault/*`, `services/api/src/cli/*`, and
   (only to read `providers.api_key_enc`) `services/api/src/chat/providers.ts` and
   `services/api/src/routes/providers.ts`, and
-  `services/api/src/providers/refresh.ts` (to read `providers.api_key_enc` and update auto-provider `models`).
+  `services/api/src/providers/refresh.ts` (to read `providers.api_key_enc` and update auto-provider `models`), and
+  `services/api/src/providers/config-sync.ts` (providers-file upserts and the instance default chain).
 - Drizzle: import operators (`sql`, `eq`, `and`, `isNull`, `desc`, …) from `@hector/db`, never from `drizzle-orm` directly; `services/*` don't depend on it. Bind timestamps in raw `sql` as ISO strings cast `::timestamptz` (a `Date` fails in `db.execute`); query-builder values take `Date`.
 - Tests: `bun:test`. Table-driven where it fits (`for (const [name, tc] of Object.entries(cases)) test(name, …)`).
   Unit tests `*.test.ts`; Postgres tests `*.itest.ts` using `createTestDatabase()`. Never skip a test to make it pass;

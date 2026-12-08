@@ -22,6 +22,7 @@ import { createPushTransports } from './inbox/transports';
 import { defaultCatalogDir, loadCatalog } from './integrations/catalog';
 import { createInClusterK8sClient } from './k8s/client';
 import { sweepEmbeddings } from './memory/embed-sweep';
+import { startProviderConfigSync } from './providers/config-sync';
 import { refreshAutoModels } from './providers/refresh';
 import { startBroker } from './runners/broker';
 import { createBrokerClient } from './runners/broker-client';
@@ -102,6 +103,7 @@ async function serve(config: Config): Promise<void> {
     }
   }
   const ws = createWsRuntime({ hub });
+  const providersConfig = await startProviderConfigSync(deps);
   const app = createApp(deps, {
     peerAddress: (c) => getConnInfo(c).remote.address ?? '',
     ws: ws.options,
@@ -135,6 +137,7 @@ async function serve(config: Config): Promise<void> {
     clearInterval(sweepTimer);
     clearInterval(embeddingTimer);
     clearInterval(refreshTimer);
+    providersConfig.stop();
     scheduler.stop();
     void (async () => {
       logger.info('shutting down');

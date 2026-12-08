@@ -24,6 +24,7 @@ export type AuditAction =
   | 'provider.updated'
   | 'provider.deleted'
   | 'provider.models_refreshed'
+  | 'provider.config_synced'
   | 'runner.paired'
   | 'runner.revoked'
   | 'secret.store'
