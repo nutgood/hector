@@ -322,7 +322,7 @@ test(
 );
 
 test(
-  'a redirect other than hector://auth fails validation',
+  'a redirect outside the app schemes fails validation',
   async () => {
     const f = flow('192.0.2.68');
     const { cookie } = await webSession(f, 'Evil Ada');
@@ -349,6 +349,176 @@ test(
     const res = await exchange(f, code, verifier);
     expect(res.status).toBe(400);
     expect(await errorCode(res)).toBe('invalid_grant');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+function webSessionExchange(
+  f: Flow,
+  body: { code: string; verifier: string; name?: string },
+  headers: Record<string, string> = { Origin: ORIGIN },
+): Promise<Response> {
+  return post(f.app, '/api/v1/auth/native/web-session', body, headers);
+}
+
+async function issueDesktopCode(f: Flow, cookie: string, verifier: string): Promise<string> {
+  const res = await post(
+    f.app,
+    '/api/v1/auth/native/code',
+    { challenge: challengeOf(verifier), redirect: 'hector-desktop://auth' },
+    { Cookie: cookie, Origin: ORIGIN },
+  );
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { code: string }).code;
+}
+
+test(
+  'desktop web-session: the exchange sets the session cookies for a web device and returns no tokens',
+  async () => {
+    const f = flow('192.0.2.70');
+    const { userId, cookie } = await webSession(f, 'Desktop Ada');
+    const verifier = newVerifier();
+    const code = await issueDesktopCode(f, cookie, verifier);
+
+    const res = await webSessionExchange(f, { code, verifier });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain('hct_');
+    const body = JSON.parse(text) as { user: { id: string }; session?: unknown };
+    expect(body.user.id).toBe(userId);
+    expect(body.session).toBeUndefined();
+
+    const setCookies = res.headers.getSetCookie();
+    expect(setCookies.some((value) => value.startsWith('__Host-hector_at=hct_a_'))).toBe(true);
+    expect(setCookies.some((value) => value.startsWith('__Host-hector_rt=hct_r_'))).toBe(true);
+    for (const value of setCookies) {
+      expect(value).toContain('HttpOnly');
+      expect(value).toContain('Secure');
+      expect(value).toContain('SameSite=Strict');
+    }
+
+    const meRes = await f.app.request('/api/v1/me', { headers: { Cookie: cookieHeader(res) } });
+    expect(meRes.status).toBe(200);
+    const me = (await meRes.json()) as { user: { id: string } };
+    expect(me.user.id).toBe(userId);
+
+    const sessionEvent = f.ctx.auditEvents.at(-1);
+    expect(sessionEvent?.action).toBe('auth.session_created');
+    expect(sessionEvent?.notify).toBe(true);
+    const deviceRows = await tdb.auth
+      .select()
+      .from(devices)
+      .where(eq(devices.id, sessionEvent?.deviceId ?? ''));
+    expect(deviceRows[0]?.client).toBe('web');
+    expect(deviceRows[0]?.name).toBe('Hector for Mac');
+    expect(deviceRows[0]?.userId).toBe(userId);
+    expect(JSON.stringify(f.ctx.auditEvents)).not.toContain(code);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'desktop web-session: a custom device name is kept',
+  async () => {
+    const f = flow('192.0.2.71');
+    const { cookie } = await webSession(f, 'Named Ada');
+    const verifier = newVerifier();
+    const code = await issueDesktopCode(f, cookie, verifier);
+    const res = await webSessionExchange(f, { code, verifier, name: 'Studio Mac' });
+    expect(res.status).toBe(200);
+    const deviceId = f.ctx.auditEvents.at(-1)?.deviceId ?? '';
+    const rows = await tdb.auth.select().from(devices).where(eq(devices.id, deviceId));
+    expect(rows[0]?.name).toBe('Studio Mac');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'desktop web-session: a code is single use, across both exchanges',
+  async () => {
+    const f = flow('192.0.2.72');
+    const { cookie } = await webSession(f, 'Single Ada');
+    const verifier = newVerifier();
+    const code = await issueDesktopCode(f, cookie, verifier);
+    expect((await webSessionExchange(f, { code, verifier })).status).toBe(200);
+    const again = await webSessionExchange(f, { code, verifier });
+    expect(again.status).toBe(400);
+    expect(await errorCode(again)).toBe('invalid_grant');
+    expect(again.headers.getSetCookie()).toEqual([]);
+    const native = await exchange(f, code, verifier);
+    expect(native.status).toBe(400);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'desktop web-session: a wrong verifier gets invalid_grant, no cookies, and burns the code',
+  async () => {
+    const f = flow('192.0.2.73');
+    const { cookie } = await webSession(f, 'Wrong Ada');
+    const verifier = newVerifier();
+    const code = await issueDesktopCode(f, cookie, verifier);
+    const wrong = await webSessionExchange(f, { code, verifier: newVerifier() });
+    expect(wrong.status).toBe(400);
+    expect(await errorCode(wrong)).toBe('invalid_grant');
+    expect(wrong.headers.getSetCookie()).toEqual([]);
+    const right = await webSessionExchange(f, { code, verifier });
+    expect(right.status).toBe(400);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  'desktop web-session: an expired code gets invalid_grant',
+  async () => {
+    const f = flow('192.0.2.74');
+    const { cookie } = await webSession(f, 'Late Ada');
+    const verifier = newVerifier();
+    const code = await issueDesktopCode(f, cookie, verifier);
+    f.clock.advance(6 * MINUTE_MS);
+    const res = await webSessionExchange(f, { code, verifier });
+    expect(res.status).toBe(400);
+    expect(await errorCode(res)).toBe('invalid_grant');
+  },
+  TEST_TIMEOUT_MS,
+);
+
+const refusedOrigins: Record<string, Record<string, string>> = {
+  'no Origin': {},
+  'a foreign Origin': { Origin: 'https://evil.test' },
+  'a foreign Origin with a bearer header': { Origin: 'https://evil.test', Authorization: 'Bearer hct_a_x' },
+  'a bearer header without Origin': { Authorization: 'Bearer hct_a_x' },
+};
+
+for (const [name, headers] of Object.entries(refusedOrigins)) {
+  test(
+    `desktop web-session: ${name} is refused and leaves the code usable`,
+    async () => {
+      const f = flow('192.0.2.75');
+      const { cookie } = await webSession(f, `Origin Ada ${name}`);
+      const verifier = newVerifier();
+      const code = await issueDesktopCode(f, cookie, verifier);
+      const refused = await webSessionExchange(f, { code, verifier }, headers);
+      expect(refused.status).toBe(403);
+      expect(await errorCode(refused)).toBe('csrf_failed');
+      expect(refused.headers.getSetCookie()).toEqual([]);
+      expect((await webSessionExchange(f, { code, verifier })).status).toBe(200);
+    },
+    TEST_TIMEOUT_MS,
+  );
+}
+
+test(
+  'desktop web-session: the auth ip bucket rate-limits the exchange',
+  async () => {
+    const f = flow('192.0.2.76');
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 31; attempt += 1) {
+      const res = await webSessionExchange(f, { code: `hcn_${'a'.repeat(43)}`, verifier: newVerifier() });
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 30).every((status) => status === 400)).toBe(true);
+    expect(statuses[30]).toBe(429);
   },
   TEST_TIMEOUT_MS,
 );

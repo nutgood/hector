@@ -9,6 +9,7 @@ import type { AppEnv } from '../http/env';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
 import { requestApproval } from '../tools/approvals';
+import { createWsHub } from '../ws/hub';
 import { deliverNewItem } from './dispatch';
 import { appendFeedbackPreference } from './feedback';
 import type { PushMessage, PushResult, PushTarget, PushTransport } from './push';
@@ -59,6 +60,7 @@ interface Actor {
   access: string;
   expo: FakeTransport;
   webpush: FakeTransport;
+  frames: unknown[];
 }
 
 async function makeActor(
@@ -69,9 +71,11 @@ async function makeActor(
   const clock = new FakeClock(start);
   const expo = fakeTransport();
   const webpush = fakeTransport();
+  const wsHub = createWsHub();
   const ctx = testDeps({
     clock,
     env,
+    wsHub,
     db: { app: tdb.app, auth: tdb.auth },
     approvalTiming: { pollMs: 10, timeoutMs: 15 * MINUTE_MS },
     push: { expo, webpush },
@@ -82,8 +86,14 @@ async function makeActor(
     .set({ settings: { notifications: { ...defaultNotificationSettings, ...notifications } } })
     .where(eq(users.id, userId));
   const session = await seedSession(tdb.auth, { userId, now: clock.now() });
+  const frames: unknown[] = [];
+  wsHub.add({
+    session: { userId, deviceId: session.deviceId, tokenHash: new Uint8Array(), via: 'bearer' },
+    close: () => {},
+    send: (data) => frames.push(JSON.parse(data)),
+  });
   const actor = { ctx, clock, app: testApp(ctx, { peer: '203.0.113.120' }), userId, access: session.accessToken };
-  return { ...actor, expo, webpush };
+  return { ...actor, expo, webpush, frames };
 }
 
 async function call(actor: Actor, path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
@@ -189,6 +199,40 @@ test(
       expect(push.message).toEqual({ title: 'Hector', body: 'Needs you', data: { itemId: id } });
     }
     expect((await itemRow(id)).pushedAt).toEqual(actor.clock.now());
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'a pushed item sends one content-free inbox frame; digest and held items send none',
+  async () => {
+    const actor = await makeActor('2026-12-07T12:00:00.000Z', { pushBudget: 1 });
+    await registerTargets(actor);
+    const blocker = await postItem(actor, { title: 'Secret blocker title', priority: 'blocker' });
+    const timely = await postItem(actor, { title: 'Secret timely title', priority: 'timely' });
+    await postItem(actor, { title: 'Over budget', priority: 'timely' });
+    await postItem(actor, { title: 'A normal item', priority: 'normal' });
+    expect(actor.frames).toEqual([
+      { type: 'inbox', itemId: blocker, priority: 'blocker' },
+      { type: 'inbox', itemId: timely, priority: 'timely' },
+    ]);
+
+    actor.frames.length = 0;
+    actor.clock.set('2026-12-08T08:00:00.000Z');
+    await runDeliveryPass(actor.ctx.deps);
+    expect((await digestsOf(actor)).length).toBe(1);
+    expect(actor.frames).toEqual([]);
+
+    const quiet = await makeActor('2026-12-07T23:30:00.000Z', {
+      timezone: 'America/Toronto',
+      quietHours: { start: '17:00', end: '07:00' },
+    });
+    await registerTargets(quiet);
+    await postItem(quiet, { title: 'Held blocker', priority: 'blocker' });
+    quiet.clock.set('2026-12-08T12:00:00.000Z');
+    await runDeliveryPass(quiet.ctx.deps);
+    expect(sentTo(quiet).length).toBe(2);
+    expect(quiet.frames).toEqual([]);
   },
   TIMEOUT_MS,
 );

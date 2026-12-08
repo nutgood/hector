@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApprovalKind } from './approvals';
 import { AttachmentInfo } from './chat';
 import { Timestamp } from './common';
 
@@ -19,6 +20,7 @@ export const InboxItem = z.object({
   threadId: z.uuid().nullable(),
   jobId: z.uuid().nullable(),
   approvalId: z.uuid().nullable(),
+  approvalKind: ApprovalKind.nullable(),
   priority: InboxPriority,
   createdAt: Timestamp,
   readAt: Timestamp.nullable(),
@@ -51,6 +53,9 @@ export type InboxPatch = z.infer<typeof InboxPatch>;
 
 export const InboxItemResponse = z.object({ item: InboxItem });
 export type InboxItemResponse = z.infer<typeof InboxItemResponse>;
+
+export const InboxWsEvent = z.strictObject({ type: z.literal('inbox'), itemId: z.uuid(), priority: InboxPriority });
+export type InboxWsEvent = z.infer<typeof InboxWsEvent>;
 
 export const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:MM');
 export type ClockTime = z.infer<typeof ClockTime>;

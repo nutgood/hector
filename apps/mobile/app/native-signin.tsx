@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, webDevice } from '../src/app-context';
 import { AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
 import { errorText } from '../src/chat-ui/format';
+import { appCallbackUrl, isNativeRedirect } from '../src/desktop-signin';
 import { Ellipsis } from '../src/ui';
 import { toAuthenticationOptions } from '../src/webauthn';
 
@@ -19,7 +20,7 @@ async function isSignedIn(): Promise<boolean> {
 }
 
 async function handOff(challenge: string | undefined, redirect: string | undefined): Promise<HandOffResult> {
-  if (redirect !== 'hector://auth') {
+  if (!isNativeRedirect(redirect)) {
     return { ok: false, message: 'This sign-in request has an invalid redirect · invalid_redirect' };
   }
   if (challenge === undefined || challenge.length === 0) {
@@ -32,7 +33,7 @@ async function handOff(challenge: string | undefined, redirect: string | undefin
       await api.loginVerify({ challengeId: options.challengeId, response: { ...response }, device: webDevice() });
     }
     const issued = await api.nativeCode({ challenge, redirect });
-    location.href = `hector://auth?code=${encodeURIComponent(issued.code)}`;
+    location.href = appCallbackUrl(redirect, issued.code);
     return { ok: true };
   } catch (cause) {
     return { ok: false, message: errorText(cause) };

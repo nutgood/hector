@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { FakeClock } from '@hector/core';
-import { eq, inboxItems, jobs, pushTargets, threads, withUser } from '@hector/db';
+import { approvals, eq, inboxItems, instanceSettings, jobs, pushTargets, threads, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { InboxItem, InboxPage, UserSettings } from '@hector/protocol';
 import type { Hono } from 'hono';
@@ -192,6 +192,7 @@ describe('inbox listing', () => {
         threadId: null,
         jobId: null,
         approvalId: null,
+        approvalKind: null,
         priority: 'blocker',
         createdAt: new Date(actor.clock.now().getTime() - 40 * MINUTE_MS).toISOString(),
         readAt: null,
@@ -301,7 +302,89 @@ describe('inbox updates', () => {
   );
 });
 
+describe('single item', () => {
+  test(
+    'returns one item, archived or not, and 404 for unknown ids',
+    async () => {
+      const actor = await makeActor();
+      const ids = await seedItems(actor, [
+        { title: 'live', minutesAgo: 2 },
+        { title: 'filed', minutesAgo: 1, archived: true },
+      ]);
+      for (const title of ['live', 'filed']) {
+        const res = await call(actor, `/api/v1/inbox/${itemIdOf(title, ids)}`);
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { item: InboxItem };
+        expect(body.item).toMatchObject({ id: itemIdOf(title, ids), title, approvalKind: null });
+      }
+      expect((await call(actor, `/api/v1/inbox/${crypto.randomUUID()}`)).status).toBe(404);
+      expect((await call(actor, '/api/v1/inbox/not-a-uuid')).status).toBe(400);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  const approvalKinds = ['tool', 'takeover', 'secret', 'install'] as const;
+  for (const kind of approvalKinds) {
+    test(
+      `carries the ${kind} approval kind in the list and the single item`,
+      async () => {
+        const actor = await makeActor();
+        const asActor = { userId: actor.userId, role: 'member' as const };
+        const id = await withUser(tdb.app, asActor, async (tx) => {
+          const thread = await tx
+            .insert(threads)
+            .values({ userId: actor.userId, title: 'Kinds' })
+            .returning({ id: threads.id });
+          const approval = await tx
+            .insert(approvals)
+            .values({
+              userId: actor.userId,
+              threadId: thread[0]?.id ?? '',
+              messageId: crypto.randomUUID(),
+              kind,
+              tool: 'browser',
+              input: {},
+              tier: 3,
+              tainted: false,
+            })
+            .returning({ id: approvals.id });
+          const item = await tx
+            .insert(inboxItems)
+            .values({
+              userId: actor.userId,
+              kind: 'approval',
+              priority: 'blocker',
+              title: 'Needs you',
+              approvalId: approval[0]?.id ?? null,
+            })
+            .returning({ id: inboxItems.id });
+          return item[0]?.id ?? '';
+        });
+        expect((await listPage(actor)).items.map((item) => item.approvalKind)).toEqual([kind]);
+        const res = await call(actor, `/api/v1/inbox/${id}`);
+        expect(((await res.json()) as { item: InboxItem }).item.approvalKind).toBe(kind);
+      },
+      TEST_TIMEOUT_MS,
+    );
+  }
+});
+
 describe('row level security', () => {
+  test(
+    "a user cannot read another user's item by id",
+    async () => {
+      const alice = await makeActor();
+      const bob = await makeActor();
+      const ids = await seedItems(alice, [{ title: 'secret', minutesAgo: 1 }]);
+      const id = itemIdOf('secret', ids);
+      const res = await call(bob, `/api/v1/inbox/${id}`);
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain('secret');
+      expect((await call(alice, `/api/v1/inbox/${id}`)).status).toBe(200);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   test(
     "a user can neither list nor patch another user's items",
     async () => {
@@ -363,6 +446,25 @@ describe('row level security', () => {
 
 describe('notification settings', () => {
   test(
+    'members read the instance pause of Pursuits but cannot set it',
+    async () => {
+      const actor = await makeActor();
+      await tdb.auth.insert(instanceSettings).values({ key: 'pursuitsPaused', value: true, updatedAt: new Date() });
+      try {
+        const read = (await (await call(actor, '/api/v1/me/settings')).json()) as UserSettings;
+        expect(read.pursuitsPaused).toBe(true);
+        const put = await call(actor, '/api/v1/me/settings', { method: 'PUT', body: { pursuitsPaused: false } });
+        expect(put.status).toBe(400);
+        const saved = await call(actor, '/api/v1/me/settings', { method: 'PUT', body: { bypassApprovals: true } });
+        expect(((await saved.json()) as UserSettings).pursuitsPaused).toBe(true);
+      } finally {
+        await tdb.auth.delete(instanceSettings).where(eq(instanceSettings.key, 'pursuitsPaused'));
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
     'reads defaults, merges partial updates and keeps other settings',
     async () => {
       const actor = await makeActor();
@@ -372,6 +474,7 @@ describe('notification settings', () => {
         bypassApprovals: false,
         notifications: defaultNotificationSettings,
         pursuits: defaultPursuitSettings,
+        pursuitsPaused: false,
       });
 
       const put = await call(actor, '/api/v1/me/settings', {
@@ -383,6 +486,7 @@ describe('notification settings', () => {
         bypassApprovals: true,
         notifications: { ...defaultNotificationSettings, timezone: 'America/Toronto', quietHours: null },
         pursuits: defaultPursuitSettings,
+        pursuitsPaused: false,
       };
       expect(await put.json()).toEqual(expected);
 
@@ -395,6 +499,7 @@ describe('notification settings', () => {
         bypassApprovals: true,
         notifications: { ...expected.notifications, digestTimes: ['07:30'], pushBudget: 0, heartbeatHours: 0 },
         pursuits: defaultPursuitSettings,
+        pursuitsPaused: false,
       };
       expect(await second.json()).toEqual(merged);
       expect(await read()).toEqual(merged);
@@ -617,6 +722,7 @@ describe('approval blockers', () => {
           title: 'Approve shell',
           threadId,
           body: '',
+          approvalKind: 'tool',
         });
         expect(JSON.stringify(blocker)).not.toContain('ssh');
         const approvalId = blocker.approvalId;

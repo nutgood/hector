@@ -79,6 +79,7 @@ export const UserSettings = z.object({
   bypassApprovals: z.boolean(),
   notifications: NotificationSettings,
   pursuits: PursuitSettings,
+  pursuitsPaused: z.boolean(),
 });
 export type UserSettings = z.infer<typeof UserSettings>;
 

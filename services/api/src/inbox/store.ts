@@ -1,6 +1,20 @@
 import { HttpError } from '@hector/core';
-import { and, attachments, count, desc, eq, inArray, inboxItems, isNull, type SQL, sql, type Tx } from '@hector/db';
 import {
+  and,
+  approvals,
+  attachments,
+  count,
+  desc,
+  eq,
+  inArray,
+  inboxItems,
+  isNull,
+  type SQL,
+  sql,
+  type Tx,
+} from '@hector/db';
+import {
+  ApprovalKind,
   type AttachmentInfo,
   InboxFeedback,
   type InboxItem,
@@ -35,7 +49,12 @@ function decodeInboxCursor(raw: string): InboxCursor {
   }
 }
 
-function toInboxItem(row: InboxRow, attachmentsById: Map<string, AttachmentInfo>): InboxItem {
+interface RelatedInfo {
+  attachments: Map<string, AttachmentInfo>;
+  approvalKinds: Map<string, ApprovalKind>;
+}
+
+function toInboxItem(row: InboxRow, related: RelatedInfo): InboxItem {
   return {
     id: row.id,
     kind: InboxItemKind.parse(row.kind),
@@ -44,12 +63,13 @@ function toInboxItem(row: InboxRow, attachmentsById: Map<string, AttachmentInfo>
     threadId: row.threadId,
     jobId: row.jobId,
     approvalId: row.approvalId,
+    approvalKind: row.approvalId === null ? null : (related.approvalKinds.get(row.approvalId) ?? null),
     priority: InboxPriority.parse(row.priority),
     createdAt: row.createdAt.toISOString(),
     readAt: row.readAt?.toISOString() ?? null,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     feedback: row.feedback === null ? null : InboxFeedback.parse(row.feedback),
-    attachments: (row.attachmentIds ?? []).flatMap((id) => attachmentsById.get(id) ?? []),
+    attachments: (row.attachmentIds ?? []).flatMap((id) => related.attachments.get(id) ?? []),
   };
 }
 
@@ -63,13 +83,39 @@ async function attachmentInfos(tx: Tx, rows: InboxRow[]): Promise<Map<string, At
   return new Map(found.map((info) => [info.id, info]));
 }
 
+async function approvalKinds(tx: Tx, rows: InboxRow[]): Promise<Map<string, ApprovalKind>> {
+  const ids = [...new Set(rows.flatMap((row) => (row.approvalId === null ? [] : [row.approvalId])))];
+  if (ids.length === 0) return new Map();
+  const found = await tx
+    .select({ id: approvals.id, kind: approvals.kind })
+    .from(approvals)
+    .where(inArray(approvals.id, ids));
+  return new Map(
+    found.flatMap((approval) => {
+      const kind = ApprovalKind.safeParse(approval.kind);
+      return kind.success ? [[approval.id, kind.data] as const] : [];
+    }),
+  );
+}
+
+async function relatedInfo(tx: Tx, rows: InboxRow[]): Promise<RelatedInfo> {
+  return { attachments: await attachmentInfos(tx, rows), approvalKinds: await approvalKinds(tx, rows) };
+}
+
 async function toInboxItems(tx: Tx, rows: InboxRow[]): Promise<InboxItem[]> {
-  const infos = await attachmentInfos(tx, rows);
-  return rows.map((row) => toInboxItem(row, infos));
+  const related = await relatedInfo(tx, rows);
+  return rows.map((row) => toInboxItem(row, related));
 }
 
 async function toOneInboxItem(tx: Tx, row: InboxRow): Promise<InboxItem> {
-  return toInboxItem(row, await attachmentInfos(tx, [row]));
+  return toInboxItem(row, await relatedInfo(tx, [row]));
+}
+
+export async function getInboxItem(tx: Tx, id: string): Promise<InboxItem> {
+  const rows = await tx.select().from(inboxItems).where(eq(inboxItems.id, id)).limit(1);
+  const row = rows[0];
+  if (row === undefined) throw new HttpError(404, 'not_found', 'Inbox item not found');
+  return toOneInboxItem(tx, row);
 }
 
 export async function listInbox(tx: Tx, query: InboxListQuery): Promise<InboxPage> {

@@ -14,7 +14,7 @@ import { requireSession } from '../auth/require-session';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson, readQuery } from '../http/validate';
-import { listInbox, markAllRead, patchInboxItem } from '../inbox/store';
+import { getInboxItem, listInbox, markAllRead, patchInboxItem } from '../inbox/store';
 import { embedMemoryFile } from '../memory/embed-sweep';
 import { defineRoutes } from '../openapi/route-spec';
 
@@ -39,6 +39,17 @@ export const inboxRouteSpecs = defineRoutes([
     auth: 'session',
     responses: { 204: { description: 'Items marked read' } },
     errors: [401],
+  },
+  {
+    method: 'get',
+    path: '/api/v1/inbox/:id',
+    operationId: 'inboxGet',
+    summary: 'Get one inbox item, archived or not',
+    tag: 'inbox',
+    auth: 'session',
+    request: { params: IdParam },
+    responses: { 200: { description: 'The item', schema: InboxItemResponse } },
+    errors: [400, 401, 404],
   },
   {
     method: 'patch',
@@ -108,6 +119,13 @@ export function inboxRoutes(deps: Deps): Hono<AppEnv> {
     const auth = requireAuth(c);
     await withUser(deps.db.app, auth, (tx) => markAllRead(tx, deps.clock.now()));
     return c.body(null, 204);
+  });
+
+  routes.get('/api/v1/inbox/:id', async (c) => {
+    const auth = requireAuth(c);
+    const { id } = IdParam.parse(c.req.param());
+    const item = await withUser(deps.db.app, auth, (tx) => getInboxItem(tx, id));
+    return c.json(InboxItemResponse.parse({ item }));
   });
 
   routes.patch('/api/v1/inbox/:id', async (c) => {

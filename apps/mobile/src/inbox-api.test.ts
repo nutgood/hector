@@ -24,6 +24,7 @@ const item: InboxItem = {
   threadId: '0e6c1f3a-9a2b-4f3e-8d1c-5b7a9c2e4d10',
   jobId: '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b60',
   approvalId: null,
+  approvalKind: null,
   priority: 'normal',
   createdAt: '2026-12-07T10:00:00.000Z',
   readAt: null,

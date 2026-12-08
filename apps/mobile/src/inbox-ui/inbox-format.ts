@@ -1,42 +1,26 @@
 import type { ApprovalKind, AttachmentInfo, InboxItem } from '@hector/protocol';
 import { dateTime, fileSize } from '../chat-ui/format';
 
-const TAKEOVER_PREFIX = 'Needs you:';
-const CREDENTIAL_PREFIX = 'Needs a credential:';
-const INSTALL_PREFIX = 'Install ';
+function approvalKindOf(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): ApprovalKind | null {
+  if (item.kind !== 'approval') {
+    return null;
+  }
+  if (item.approvalKind !== null) {
+    return item.approvalKind;
+  }
+  return item.approvalId === null ? null : (approvalKinds?.get(item.approvalId) ?? null);
+}
 
 export function isTakeover(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
-  if (item.kind !== 'approval') {
-    return false;
-  }
-  const known = item.approvalId === null ? undefined : approvalKinds?.get(item.approvalId);
-  return known === undefined ? item.title.startsWith(TAKEOVER_PREFIX) : known === 'takeover';
-}
-
-function isCredential(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
-  if (item.kind !== 'approval') {
-    return false;
-  }
-  const known = item.approvalId === null ? undefined : approvalKinds?.get(item.approvalId);
-  return known === undefined ? item.title.startsWith(CREDENTIAL_PREFIX) : known === 'secret';
-}
-
-function isInstall(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): boolean {
-  if (item.kind !== 'approval') {
-    return false;
-  }
-  const known = item.approvalId === null ? undefined : approvalKinds?.get(item.approvalId);
-  return known === undefined ? item.title.startsWith(INSTALL_PREFIX) : known === 'install';
+  return approvalKindOf(item, approvalKinds) === 'takeover';
 }
 
 export function kindLabel(item: InboxItem, approvalKinds?: ReadonlyMap<string, ApprovalKind>): string {
-  if (isTakeover(item, approvalKinds)) {
-    return 'takeover';
+  const approvalKind = approvalKindOf(item, approvalKinds);
+  if (approvalKind === 'takeover' || approvalKind === 'install') {
+    return approvalKind;
   }
-  if (isInstall(item, approvalKinds)) {
-    return 'install';
-  }
-  return isCredential(item, approvalKinds) ? 'credential' : item.kind;
+  return approvalKind === 'secret' ? 'credential' : item.kind;
 }
 
 export function needsYou(item: InboxItem): boolean {

@@ -92,15 +92,21 @@ test('user settings read and write bypassApprovals', async () => {
     heartbeatHours: 6,
   };
   const pursuits = { enabled: true, pursuitRunner: 'sandbox', pursuitModel: null, perDay: 3 };
-  const read = fakeClient(200, { bypassApprovals: false, notifications, pursuits });
-  expect(await fetchUserSettings(read.client)).toEqual({ bypassApprovals: false, notifications, pursuits });
+  const read = fakeClient(200, { bypassApprovals: false, notifications, pursuits, pursuitsPaused: true });
+  expect(await fetchUserSettings(read.client)).toEqual({
+    bypassApprovals: false,
+    notifications,
+    pursuits,
+    pursuitsPaused: true,
+  });
   expect(read.calls[0]?.url).toBe('http://api.test/api/v1/me/settings');
 
-  const write = fakeClient(200, { bypassApprovals: true, notifications, pursuits });
+  const write = fakeClient(200, { bypassApprovals: true, notifications, pursuits, pursuitsPaused: false });
   expect(await saveUserSettings(write.client, { bypassApprovals: true })).toEqual({
     bypassApprovals: true,
     notifications,
     pursuits,
+    pursuitsPaused: false,
   });
   expect(write.calls[0]).toEqual({
     url: 'http://api.test/api/v1/me/settings',

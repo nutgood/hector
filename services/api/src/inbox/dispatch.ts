@@ -14,7 +14,7 @@ import {
   users,
   withUser,
 } from '@hector/db';
-import { InboxPriority, type NotificationSettings, WebPushSubscription } from '@hector/protocol';
+import { InboxPriority, type InboxWsEvent, type NotificationSettings, WebPushSubscription } from '@hector/protocol';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { decideDelivery, isQuietTime, latestDigestTime, localDayKey } from './delivery';
@@ -138,6 +138,8 @@ export async function deliverNewItem(deps: Deps, user: UserContext, itemId: stri
     const now = deps.clock.now();
     const item = await withUser(deps.db.app, user, (tx) => decideNewItem(tx, user, itemId, now));
     if (item === null) return;
+    const event: InboxWsEvent = { type: 'inbox', itemId: item.id, priority: item.priority };
+    deps.wsHub.sendToUser(user.userId, event);
     const { allFailed } = await sendPush(deps, user, item);
     if (allFailed) await unclaimPush(deps, user, item);
   } catch (err) {

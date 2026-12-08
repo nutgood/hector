@@ -24,6 +24,7 @@ const item: InboxItem = {
   threadId: null,
   jobId: null,
   approvalId: null,
+  approvalKind: null,
   priority: 'normal',
   createdAt: new Date(2026, 11, 7, 9, 5).toISOString(),
   readAt: null,
@@ -38,9 +39,16 @@ const approval: InboxItem = {
   kind: 'approval',
   title: 'Approve shell_run',
   approvalId: 'ap-1',
+  approvalKind: 'tool',
   priority: 'blocker',
 };
-const takeover: InboxItem = { ...approval, id: 't', title: 'Needs you: sign in to the bank', approvalId: 'ap-2' };
+const takeover: InboxItem = {
+  ...approval,
+  id: 't',
+  title: 'Needs you: sign in to the bank',
+  approvalId: 'ap-2',
+  approvalKind: 'takeover',
+};
 
 describe('kindLabel', () => {
   const kinds = new Map<string, ApprovalKind>([
@@ -53,27 +61,32 @@ describe('kindLabel', () => {
     'a job keeps its kind': { item, expected: 'job' },
     'a digest keeps its kind': { item: { ...item, kind: 'digest' }, expected: 'digest' },
     'a tool approval': { item: approval, map: kinds, expected: 'approval' },
-    'a takeover recognised by its title': { item: takeover, expected: 'takeover' },
-    'a takeover known from the pending approvals': {
-      item: { ...approval, approvalId: 'ap-3' },
+    'a takeover from the item approval kind': { item: takeover, expected: 'takeover' },
+    'an install from the item approval kind': { item: { ...approval, approvalKind: 'install' }, expected: 'install' },
+    'a credential request from the item approval kind': {
+      item: { ...approval, approvalKind: 'secret' },
+      expected: 'credential',
+    },
+    'the item approval kind wins over the pending approvals': {
+      item: { ...approval, approvalId: 'ap-3', approvalKind: 'tool' },
+      map: kinds,
+      expected: 'approval',
+    },
+    'a takeover known only from the pending approvals': {
+      item: { ...approval, approvalId: 'ap-3', approvalKind: null },
       map: kinds,
       expected: 'takeover',
     },
-    'a credential request known from the pending approvals': {
-      item: { ...approval, approvalId: 'ap-4' },
-      map: kinds,
-      expected: 'credential',
-    },
-    'a credential request recognised by its title': {
-      item: { ...approval, title: 'Needs a credential: Fastmail app password', approvalId: 'ap-9' },
-      expected: 'credential',
+    'a title alone is not a takeover': {
+      item: { ...approval, title: 'Needs you: sign in', approvalKind: null, approvalId: 'ap-9' },
+      expected: 'approval',
     },
   };
   for (const [name, tc] of Object.entries(cases)) {
     test(name, () => expect(kindLabel(tc.item, tc.map)).toBe(tc.expected));
   }
   test('only approvals can be takeovers', () => {
-    expect(isTakeover({ ...item, title: 'Needs you: nothing' })).toBe(false);
+    expect(isTakeover({ ...item, approvalKind: 'takeover' })).toBe(false);
   });
 });
 

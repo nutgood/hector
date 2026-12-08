@@ -88,7 +88,7 @@ export type RefreshRequest = z.infer<typeof RefreshRequest>;
 export const RefreshResponse = z.object({ session: SessionInfo });
 export type RefreshResponse = z.infer<typeof RefreshResponse>;
 
-export const NativeSignInRedirect = z.literal('hector://auth');
+export const NativeSignInRedirect = z.enum(['hector://auth', 'hector-desktop://auth']);
 export type NativeSignInRedirect = z.infer<typeof NativeSignInRedirect>;
 
 export const PkceChallenge = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -118,3 +118,13 @@ export type NativeTokenRequest = z.infer<typeof NativeTokenRequest>;
 
 export const NativeTokenResponse = z.object({ user: User, session: SessionInfo });
 export type NativeTokenResponse = z.infer<typeof NativeTokenResponse>;
+
+export const NativeWebSessionRequest = z.strictObject({
+  code: NativeCode,
+  verifier: PkceVerifier,
+  name: NameString.optional(),
+});
+export type NativeWebSessionRequest = z.infer<typeof NativeWebSessionRequest>;
+
+export const NativeWebSessionResponse = z.object({ user: User });
+export type NativeWebSessionResponse = z.infer<typeof NativeWebSessionResponse>;

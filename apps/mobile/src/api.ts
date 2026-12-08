@@ -5,6 +5,7 @@ import type {
   LoginVerifyRequest,
   NativeCodeRequest,
   NativeTokenRequest,
+  NativeWebSessionRequest,
   RecoveryOptionsRequest,
   RecoveryVerifyRequest,
   RefreshRequest,
@@ -19,6 +20,7 @@ import {
   MeResponse,
   NativeCodeResponse,
   NativeTokenResponse,
+  NativeWebSessionResponse,
   RecoveryOptionsResponse,
   RecoveryVerifyResponse,
   RefreshResponse,
@@ -303,6 +305,10 @@ export function createApi({ baseUrl, mode, tokenStore, fetchImpl }: ApiOptions) 
     return data;
   }
 
+  async function nativeWebSession(body: NativeWebSessionRequest): Promise<NativeWebSessionResponse> {
+    return request('/auth/native/web-session', 'POST', NativeWebSessionResponse, body);
+  }
+
   return {
     request,
     requestVoid,
@@ -319,6 +325,7 @@ export function createApi({ baseUrl, mode, tokenStore, fetchImpl }: ApiOptions) 
     recoveryVerify,
     nativeCode,
     nativeToken,
+    nativeWebSession,
   };
 }
 

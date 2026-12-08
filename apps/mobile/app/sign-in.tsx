@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { api, savedServerUrl, saveServerUrl, webDevice } from '../src/app-context';
 import { Actions, AuthLayout, ErrorLine, Hero, hostOf, Lede, webHost } from '../src/auth-ui/auth-layout';
 import { errorText } from '../src/chat-ui/format';
+import { isDesktop } from '../src/desktop-bridge';
 import { authCodeFrom } from '../src/native-callback';
 import { createPkce } from '../src/pkce';
 import { Button, TextField } from '../src/ui';
@@ -13,7 +14,7 @@ import { toAuthenticationOptions } from '../src/webauthn';
 
 export default function SignInScreen() {
   if (Platform.OS === 'web') {
-    return <WebSignIn />;
+    return isDesktop() ? <DesktopSignIn /> : <WebSignIn />;
   }
   return <NativeSignIn />;
 }
@@ -47,6 +48,19 @@ function WebSignIn() {
         <Button label="Use a recovery code" variant="secondary" onPress={() => router.push('/recover')} />
       </Actions>
       <ErrorLine message={error} />
+    </AuthLayout>
+  );
+}
+
+function DesktopSignIn() {
+  const router = useRouter();
+  return (
+    <AuthLayout host={webHost()}>
+      <Hero text={"Your household's assistant."} />
+      <Lede text={'Hector runs on your own server. Sign in with your browser, where your passkey works.'} />
+      <Actions>
+        <Button label="Sign in with your browser" arrow onPress={() => router.push('/desktop-signin')} />
+      </Actions>
     </AuthLayout>
   );
 }

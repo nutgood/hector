@@ -25,6 +25,7 @@ import { defineRoutes } from '../openapi/route-spec';
 import {
   assertOwnPersonalRunner,
   mergePursuitSettings,
+  type PursuitInstanceSettings,
   pursuitSettingKeys,
   pursuitSettingsFrom,
   readPursuitInstanceSettings,
@@ -213,8 +214,10 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
 
   routes.get('/api/v1/me/settings', async (c) => {
     const auth = requireAuth(c);
-    const settings = await withUser(deps.db.app, auth, (tx) => readUserSettings(tx, auth.userId));
-    return c.json(toUserSettings(settings));
+    const settings = await withUser(deps.db.app, auth, async (tx) =>
+      toUserSettings(await readUserSettings(tx, auth.userId), await readPursuitInstanceSettings(tx)),
+    );
+    return c.json(settings);
   });
 
   routes.put('/api/v1/me/settings', async (c) => {
@@ -235,19 +238,20 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
         }
       }
       await tx.update(users).set({ settings: next }).where(eq(users.id, auth.userId));
-      return next;
+      return toUserSettings(next, await readPursuitInstanceSettings(tx));
     });
-    return c.json(toUserSettings(saved));
+    return c.json(saved);
   });
 
   return routes;
 }
 
-function toUserSettings(settings: Record<string, unknown>): UserSettings {
+function toUserSettings(settings: Record<string, unknown>, instance: PursuitInstanceSettings): UserSettings {
   return UserSettings.parse({
     bypassApprovals: settings.bypassApprovals === true,
     notifications: notificationSettingsFrom(settings),
     pursuits: pursuitSettingsFrom(settings),
+    pursuitsPaused: instance.pursuitsPaused,
   });
 }
 
