@@ -76,37 +76,67 @@ async function replaceChunks(tx: Tx, fileId: string, content: string): Promise<v
   }
 }
 
-async function insertFile(
-  tx: Tx,
-  input: { scope: MemoryScope; path: string; content: string; userId: string; via: MemoryVia; now: Date },
-): Promise<MemoryFileRow> {
-  const inserted = await tx
-    .insert(memoryFiles)
-    .values({
-      scope: input.scope,
-      ownerId: input.scope === 'household' ? null : input.userId,
-      path: input.path,
-      content: input.content,
-      version: 1,
-      updatedBy: input.userId,
-      updatedVia: input.via,
-      updatedAt: input.now,
-    })
-    .returning();
-  const row = inserted[0];
-  if (row === undefined) {
-    internal();
-  }
+interface NewFileInput {
+  scope: MemoryScope;
+  path: string;
+  content: string;
+  userId: string;
+  via: MemoryVia;
+  now: Date;
+}
+
+function newFileValues(input: NewFileInput) {
+  return {
+    scope: input.scope,
+    ownerId: input.scope === 'household' ? null : input.userId,
+    path: input.path,
+    content: input.content,
+    version: 1,
+    updatedBy: input.userId,
+    updatedVia: input.via,
+    updatedAt: input.now,
+  };
+}
+
+async function writeVersionOne(tx: Tx, fileId: string, input: NewFileInput): Promise<void> {
   await tx.insert(memoryVersions).values({
-    fileId: row.id,
+    fileId,
     version: 1,
     content: input.content,
     authorId: input.userId,
     via: input.via,
     createdAt: input.now,
   });
-  await replaceChunks(tx, row.id, input.content);
+  await replaceChunks(tx, fileId, input.content);
+}
+
+async function insertFile(tx: Tx, input: NewFileInput): Promise<MemoryFileRow> {
+  const inserted = await tx.insert(memoryFiles).values(newFileValues(input)).returning();
+  const row = inserted[0];
+  if (row === undefined) {
+    internal();
+  }
+  await writeVersionOne(tx, row.id, input);
   return row;
+}
+
+async function insertStandardFile(tx: Tx, input: NewFileInput): Promise<MemoryFileRow> {
+  const inserted = await tx
+    .insert(memoryFiles)
+    .values(newFileValues(input))
+    .onConflictDoNothing({ target: [memoryFiles.scope, memoryFiles.ownerId, memoryFiles.path] })
+    .returning();
+  const row = inserted[0];
+  if (row !== undefined) {
+    await writeVersionOne(tx, row.id, input);
+    return row;
+  }
+  // do nothing waits for a concurrent inserter to commit, so the reselect sees its row
+  const existing = await selectFile(tx, input);
+  if (existing === undefined) {
+    internal();
+  }
+  return existing;
 }
 
 export async function listFiles(tx: Tx, scope?: MemoryScope): Promise<MemoryFileRow[]> {
@@ -123,7 +153,7 @@ export async function getFile(tx: Tx, loc: FileLocator, now: Date): Promise<Memo
   if (template === undefined) {
     notFound();
   }
-  return insertFile(tx, { ...loc, content: template, via: 'user', now });
+  return insertStandardFile(tx, { ...loc, content: template, via: 'user', now });
 }
 
 export async function putFile(tx: Tx, input: PutMemoryFileInput): Promise<MemoryFileRow> {

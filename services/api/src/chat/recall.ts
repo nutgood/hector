@@ -1,4 +1,4 @@
-import { sql, withUser } from '@hector/db';
+import { withUser } from '@hector/db';
 import type { MemoryScope } from '@hector/protocol';
 import type { Deps } from '../deps';
 import type { AuthContext } from '../http/env';
@@ -25,7 +25,6 @@ export async function buildSystemPrompt(deps: Deps, auth: AuthContext, query: st
     }
   }
   return withUser(deps.db.app, auth, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hector-memory-recall'))`);
     const files = [];
     for (const loc of always) {
       const file = await getFile(tx, { ...loc, userId: auth.userId }, deps.clock.now());

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { HttpError } from '@hector/core';
-import { eq, memoryChunks, memoryFiles, withUser } from '@hector/db';
+import { and, count, createDb, eq, memoryChunks, memoryFiles, memoryVersions, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import { seedUser } from '../test-seed';
 import { deleteFile, getFile, listFiles, listVersions, putFile, restoreVersion, searchMemory } from './store';
@@ -57,6 +57,55 @@ describe('memory store', () => {
       }
       expect(err).toBeInstanceOf(HttpError);
       expect((err as HttpError).status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'ten concurrent getFile calls lazily create a missing standard file exactly once',
+    async () => {
+      const alice = await makeUser('Alice');
+      const wide = createDb(tdb.appUrl, 12);
+      try {
+        for (const path of ['about.md', 'interests.md', 'preferences.md']) {
+          const results = await Promise.all(
+            Array.from({ length: 10 }, () =>
+              withUser(wide.db, asUser(alice), (tx) => getFile(tx, { scope: 'personal', path, userId: alice }, now())),
+            ),
+          );
+          expect(new Set(results.map((row) => row.id)).size).toBe(1);
+          expect(results.every((row) => row.version === 1)).toBe(true);
+          const fileRows = await withUser(wide.db, asUser(alice), (tx) =>
+            tx
+              .select({ n: count() })
+              .from(memoryFiles)
+              .where(
+                and(eq(memoryFiles.scope, 'personal'), eq(memoryFiles.ownerId, alice), eq(memoryFiles.path, path)),
+              ),
+          );
+          expect(fileRows[0]?.n).toBe(1);
+          const versionRows = await withUser(wide.db, asUser(alice), (tx) =>
+            tx
+              .select({ n: count() })
+              .from(memoryVersions)
+              .innerJoin(memoryFiles, eq(memoryFiles.id, memoryVersions.fileId))
+              .where(
+                and(eq(memoryFiles.scope, 'personal'), eq(memoryFiles.ownerId, alice), eq(memoryFiles.path, path)),
+              ),
+          );
+          expect(versionRows[0]?.n).toBe(1);
+          const chunkRows = await withUser(wide.db, asUser(alice), (tx) =>
+            tx
+              .select({ n: count() })
+              .from(memoryChunks)
+              .innerJoin(memoryFiles, eq(memoryFiles.id, memoryChunks.fileId))
+              .where(eq(memoryFiles.path, path)),
+          );
+          expect(chunkRows[0]?.n).toBeGreaterThan(0);
+        }
+      } finally {
+        await wide.close();
+      }
     },
     TEST_TIMEOUT_MS,
   );
