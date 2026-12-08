@@ -1,10 +1,10 @@
 import { startRegistration } from '@simplewebauthn/browser';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Button, Text, TextInput, View } from 'react-native';
-import { describeError } from '../src/api';
 import { api, webDevice } from '../src/app-context';
-import { screen } from '../src/styles';
+import { Actions, AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
+import { errorText } from '../src/chat-ui/format';
+import { Button, TextField } from '../src/ui';
 import { toRegistrationOptions } from '../src/webauthn';
 
 export default function RecoverScreen() {
@@ -16,6 +16,9 @@ export default function RecoverScreen() {
 
   async function recover(): Promise<void> {
     const normalized = code.trim();
+    if (normalized.length === 0) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -29,7 +32,7 @@ export default function RecoverScreen() {
       });
       setRemaining(result.remainingRecoveryCodes);
     } catch (cause) {
-      setError(describeError(cause));
+      setError(errorText(cause));
     } finally {
       setBusy(false);
     }
@@ -37,32 +40,44 @@ export default function RecoverScreen() {
 
   if (remaining !== null) {
     return (
-      <View style={screen.container}>
-        <Text style={screen.heading}>New passkey created</Text>
-        <Text style={screen.body}>Remaining recovery codes: {remaining}</Text>
-        <Button title="Continue" onPress={() => router.replace('/threads')} />
-      </View>
+      <AuthLayout host={webHost()} status="passkey created">
+        <Hero text={'New passkey created.'} />
+        <Lede
+          text={`You have ${remaining} recovery ${remaining === 1 ? 'code' : 'codes'} left. Each one still works once.`}
+        />
+        <Actions>
+          <Button label="Continue" arrow onPress={() => router.replace('/threads')} />
+        </Actions>
+      </AuthLayout>
     );
   }
 
   return (
-    <View style={screen.container}>
-      <Text style={screen.title}>Recover access</Text>
-      <Text style={screen.muted}>Enter one of your recovery codes to register a new passkey.</Text>
-      <TextInput
-        style={screen.input}
-        placeholder="Recovery code"
+    <AuthLayout host={webHost()} status="recovery">
+      <Hero text={'Recover access.'} />
+      <Lede text={'Enter one of your recovery codes. You will then create a new passkey on this device.'} />
+      <TextField
+        label="Recovery code"
+        placeholder="XXXX-XXXX-XXXX"
+        mono
         autoCapitalize="characters"
         autoCorrect={false}
         value={code}
         onChangeText={setCode}
+        onSubmitEditing={() => void recover()}
+        style={{ maxWidth: 400 }}
       />
-      {error !== null ? <Text style={screen.error}>{error}</Text> : null}
-      <Button
-        title={busy ? 'Waiting for passkey…' : 'Recover'}
-        onPress={recover}
-        disabled={busy || code.trim().length === 0}
-      />
-    </View>
+      <Actions>
+        <Button
+          label="Create a new passkey"
+          arrow
+          loading={busy}
+          disabled={code.trim().length === 0}
+          onPress={() => void recover()}
+        />
+        <Button label="Back to sign-in" variant="ghost" onPress={() => router.replace('/sign-in')} />
+      </Actions>
+      <ErrorLine message={error} />
+    </AuthLayout>
   );
 }

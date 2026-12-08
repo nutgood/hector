@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
+import { Fragment } from 'react';
 import { Text as RNText, type StyleProp, View, type ViewStyle } from 'react-native';
 import { Pressable } from './pressable';
 import { fonts } from './theme';
@@ -17,54 +18,53 @@ export interface SegmentedProps<T extends string> {
   style?: StyleProp<ViewStyle>;
 }
 
-const SEGMENT_HEIGHT = 30;
+const cellText = { fontFamily: fonts.mono, fontSize: 13, lineHeight: 18 };
 
 export function Segmented<T extends string>({ options, value, onChange, style }: SegmentedProps<T>) {
-  const { c, type, space, radius, shadow, scheme } = useTheme();
+  const { c, space, layout, border } = useTheme();
   return (
     <View
       style={[
         {
           flexDirection: 'row',
           alignItems: 'stretch',
-          backgroundColor: c.sunken,
-          borderRadius: radius.md,
-          padding: space.xs,
-          gap: space.xxs,
+          borderWidth: border.hairline,
+          borderColor: c.line,
         },
         style,
       ]}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = option.value === value;
         const Icon = option.icon;
-        const color = selected ? c.text : c.textMuted;
+        const color = selected ? c.onInk : c.ink2;
         return (
-          <Pressable
-            key={option.value}
-            onPress={() => onChange(option.value)}
-            accessibilityRole="tab"
-            accessibilityLabel={option.label}
-            accessibilityState={{ selected }}
-            style={[
-              {
-                flex: 1,
+          <Fragment key={option.value}>
+            {index > 0 ? <View style={{ width: border.hairline, backgroundColor: c.line }} /> : null}
+            <Pressable
+              onPress={() => onChange(option.value)}
+              accessibilityRole="tab"
+              accessibilityLabel={option.label}
+              accessibilityState={{ selected }}
+              hoverStyle={selected ? undefined : { backgroundColor: c.wash }}
+              style={{
+                flexGrow: 1,
+                flexBasis: 'auto',
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: space.xs,
-                borderRadius: radius.sm,
-                paddingHorizontal: space.lg,
-                minHeight: SEGMENT_HEIGHT,
-              },
-              selected && { backgroundColor: c.surface, ...(scheme === 'light' ? shadow(1) : null) },
-            ]}
-          >
-            {Icon !== undefined ? <Icon size={15} color={color} strokeWidth={1.75} /> : null}
-            <RNText style={[type.label, { color, fontFamily: fonts.semibold }]} numberOfLines={1}>
-              {option.label}
-            </RNText>
-          </Pressable>
+                minHeight: layout.controlHeightSm,
+                paddingHorizontal: space.md,
+                backgroundColor: selected ? c.ink : 'transparent',
+              }}
+            >
+              {Icon !== undefined ? <Icon size={14} color={color} strokeWidth={1.5} /> : null}
+              <RNText style={[cellText, { color }]} numberOfLines={1}>
+                {option.label}
+              </RNText>
+            </Pressable>
+          </Fragment>
         );
       })}
     </View>

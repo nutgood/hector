@@ -1,18 +1,39 @@
-import { Check } from 'lucide-react-native';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Text as RNText, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { animatedViewStyle } from './pressable';
+import { Text } from './text';
 import { useTheme } from './theme-provider';
+
+export interface ToastProps {
+  message: string;
+}
+
+export function Toast({ message }: ToastProps) {
+  const { c, space } = useTheme();
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{ backgroundColor: c.ink, paddingVertical: space.md, paddingHorizontal: space.lg }}
+    >
+      <Text variant="mono" numberOfLines={1} style={{ color: c.onInk, fontSize: 13, lineHeight: 18 }}>
+        {message}
+      </Text>
+    </View>
+  );
+}
 
 const ToastContext = createContext<((message: string) => void) | null>(null);
 
+const VISIBLE_MS = 2400;
+
 export function ToastProvider({ children }: { children?: ReactNode }) {
-  const { c, type, space, radius, shadow, scheme } = useTheme();
+  const { space } = useTheme();
   const insets = useSafeAreaInsets();
   const [message, setMessage] = useState<string | null>(null);
   const anim = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const nativeDriver = Platform.OS !== 'web';
 
   const show = useCallback(
     (next: string): void => {
@@ -22,20 +43,20 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
       }
       Animated.timing(anim, {
         toValue: 1,
-        duration: 180,
+        duration: 160,
         easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
+        useNativeDriver: nativeDriver,
       }).start();
       timer.current = setTimeout(() => {
         Animated.timing(anim, {
           toValue: 0,
-          duration: 220,
+          duration: 160,
           easing: Easing.in(Easing.quad),
-          useNativeDriver: false,
+          useNativeDriver: nativeDriver,
         }).start(() => setMessage(null));
-      }, 2200);
+      }, VISIBLE_MS);
     },
-    [anim],
+    [anim, nativeDriver],
   );
 
   useEffect(
@@ -51,32 +72,17 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       {message !== null ? (
-        <View pointerEvents="none" style={[styles.host, { paddingBottom: insets.bottom + space.xxl }]}>
+        <View
+          pointerEvents="none"
+          style={[styles.host, { left: space.lg, bottom: insets.bottom + space.lg, right: space.lg }]}
+        >
           <Animated.View
-            style={[
-              {
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.sm,
-                maxWidth: '86%',
-                backgroundColor: c.elevated,
-                borderRadius: radius.pill,
-                borderWidth: scheme === 'dark' ? 1 : 0,
-                borderColor: c.border,
-                paddingVertical: space.md,
-                paddingHorizontal: space.xl,
-                ...(scheme === 'light' ? shadow(2) : null),
-              },
-              animatedViewStyle({
-                opacity: anim,
-                transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-              }),
-            ]}
+            style={animatedViewStyle({
+              opacity: anim,
+              transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+            })}
           >
-            <Check size={16} color={c.success} strokeWidth={1.75} />
-            <RNText style={[type.label, { color: c.text }]} numberOfLines={1}>
-              {message}
-            </RNText>
+            <Toast message={message} />
           </Animated.View>
         </View>
       ) : null}
@@ -93,13 +99,5 @@ export function useToast(): (message: string) => void {
 }
 
 const styles = StyleSheet.create({
-  host: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
+  host: { position: 'absolute', alignItems: 'flex-start' },
 });

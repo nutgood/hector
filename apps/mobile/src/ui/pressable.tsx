@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import {
   type AccessibilityRole,
   type AccessibilityState,
@@ -17,8 +17,8 @@ export function animatedViewStyle(style: Record<string, unknown>): ViewStyle {
   return style as unknown as ViewStyle;
 }
 
-const webLift = Platform.OS === 'web';
-const webCursor: ViewStyle | undefined = webLift ? { cursor: 'pointer' } : undefined;
+const webOnly = Platform.OS === 'web';
+const webCursor: ViewStyle | undefined = webOnly ? { cursor: 'pointer' } : undefined;
 
 export interface PressableProps {
   children?: ReactNode;
@@ -26,6 +26,8 @@ export interface PressableProps {
   onLongPress?: () => void;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  hoverStyle?: StyleProp<ViewStyle>;
+  onHoverChange?: (hovered: boolean) => void;
   accessibilityRole?: AccessibilityRole;
   accessibilityLabel?: string;
   accessibilityState?: AccessibilityState;
@@ -39,6 +41,8 @@ export function Pressable({
   onLongPress,
   disabled = false,
   style,
+  hoverStyle,
+  onHoverChange,
   accessibilityRole = 'button',
   accessibilityLabel,
   accessibilityState,
@@ -46,15 +50,23 @@ export function Pressable({
   testID,
 }: PressableProps) {
   const press = useRef(new Animated.Value(0)).current;
-  const lift = useRef(new Animated.Value(0)).current;
+  const [hovered, setHovered] = useState(false);
 
-  function slide(value: Animated.Value, to: number): void {
-    Animated.timing(value, {
-      toValue: to,
-      duration: 130,
+  function dim(value: number): void {
+    Animated.timing(press, {
+      toValue: value,
+      duration: 100,
       easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
+      useNativeDriver: !webOnly,
     }).start();
+  }
+
+  function hover(next: boolean): void {
+    if (disabled) {
+      return;
+    }
+    setHovered(next);
+    onHoverChange?.(next);
   }
 
   return (
@@ -64,22 +76,19 @@ export function Pressable({
       hitSlop={hitSlop}
       onPress={onPress}
       onLongPress={onLongPress}
-      onPressIn={() => slide(press, 1)}
-      onPressOut={() => slide(press, 0)}
-      onHoverIn={webLift ? () => slide(lift, 1) : undefined}
-      onHoverOut={webLift ? () => slide(lift, 0) : undefined}
+      onPressIn={() => dim(1)}
+      onPressOut={() => dim(0)}
+      onHoverIn={webOnly ? () => hover(true) : undefined}
+      onHoverOut={webOnly ? () => hover(false) : undefined}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={disabled ? { ...accessibilityState, disabled: true } : accessibilityState}
       style={[
         disabled ? undefined : webCursor,
         style,
+        hovered && !disabled ? hoverStyle : undefined,
         animatedViewStyle({
           opacity: press.interpolate({ inputRange: [0, 1], outputRange: [1, motion.pressOpacity] }),
-          transform: [
-            { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, motion.pressScale] }) },
-            { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, webLift ? -2 : 0] }) },
-          ],
         }),
       ]}
     >

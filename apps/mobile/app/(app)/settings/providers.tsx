@@ -1,10 +1,10 @@
 import type { Provider, ProviderKind } from '@hector/protocol';
 import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { describeError } from '../../../src/api';
+import { StyleSheet, View } from 'react-native';
 import { api } from '../../../src/app-context';
-import { useMe } from '../../../src/session';
+import { useAppData } from '../../../src/chat-ui/app-data';
+import { errorText, ordinal } from '../../../src/chat-ui/format';
 import type { ApiKeyUpdate, ProviderDraft } from '../../../src/settings-api';
 import {
   createProvider,
@@ -14,7 +14,22 @@ import {
   updateProvider,
   validateProviderDraft,
 } from '../../../src/settings-api';
-import { screen } from '../../../src/styles';
+import { SettingsPage } from '../../../src/settings-ui/settings-page';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Index,
+  IndexRow,
+  Segmented,
+  Sheet,
+  StatusDot,
+  Switch,
+  Text,
+  TextField,
+  useTheme,
+  useToast,
+} from '../../../src/ui';
 
 const KINDS: { value: ProviderKind; label: string }[] = [
   { value: 'openai_compatible', label: 'OpenAI-compatible' },
@@ -22,13 +37,22 @@ const KINDS: { value: ProviderKind; label: string }[] = [
   { value: 'anthropic', label: 'Anthropic' },
 ];
 
+const KIND_LABELS: Record<ProviderKind, string> = {
+  openai_compatible: 'openai-compatible',
+  openai: 'api.openai.com',
+  anthropic: 'api.anthropic.com',
+};
+
+type KeyMode = 'keep' | 'replace' | 'clear';
+
 type FormState = {
   id: string | null;
   name: string;
   kind: ProviderKind;
   baseUrl: string;
+  hasKey: boolean;
+  keyMode: KeyMode;
   apiKey: string;
-  clearKey: boolean;
   modelsText: string;
   enabled: boolean;
 };
@@ -39,8 +63,9 @@ function emptyForm(): FormState {
     name: '',
     kind: 'openai_compatible',
     baseUrl: '',
+    hasKey: false,
+    keyMode: 'replace',
     apiKey: '',
-    clearKey: false,
     modelsText: '',
     enabled: true,
   };
@@ -52,27 +77,126 @@ function editForm(provider: Provider): FormState {
     name: provider.name,
     kind: provider.kind,
     baseUrl: provider.baseUrl ?? '',
+    hasKey: provider.hasApiKey,
+    keyMode: provider.hasApiKey ? 'keep' : 'replace',
     apiKey: '',
-    clearKey: false,
     modelsText: provider.models.join('\n'),
     enabled: provider.enabled,
   };
 }
 
+function keyUpdate(form: FormState): ApiKeyUpdate {
+  if (form.keyMode === 'clear') {
+    return { action: 'clear' };
+  }
+  const value = form.apiKey.trim();
+  return form.keyMode === 'replace' && value.length > 0 ? { action: 'set', value } : { action: 'keep' };
+}
+
+function ProviderRow({ provider, index, onPress }: { provider: Provider; index: number; onPress: () => void }) {
+  const { space } = useTheme();
+  return (
+    <IndexRow
+      id={`PV-${ordinal(index)}`}
+      title={provider.name}
+      prominent
+      description={provider.baseUrl ?? KIND_LABELS[provider.kind]}
+      monoDescription
+      detail={provider.models.join(' · ')}
+      onPress={onPress}
+      accessibilityLabel={`Edit ${provider.name}`}
+      trailing={
+        <View style={[styles.rowStatus, { gap: space.sm }]}>
+          <StatusDot label={provider.enabled ? 'enabled' : 'disabled'} tone={provider.enabled ? 'success' : 'ink3'} />
+          <View>
+            <Badge label={provider.hasApiKey ? 'key set' : 'no key'} tone={provider.hasApiKey ? 'neutral' : 'danger'} />
+          </View>
+        </View>
+      }
+    />
+  );
+}
+
+function KeyField({ form, patch }: { form: FormState; patch: (updates: Partial<FormState>) => void }) {
+  const { c, space, border, layout } = useTheme();
+  if (form.keyMode === 'replace' || !form.hasKey) {
+    return (
+      <View style={{ gap: space.sm }}>
+        <TextField
+          label="API key"
+          placeholder={form.hasKey ? 'New key' : 'Optional for local servers'}
+          mono
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={form.apiKey}
+          onChangeText={(apiKey) => patch({ apiKey })}
+        />
+        {form.hasKey ? (
+          <Button
+            label="Keep the current key"
+            variant="ghost"
+            size="sm"
+            onPress={() => patch({ keyMode: 'keep', apiKey: '' })}
+          />
+        ) : null}
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: space.sm }}>
+      <Text variant="label" tone="ink2">
+        API key
+      </Text>
+      <View
+        style={[
+          styles.keyBox,
+          {
+            height: layout.inputHeight,
+            borderWidth: border.hairline,
+            borderColor: c.line,
+            backgroundColor: c.sunken,
+            paddingLeft: space.lg,
+            paddingRight: space.xs + 2,
+            gap: space.sm,
+          },
+        ]}
+      >
+        <Text variant="mono" tone={form.keyMode === 'clear' ? 'danger' : 'ink2'} style={styles.flex}>
+          {form.keyMode === 'clear' ? 'cleared on save' : '•••• set'}
+        </Text>
+        <View style={[styles.keyActions, { gap: space.sm }]}>
+          {form.keyMode === 'clear' ? (
+            <Button label="Undo" variant="secondary" size="sm" onPress={() => patch({ keyMode: 'keep' })} />
+          ) : (
+            <>
+              <Button label="Replace" variant="secondary" size="sm" onPress={() => patch({ keyMode: 'replace' })} />
+              <Button label="Clear" variant="danger" size="sm" onPress={() => patch({ keyMode: 'clear' })} />
+            </>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function ProvidersScreen() {
-  const me = useMe();
-  const [providers, setProviders] = useState<Provider[]>([]);
+  const { space } = useTheme();
+  const toast = useToast();
+  const { me, reloadModels } = useAppData();
+  const [providers, setProviders] = useState<Provider[] | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [formErrors, setFormErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async (): Promise<void> => {
     try {
       setProviders(await fetchProviders(api));
-      setErrors([]);
+      setListError(null);
     } catch (cause) {
-      setErrors([describeError(cause)]);
+      setListError(errorText(cause));
     }
   }, []);
 
@@ -81,6 +205,12 @@ export default function ProvidersScreen() {
       void reload();
     }
   }, [me?.role, reload]);
+
+  function open(next: FormState): void {
+    setForm(next);
+    setFormErrors([]);
+    setConfirmDelete(false);
+  }
 
   function patch(updates: Partial<FormState>): void {
     setForm((current) => (current === null ? current : { ...current, ...updates }));
@@ -99,160 +229,169 @@ export default function ProvidersScreen() {
     };
     const problems = validateProviderDraft(draft);
     if (problems.length > 0) {
-      setErrors(problems);
+      setFormErrors(problems);
       return;
     }
     setBusy(true);
+    setFormErrors([]);
     try {
       if (form.id === null) {
-        await createProvider(api, draft, form.apiKey.trim().length === 0 ? null : form.apiKey.trim());
+        const key = form.apiKey.trim();
+        await createProvider(api, draft, key.length === 0 ? null : key);
       } else {
-        const key: ApiKeyUpdate = form.clearKey
-          ? { action: 'clear' }
-          : form.apiKey.trim().length > 0
-            ? { action: 'set', value: form.apiKey.trim() }
-            : { action: 'keep' };
-        await updateProvider(api, form.id, draft, key);
+        await updateProvider(api, form.id, draft, keyUpdate(form));
       }
       setForm(null);
+      toast(`saved · ${draft.name}`);
       await reload();
+      void reloadModels().catch(() => undefined);
     } catch (cause) {
-      setErrors([describeError(cause)]);
+      setFormErrors([errorText(cause)]);
     } finally {
       setBusy(false);
     }
   }
 
-  async function remove(id: string): Promise<void> {
-    setConfirmId(null);
+  async function remove(): Promise<void> {
+    if (form?.id === null || form === null) {
+      return;
+    }
+    setBusy(true);
     try {
-      await deleteProvider(api, id);
+      await deleteProvider(api, form.id);
+      toast(`deleted · ${form.name}`);
+      setForm(null);
       await reload();
+      void reloadModels().catch(() => undefined);
     } catch (cause) {
-      setErrors([describeError(cause)]);
+      setFormErrors([errorText(cause)]);
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
     }
   }
 
-  if (me === null) {
-    return (
-      <View style={screen.container}>
-        <Text style={screen.muted}>Loading…</Text>
-      </View>
-    );
-  }
-  if (me.role !== 'admin') {
+  if (me !== null && me.role !== 'admin') {
     return <Redirect href="/settings" />;
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={screen.title}>Providers</Text>
-      {providers.length === 0 ? <Text style={screen.muted}>No providers yet.</Text> : null}
-      {providers.map((provider) => (
-        <View key={provider.id} style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Text style={screen.body}>
-              {provider.name} ({provider.kind}) — {provider.hasApiKey ? 'key set' : 'no key'}
-              {provider.enabled ? '' : ' — disabled'}
-            </Text>
-            <Text style={screen.muted}>{provider.models.join(', ')}</Text>
-          </View>
-          <Button title="Edit" onPress={() => setForm(editForm(provider))} />
-          {confirmId === provider.id ? (
-            <Button title="Confirm delete" onPress={() => void remove(provider.id)} />
-          ) : (
-            <Button title="Delete" color="#b3261e" onPress={() => setConfirmId(provider.id)} />
-          )}
-        </View>
-      ))}
-      {errors.map((problem) => (
-        <Text key={problem} style={screen.error}>
-          {problem}
-        </Text>
-      ))}
-
-      {form === null ? (
-        <Button title="Add provider" onPress={() => setForm(emptyForm())} />
-      ) : (
-        <View style={styles.form}>
-          <Text style={screen.heading}>{form.id === null ? 'New provider' : 'Edit provider'}</Text>
-          <TextInput
-            style={screen.input}
-            placeholder="Name"
-            value={form.name}
-            onChangeText={(name) => patch({ name })}
+    <SettingsPage
+      title="Model providers"
+      lede="Where Hector sends requests. Each provider serves one or more models."
+      backLabel="settings"
+      action={<Button label="Add provider" arrow onPress={() => open(emptyForm())} />}
+    >
+      <View style={{ gap: space.md }}>
+        {providers !== null && providers.length === 0 ? (
+          <EmptyState
+            label="No providers"
+            title="Nothing configured yet."
+            body="Add an OpenAI-compatible server such as omlx or llama.cpp, or a hosted API."
           />
-          <View style={styles.row}>
-            {KINDS.map((kind) => (
-              <Button
-                key={kind.value}
-                title={kind.label}
-                color={form.kind === kind.value ? '#2f6fed' : '#9a9a9a'}
-                onPress={() => patch({ kind: kind.value })}
+        ) : (
+          <Index>
+            {(providers ?? []).map((provider, index) => (
+              <ProviderRow
+                key={provider.id}
+                provider={provider}
+                index={index}
+                onPress={() => open(editForm(provider))}
               />
             ))}
-          </View>
-          {form.kind === 'openai_compatible' ? (
-            <TextInput
-              style={screen.input}
-              placeholder="Base URL"
+          </Index>
+        )}
+        {listError !== null ? (
+          <Text variant="meta" tone="danger">
+            {listError}
+          </Text>
+        ) : null}
+      </View>
+
+      <Sheet
+        visible={form !== null}
+        onDismiss={() => setForm(null)}
+        title={form?.id === null ? 'New provider' : `Edit · ${form?.name ?? ''}`}
+        footer={
+          <>
+            <Button label="Save" loading={busy && !confirmDelete} onPress={() => void submit()} />
+            <View style={styles.flex} />
+            {form?.id !== null ? (
+              <Button
+                label={confirmDelete ? 'Confirm delete' : 'Delete provider'}
+                variant="danger"
+                loading={busy && confirmDelete}
+                onPress={() => (confirmDelete ? void remove() : setConfirmDelete(true))}
+              />
+            ) : null}
+          </>
+        }
+      >
+        {form !== null ? (
+          <>
+            <View style={{ gap: space.sm }}>
+              <Text variant="label" tone="ink2">
+                Kind
+              </Text>
+              <Segmented options={KINDS} value={form.kind} onChange={(kind) => patch({ kind })} />
+            </View>
+            <TextField label="Name" value={form.name} onChangeText={(name) => patch({ name })} />
+            {form.kind === 'openai_compatible' ? (
+              <TextField
+                label="Base URL"
+                placeholder="http://127.0.0.1:8080/v1"
+                mono
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                value={form.baseUrl}
+                onChangeText={(baseUrl) => patch({ baseUrl })}
+              />
+            ) : null}
+            <KeyField form={form} patch={patch} />
+            <TextField
+              label="Models"
+              hint="One model id per line"
+              mono
+              multiline
               autoCapitalize="none"
               autoCorrect={false}
-              keyboardType="url"
-              value={form.baseUrl}
-              onChangeText={(baseUrl) => patch({ baseUrl })}
+              value={form.modelsText}
+              onChangeText={(modelsText) => patch({ modelsText })}
             />
-          ) : null}
-          <TextInput
-            style={screen.input}
-            placeholder="API key"
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry
-            value={form.apiKey}
-            onChangeText={(apiKey) => patch({ apiKey, clearKey: false })}
-          />
-          {form.id !== null ? (
-            <View style={styles.row}>
-              <Text style={screen.muted}>
-                {form.clearKey
-                  ? 'Key will be cleared.'
-                  : form.apiKey.trim().length > 0
-                    ? 'Key will be replaced.'
-                    : 'Empty keeps the current key.'}
-              </Text>
-              <Button
-                title="Clear key"
-                color="#b3261e"
-                onPress={() => patch({ apiKey: '', clearKey: true })}
-                disabled={form.clearKey}
+            <View style={[styles.switchRow, { gap: space.lg }]}>
+              <View style={styles.flex}>
+                <Text variant="body">Enabled</Text>
+                <Text variant="meta" tone="ink3">
+                  Disabled providers are skipped in every chain
+                </Text>
+              </View>
+              <Switch
+                value={form.enabled}
+                onValueChange={(enabled) => patch({ enabled })}
+                accessibilityLabel="Enabled"
               />
             </View>
-          ) : null}
-          <TextInput
-            style={[screen.input, styles.multiline]}
-            placeholder="Models, comma- or newline-separated"
-            autoCapitalize="none"
-            autoCorrect={false}
-            multiline
-            value={form.modelsText}
-            onChangeText={(modelsText) => patch({ modelsText })}
-          />
-          <View style={styles.row}>
-            <Text style={screen.body}>Enabled</Text>
-            <Switch value={form.enabled} onValueChange={(enabled) => patch({ enabled })} />
-          </View>
-          <Button title={busy ? 'Saving…' : 'Save'} onPress={() => void submit()} disabled={busy} />
-          <Button title="Cancel" onPress={() => setForm(null)} disabled={busy} />
-        </View>
-      )}
-    </View>
+            {formErrors.length > 0 ? (
+              <View style={{ gap: space.xs }}>
+                {formErrors.map((problem) => (
+                  <Text key={problem} variant="meta" tone="danger">
+                    {problem}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+          </>
+        ) : null}
+      </Sheet>
+    </SettingsPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, gap: 12, padding: 24 },
-  form: { gap: 12 },
-  row: { alignItems: 'center', flexDirection: 'row', gap: 8 },
-  multiline: { minHeight: 80 },
+  flex: { flex: 1 },
+  rowStatus: { alignItems: 'flex-end' },
+  keyBox: { flexDirection: 'row', alignItems: 'center' },
+  keyActions: { flexDirection: 'row', alignItems: 'center' },
+  switchRow: { flexDirection: 'row', alignItems: 'center' },
 });

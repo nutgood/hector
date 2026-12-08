@@ -1,12 +1,14 @@
 import type { Model } from '@hector/protocol';
 import { useRouter } from 'expo-router';
+import { ArrowDown, ArrowUp, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Button, Text, View } from 'react-native';
-import { describeError } from '../../../src/api';
+import { StyleSheet, View } from 'react-native';
 import { api } from '../../../src/app-context';
-import { useMe } from '../../../src/session';
-import { fetchModelChain, fetchModels, saveModelChain } from '../../../src/settings-api';
-import { screen } from '../../../src/styles';
+import { useAppData } from '../../../src/chat-ui/app-data';
+import { errorText, modelLabel, ordinal } from '../../../src/chat-ui/format';
+import { fetchModelChain, fetchProviders, saveModelChain } from '../../../src/settings-api';
+import { SettingsPage } from '../../../src/settings-ui/settings-page';
+import { Avatar, Button, IconButton, Index, IndexRow, Section, Sheet, Text, useTheme, useToast } from '../../../src/ui';
 
 const CHAIN_MAX = 5;
 
@@ -23,119 +25,214 @@ function moved(items: string[], index: number, delta: number): string[] {
   return next;
 }
 
-function modelLabel(entry: string, models: Model[]): string {
-  const found = models.find((model) => model.id === entry);
-  return found === undefined ? entry : `${found.providerName} · ${found.modelId}`;
+function ChainControls({
+  index,
+  count,
+  onMove,
+  onRemove,
+}: {
+  index: number;
+  count: number;
+  onMove: (delta: number) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <View style={styles.controls}>
+      <IconButton icon={ArrowUp} accessibilityLabel="Move up" disabled={index === 0} onPress={() => onMove(-1)} />
+      <IconButton
+        icon={ArrowDown}
+        accessibilityLabel="Move down"
+        disabled={index === count - 1}
+        onPress={() => onMove(1)}
+      />
+      <IconButton icon={X} accessibilityLabel="Remove" disabled={count === 1} onPress={onRemove} />
+    </View>
+  );
+}
+
+function AddModelSheet({
+  visible,
+  onDismiss,
+  models,
+  onAdd,
+}: {
+  visible: boolean;
+  onDismiss: () => void;
+  models: Model[];
+  onAdd: (id: string) => void;
+}) {
+  const { space } = useTheme();
+  return (
+    <Sheet visible={visible} onDismiss={onDismiss} title="Add model" flush>
+      <View style={{ paddingVertical: space.lg }}>
+        {models.length === 0 ? (
+          <Text variant="body" tone="ink2" style={{ paddingHorizontal: space.xl }}>
+            Every available model is already in the chain.
+          </Text>
+        ) : (
+          <Index inset={space.xl}>
+            {models.map((model) => (
+              <IndexRow
+                key={model.id}
+                title={model.modelId}
+                monoTitle
+                description={model.providerName.toLowerCase()}
+                monoDescription
+                trailing={
+                  <Text variant="mono" tone="ink3">
+                    +
+                  </Text>
+                }
+                onPress={() => onAdd(model.id)}
+              />
+            ))}
+          </Index>
+        )}
+      </View>
+    </Sheet>
+  );
 }
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const me = useMe();
-  const [models, setModels] = useState<Model[]>([]);
+  const toast = useToast();
+  const { me, models } = useAppData();
   const [chain, setChain] = useState<string[]>([]);
-  const [saved, setSaved] = useState<string[]>([]);
+  const [providerCount, setProviderCount] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const isAdmin = me?.role === 'admin';
 
   useEffect(() => {
-    let active = true;
-    Promise.all([fetchModelChain(api), fetchModels(api)]).then(
-      ([chainData, modelData]) => {
-        if (active) {
-          setChain(chainData);
-          setSaved(chainData);
-          setModels(modelData);
-        }
-      },
-      (cause: unknown) => {
-        if (active) {
-          setError(describeError(cause));
-        }
-      },
-    );
-    return () => {
-      active = false;
-    };
+    fetchModelChain(api).then(setChain, (cause: unknown) => setError(errorText(cause)));
   }, []);
 
-  function update(next: string[]): void {
+  useEffect(() => {
+    if (isAdmin) {
+      fetchProviders(api).then(
+        (items) => setProviderCount(items.length),
+        () => undefined,
+      );
+    }
+  }, [isAdmin]);
+
+  async function save(next: string[], message: string): Promise<void> {
+    const previous = chain;
     setChain(next);
-    setMessage(null);
     setError(null);
-  }
-
-  async function save(): Promise<void> {
-    if (chain.length === 0) {
-      setError('Choose at least one model.');
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    setMessage(null);
     try {
-      const next = await saveModelChain(api, chain);
-      setChain(next);
-      setSaved(next);
-      setMessage('Saved.');
+      setChain(await saveModelChain(api, next));
+      toast(message);
     } catch (cause) {
-      setError(describeError(cause));
-    } finally {
-      setSaving(false);
+      setChain(previous);
+      setError(errorText(cause));
     }
   }
 
-  const dirty = JSON.stringify(chain) !== JSON.stringify(saved);
+  async function signOut(): Promise<void> {
+    await api.logout().catch(() => undefined);
+    router.replace('/sign-in');
+  }
+
   const available = models.filter((model) => !chain.includes(model.id));
+  const sessionOrdinal = isAdmin ? '04' : '03';
 
   return (
-    <View style={screen.container}>
-      <Text style={screen.title}>Settings</Text>
-      {me === null ? (
-        <Text style={screen.muted}>Loading…</Text>
-      ) : (
-        <Text style={screen.body}>
-          {me.displayName} ({me.role})
-        </Text>
-      )}
-      {me?.role === 'admin' ? <Button title="Providers" onPress={() => router.push('/settings/providers')} /> : null}
+    <SettingsPage title="Settings" backLabel="chats">
+      <Section ordinal="01" label="Account">
+        <Index>
+          <IndexRow
+            leading={<Avatar name={me?.displayName ?? '?'} size={40} />}
+            title={me?.displayName ?? ' '}
+            description={me?.email ?? 'no email on file'}
+            monoDescription
+            meta={me?.role ?? ''}
+          />
+        </Index>
+      </Section>
 
-      <Text style={screen.heading}>Models</Text>
-      {chain.length === 0 ? <Text style={screen.muted}>No models in your fallback chain.</Text> : null}
-      {chain.map((entry, index) => (
-        <View key={entry} style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-          <Text style={[screen.body, { flex: 1 }]}>
-            {index + 1}. {modelLabel(entry, models)}
-          </Text>
-          <Button title="Up" onPress={() => update(moved(chain, index, -1))} disabled={index === 0} />
-          <Button title="Down" onPress={() => update(moved(chain, index, 1))} disabled={index === chain.length - 1} />
-          <Button title="Remove" onPress={() => update(chain.filter((item) => item !== entry))} />
+      <Section ordinal="02" label="Models">
+        <Text variant="body" tone="ink2">
+          Hector tries these in order and falls back when one fails.
+        </Text>
+        <View>
+          <Index>
+            {chain.map((entry, index) => {
+              const label = modelLabel(entry, models);
+              return (
+                <IndexRow
+                  key={entry}
+                  id={ordinal(index)}
+                  title={label.model}
+                  monoTitle
+                  description={label.provider ?? 'unknown provider'}
+                  monoDescription
+                  trailing={
+                    <ChainControls
+                      index={index}
+                      count={chain.length}
+                      onMove={(delta) => void save(moved(chain, index, delta), 'saved · fallback order')}
+                      onRemove={() =>
+                        void save(
+                          chain.filter((item) => item !== entry),
+                          `removed · ${label.model}`,
+                        )
+                      }
+                    />
+                  }
+                />
+              );
+            })}
+          </Index>
+          {error !== null ? (
+            <Text variant="meta" tone="danger" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
         </View>
-      ))}
-      {adding ? (
-        <View style={{ gap: 8 }}>
-          {available.length === 0 ? <Text style={screen.muted}>All models are in the chain.</Text> : null}
-          {available.map((model) => (
-            <Button
-              key={model.id}
-              title={`Add ${model.providerName} · ${model.modelId}`}
-              onPress={() => update([...chain, model.id])}
-              disabled={chain.length >= CHAIN_MAX}
-            />
-          ))}
-          <Button title="Done" onPress={() => setAdding(false)} />
-        </View>
-      ) : (
         <Button
-          title="Add model"
-          onPress={() => setAdding(true)}
+          label={chain.length >= CHAIN_MAX ? `Chain is full · ${CHAIN_MAX} max` : 'Add model'}
+          variant="secondary"
+          arrow={chain.length < CHAIN_MAX}
           disabled={chain.length >= CHAIN_MAX || available.length === 0}
+          onPress={() => setAdding(true)}
         />
-      )}
-      {error !== null ? <Text style={screen.error}>{error}</Text> : null}
-      {message !== null ? <Text style={screen.muted}>{message}</Text> : null}
-      <Button title={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving || !dirty} />
-    </View>
+      </Section>
+
+      {isAdmin ? (
+        <Section ordinal="03" label="Administration">
+          <Index>
+            <IndexRow
+              title="Model providers"
+              description="Endpoints, keys and the models they serve"
+              meta={providerCount === null ? '→' : `${providerCount} configured →`}
+              onPress={() => router.push('/settings/providers')}
+            />
+          </Index>
+        </Section>
+      ) : null}
+
+      <Section ordinal={sessionOrdinal} label="Session">
+        <Text variant="body" tone="ink2">
+          Signs out of this device only. Your other devices stay signed in.
+        </Text>
+        <Button label="Sign out" variant="danger" onPress={() => void signOut()} />
+      </Section>
+
+      <AddModelSheet
+        visible={adding}
+        onDismiss={() => setAdding(false)}
+        models={available}
+        onAdd={(id) => {
+          setAdding(false);
+          void save([...chain, id], `added · ${modelLabel(id, models).model}`);
+        }}
+      />
+    </SettingsPage>
   );
 }
+
+const styles = StyleSheet.create({
+  controls: { flexDirection: 'row', alignItems: 'center', marginRight: -8 },
+  error: { marginTop: 12 },
+});

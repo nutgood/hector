@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Text as RNText,
+  Platform,
   type StyleProp,
   TextInput,
   type TextInputProps,
@@ -8,6 +8,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import { Text } from './text';
 import { useTheme } from './theme-provider';
 
 export interface TextFieldProps {
@@ -17,6 +18,7 @@ export interface TextFieldProps {
   placeholder?: string;
   error?: string | null;
   hint?: string;
+  mono?: boolean;
   multiline?: boolean;
   focused?: boolean;
   secureTextEntry?: boolean;
@@ -30,6 +32,8 @@ export interface TextFieldProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const MAX_LINES = 8;
+
 export function TextField({
   label,
   value,
@@ -37,6 +41,7 @@ export function TextField({
   placeholder,
   error,
   hint,
+  mono = false,
   multiline = false,
   focused: focusedProp,
   secureTextEntry,
@@ -49,75 +54,72 @@ export function TextField({
   onSubmitEditing,
   style,
 }: TextFieldProps) {
-  const { c, type, space, radius, layout } = useTheme();
+  const { c, type, space, layout, border } = useTheme();
   const [focused, setFocused] = useState(false);
   const [contentHeight, setContentHeight] = useState<number>(layout.inputHeight);
   const ring = focused || (focusedProp ?? false);
   const hasError = error !== null && error !== undefined && error.length > 0;
-  const lineCount = type.body.lineHeight * 6;
-  const innerHeight = layout.inputHeight - 4;
+  const lineHeight = mono ? type.mono.lineHeight : type.body.lineHeight;
+  const boxHeight = layout.inputHeight - border.hairline * 2;
+  const padding = space.md * 2;
+  const grownHeight = Math.min(Math.max(contentHeight + padding, boxHeight), lineHeight * MAX_LINES + padding);
+  const maxHeight = lineHeight * MAX_LINES + padding;
 
   const inputStyle: StyleProp<TextStyle> = [
-    type.body,
+    mono ? type.mono : type.body,
     {
-      color: c.text,
+      color: c.ink,
       backgroundColor: editable ? c.surface : c.sunken,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: hasError ? c.danger : c.border,
+      borderWidth: border.hairline,
+      borderColor: hasError ? c.danger : ring ? c.ink : c.line,
       paddingHorizontal: space.lg,
-      paddingVertical: multiline ? space.sm : 0,
-      minHeight: innerHeight,
+      paddingVertical: multiline ? space.md : 0,
+      minHeight: boxHeight,
       outlineWidth: 0,
       textAlignVertical: multiline ? 'top' : 'center',
     },
     multiline
-      ? {
-          height: Math.min(Math.max(contentHeight, innerHeight), lineCount + space.sm * 2),
-          maxHeight: lineCount + space.sm * 2,
-        }
-      : { height: innerHeight },
+      ? Platform.OS === 'web'
+        ? { minHeight: boxHeight, maxHeight, height: 'auto' }
+        : { height: grownHeight, maxHeight }
+      : { height: boxHeight },
   ];
 
   return (
-    <View style={[{ width: '100%', gap: space.xs }, style]}>
+    <View style={[{ width: '100%', gap: space.sm }, style]}>
       {label !== undefined ? (
-        <RNText style={[type.label, { color: hasError ? c.danger : c.textMuted }]}>{label}</RNText>
+        <Text variant="label" tone={hasError ? 'danger' : 'ink2'}>
+          {label}
+        </Text>
       ) : null}
-      <View
-        style={{
-          borderRadius: radius.md + 2,
-          borderWidth: 2,
-          borderColor: ring ? c.accent : 'transparent',
-        }}
-      >
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={c.textFaint}
-          secureTextEntry={secureTextEntry}
-          autoCapitalize={autoCapitalize}
-          autoCorrect={autoCorrect}
-          keyboardType={keyboardType}
-          autoFocus={autoFocus}
-          editable={editable}
-          submitBehavior={submitBehavior}
-          onSubmitEditing={onSubmitEditing}
-          multiline={multiline}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onContentSizeChange={
-            multiline ? (event) => setContentHeight(event.nativeEvent.contentSize.height) : undefined
-          }
-          accessibilityLabel={label ?? placeholder}
-          style={inputStyle}
-        />
-      </View>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={c.ink3}
+        secureTextEntry={secureTextEntry}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        keyboardType={keyboardType}
+        autoFocus={autoFocus}
+        editable={editable}
+        submitBehavior={submitBehavior}
+        onSubmitEditing={onSubmitEditing}
+        multiline={multiline}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onContentSizeChange={multiline ? (event) => setContentHeight(event.nativeEvent.contentSize.height) : undefined}
+        accessibilityLabel={label ?? placeholder}
+        style={inputStyle}
+      />
       {hasError ? (
-        <RNText style={[type.caption, { color: c.danger }]}>{error}</RNText>
+        <Text variant="meta" tone="danger">
+          {error}
+        </Text>
       ) : hint !== undefined ? (
-        <RNText style={[type.caption, { color: c.textFaint }]}>{hint}</RNText>
+        <Text variant="meta" tone="ink3">
+          {hint}
+        </Text>
       ) : null}
     </View>
   );

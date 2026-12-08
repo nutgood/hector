@@ -3,23 +3,20 @@ import { type StyleProp, View, type ViewStyle } from 'react-native';
 import { Pressable } from './pressable';
 import { useTheme } from './theme-provider';
 
-export interface CardProps {
+export interface PanelProps {
   children: ReactNode;
-  padded?: boolean;
   onPress?: () => void;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Card({ children, padded = true, onPress, accessibilityLabel, style }: CardProps) {
-  const { c, scheme, radius, space, shadow } = useTheme();
-  const base: ViewStyle = {
+export function Panel({ children, onPress, accessibilityLabel, style }: PanelProps) {
+  const { c, space, border } = useTheme();
+  const base: StyleProp<ViewStyle> = {
     backgroundColor: c.surface,
-    borderRadius: radius.xl,
-    borderWidth: scheme === 'dark' ? 1 : 0,
-    borderColor: c.border,
-    padding: padded ? space.xl : 0,
-    ...(scheme === 'light' ? shadow(1) : null),
+    borderWidth: border.hairline,
+    borderColor: c.line,
+    padding: space.xl,
   };
   if (onPress !== undefined) {
     return (

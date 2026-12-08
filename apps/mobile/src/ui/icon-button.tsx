@@ -7,7 +7,7 @@ export interface IconButtonProps {
   icon: LucideIcon;
   onPress?: () => void;
   accessibilityLabel: string;
-  variant?: 'ghost' | 'filled';
+  variant?: 'plain' | 'bordered';
   tone?: 'default' | 'accent' | 'danger' | 'muted';
   size?: number;
   disabled?: boolean;
@@ -19,28 +19,28 @@ export function IconButton({
   icon: Icon,
   onPress,
   accessibilityLabel,
-  variant = 'ghost',
+  variant = 'plain',
   tone = 'default',
   size = 18,
   disabled = false,
 }: IconButtonProps) {
-  const { c, radius } = useTheme();
-  const color =
-    tone === 'accent' ? c.accentText : tone === 'danger' ? c.danger : tone === 'muted' ? c.textMuted : c.text;
+  const { c, border } = useTheme();
+  const color = tone === 'accent' ? c.accent : tone === 'danger' ? c.danger : tone === 'muted' ? c.ink3 : c.ink2;
   return (
     <Pressable
       onPress={disabled ? undefined : onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      hoverStyle={{ backgroundColor: c.wash }}
       style={[
         styles.base,
-        { width: SIDE, height: SIDE, borderRadius: radius.pill },
-        variant === 'filled' && { backgroundColor: c.elevated, borderWidth: 1, borderColor: c.border },
+        { width: SIDE, height: SIDE },
+        variant === 'bordered' && { borderWidth: border.hairline, borderColor: c.line },
         disabled && { opacity: 0.45 },
       ]}
     >
-      <Icon size={size} color={color} strokeWidth={1.75} />
+      <Icon size={size} color={color} strokeWidth={1.5} />
     </Pressable>
   );
 }

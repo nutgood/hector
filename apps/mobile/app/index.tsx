@@ -1,16 +1,13 @@
 import { Redirect } from 'expo-router';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useSignedIn } from '../src/session';
-import { screen } from '../src/styles';
+import { useTheme } from '../src/ui';
 
 export default function Index() {
+  const { c } = useTheme();
   const signedIn = useSignedIn();
   if (signedIn === null) {
-    return (
-      <View style={screen.container}>
-        <Text style={screen.muted}>Loading…</Text>
-      </View>
-    );
+    return <View style={{ flex: 1, backgroundColor: c.bg }} />;
   }
   return <Redirect href={signedIn ? '/threads' : '/sign-in'} />;
 }

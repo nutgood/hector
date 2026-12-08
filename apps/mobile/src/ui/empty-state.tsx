@@ -1,38 +1,25 @@
-import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from './text';
 import { useTheme } from './theme-provider';
 
 export interface EmptyStateProps {
-  icon: LucideIcon;
+  label: string;
   title: string;
   body?: string;
   action?: ReactNode;
 }
 
-export function EmptyState({ icon: Icon, title, body, action }: EmptyStateProps) {
-  const { c, radius, space } = useTheme();
+export function EmptyState({ label, title, body, action }: EmptyStateProps) {
+  const { space } = useTheme();
   return (
-    <View style={{ alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xxxl }}>
-      <View
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: radius.lg,
-          backgroundColor: c.accentSoft,
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: space.sm,
-        }}
-      >
-        <Icon size={26} color={c.accentText} strokeWidth={1.75} />
-      </View>
-      <Text variant="heading" style={{ textAlign: 'center' }}>
-        {title}
+    <View style={{ gap: space.md, paddingVertical: space.xl, maxWidth: 420 }}>
+      <Text variant="label" tone="ink2">
+        {label}
       </Text>
+      <Text variant="title">{title}</Text>
       {body !== undefined ? (
-        <Text variant="caption" tone="muted" style={{ textAlign: 'center', maxWidth: 320 }}>
+        <Text variant="body" tone="ink2">
           {body}
         </Text>
       ) : null}

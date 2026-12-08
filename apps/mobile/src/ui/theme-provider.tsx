@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react';
-import { Platform, useColorScheme, useWindowDimensions, type ViewStyle } from 'react-native';
+import { Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import type { Palette, SchemeName } from './theme';
 import * as tokens from './theme';
 
@@ -8,9 +8,8 @@ export interface Theme {
   c: Palette;
   type: typeof tokens.type;
   space: typeof tokens.space;
-  radius: typeof tokens.radius;
   layout: typeof tokens.layout;
-  shadow: (level: 1 | 2) => ViewStyle;
+  border: typeof tokens.border;
 }
 
 const ThemeContext = createContext<Theme | null>(null);
@@ -29,9 +28,8 @@ export function ThemeProvider({ children, forcedScheme }: ThemeProviderProps) {
       c: tokens.palettes[scheme],
       type: tokens.type,
       space: tokens.space,
-      radius: tokens.radius,
       layout: tokens.layout,
-      shadow: (level) => tokens.shadow(scheme, level),
+      border: tokens.border,
     }),
     [scheme],
   );

@@ -1,10 +1,10 @@
 import { startAuthentication } from '@simplewebauthn/browser';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { describeError } from '../src/api';
 import { api, webDevice } from '../src/app-context';
-import { screen } from '../src/styles';
+import { AuthLayout, ErrorLine, Hero, Lede, webHost } from '../src/auth-ui/auth-layout';
+import { errorText } from '../src/chat-ui/format';
+import { Ellipsis } from '../src/ui';
 import { toAuthenticationOptions } from '../src/webauthn';
 
 type HandOffResult = { ok: true } | { ok: false; message: string };
@@ -20,10 +20,10 @@ async function isSignedIn(): Promise<boolean> {
 
 async function handOff(challenge: string | undefined, redirect: string | undefined): Promise<HandOffResult> {
   if (redirect !== 'hector://auth') {
-    return { ok: false, message: 'This sign-in request has an invalid redirect.' };
+    return { ok: false, message: 'This sign-in request has an invalid redirect · invalid_redirect' };
   }
   if (challenge === undefined || challenge.length === 0) {
-    return { ok: false, message: 'This sign-in request is missing its challenge.' };
+    return { ok: false, message: 'This sign-in request is missing its challenge · missing_challenge' };
   }
   try {
     if (!(await isSignedIn())) {
@@ -35,7 +35,7 @@ async function handOff(challenge: string | undefined, redirect: string | undefin
     location.href = `hector://auth?code=${encodeURIComponent(issued.code)}`;
     return { ok: true };
   } catch (cause) {
-    return { ok: false, message: describeError(cause) };
+    return { ok: false, message: errorText(cause) };
   }
 }
 
@@ -54,12 +54,30 @@ export default function NativeSignInScreen() {
     });
   }, [challenge, redirect]);
 
+  if (done) {
+    return (
+      <AuthLayout host={webHost()} status="handed off to the app">
+        <Hero text={"You're signed in."} />
+        <Lede text={'You can close this window and return to the Hector app.'} />
+      </AuthLayout>
+    );
+  }
+
+  if (error !== null) {
+    return (
+      <AuthLayout host={webHost()} status="app sign-in">
+        <Hero text={"Sign-in didn't finish."} />
+        <Lede text={'Go back to the Hector app and start again.'} />
+        <ErrorLine message={error} />
+      </AuthLayout>
+    );
+  }
+
   return (
-    <View style={screen.container}>
-      <Text style={screen.title}>Hector</Text>
-      {error !== null ? <Text style={screen.error}>{error}</Text> : null}
-      {done ? <Text style={screen.body}>You can close this window and return to the app.</Text> : null}
-      {!done && error === null ? <Text style={screen.muted}>Signing you in…</Text> : null}
-    </View>
+    <AuthLayout host={webHost()} status="app sign-in">
+      <Hero text={'Signing you in.'} />
+      <Lede text={"Confirm with the passkey on this device. The app takes over once you're through."} />
+      <Ellipsis variant="meta" />
+    </AuthLayout>
   );
 }

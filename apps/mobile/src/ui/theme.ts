@@ -46,7 +46,7 @@ const light: Palette = {
   sunken: '#efece8',
   ink: '#1b1a18',
   ink2: '#504d49',
-  ink3: 'rgba(27,26,24,0.5)',
+  ink3: 'rgba(27,26,24,0.6)',
   line: '#ddd9d5',
   lineStrong: '#c4bfb9',
   wash: 'rgba(27,26,24,0.05)',
@@ -57,7 +57,7 @@ const light: Palette = {
   successWash: 'rgba(47,107,58,0.09)',
   danger: '#a83a2c',
   dangerWash: 'rgba(168,58,44,0.08)',
-  scrim: 'rgba(27,26,24,0.4)',
+  scrim: 'rgba(27,26,24,0.28)',
 };
 
 export const palettes: Record<SchemeName, Palette> = { dark, light };
@@ -89,7 +89,9 @@ export const type = {
   small: { fontFamily: fonts.body, fontSize: 14, lineHeight: 21, letterSpacing: 0 },
   mono: { fontFamily: fonts.mono, fontSize: 14, lineHeight: 21, letterSpacing: 0 },
   monoStrong: { fontFamily: fonts.monoMedium, fontSize: 14, lineHeight: 21, letterSpacing: 0 },
+  code: { fontFamily: fonts.mono, fontSize: 13, lineHeight: 20, letterSpacing: 0 },
   meta: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
+  micro: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 15, letterSpacing: 0 },
   label: { fontFamily: fonts.monoMedium, fontSize: 11, lineHeight: 14, letterSpacing: 0.9 },
 } as const satisfies Record<string, TypeStyle>;
 

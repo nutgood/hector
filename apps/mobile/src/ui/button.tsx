@@ -1,10 +1,9 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import type { LucideIcon } from 'lucide-react-native';
+import { createContext, useContext, useState } from 'react';
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Ellipsis } from './ellipsis';
 import { Pressable } from './pressable';
-import { Spinner } from './spinner';
 import { Text } from './text';
-import { fonts } from './theme';
 import { useTheme } from './theme-provider';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -15,12 +14,15 @@ export interface ButtonProps {
   variant?: ButtonVariant;
   size?: 'md' | 'sm';
   icon?: LucideIcon;
+  arrow?: boolean;
   loading?: boolean;
   disabled?: boolean;
   fill?: boolean;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }
+
+export const ButtonFillContext = createContext(false);
 
 const noSelect: ViewStyle | undefined = Platform.OS === 'web' ? { userSelect: 'none' } : undefined;
 
@@ -30,74 +32,74 @@ export function Button({
   variant = 'primary',
   size = 'md',
   icon: Icon,
+  arrow = false,
   loading = false,
   disabled = false,
   fill = false,
   accessibilityLabel,
   style,
 }: ButtonProps) {
-  const { c, space, radius, layout, type } = useTheme();
-  const busy = loading || disabled;
-  const foreground =
+  const { c, space, layout, border } = useTheme();
+  const [hovered, setHovered] = useState(false);
+  const fillFromContext = useContext(ButtonFillContext);
+  const inert = loading || disabled;
+  const foreground = variant === 'primary' ? c.onInk : variant === 'danger' ? c.danger : c.ink;
+  const ghost = variant === 'ghost';
+
+  const hoverStyle: StyleProp<ViewStyle> =
     variant === 'primary'
-      ? c.onAccent
+      ? { backgroundColor: c.ink2 }
       : variant === 'secondary'
-        ? c.text
+        ? { borderColor: c.lineStrong, backgroundColor: c.wash }
         : variant === 'danger'
-          ? c.danger
-          : c.accentText;
-  const iconSize = size === 'md' ? 18 : 16;
+          ? { backgroundColor: c.dangerWash }
+          : undefined;
 
   return (
     <Pressable
-      onPress={busy ? undefined : onPress}
-      disabled={busy}
+      onPress={inert ? undefined : onPress}
+      disabled={inert}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: busy, busy: loading }}
+      accessibilityState={{ disabled: inert, busy: loading }}
+      hoverStyle={hoverStyle}
+      onHoverChange={ghost ? setHovered : undefined}
       style={[
         styles.base,
         {
           height: size === 'md' ? layout.controlHeight : layout.controlHeightSm,
-          paddingHorizontal: size === 'md' ? space.xl : space.lg,
-          borderRadius: radius.pill,
-          borderWidth: 1,
-          borderColor: 'transparent',
+          paddingHorizontal: ghost ? 0 : size === 'md' ? space.xl : space.md + space.xs,
         },
-        variant === 'secondary' && { backgroundColor: c.surface, borderColor: c.border },
-        variant === 'danger' && { backgroundColor: c.dangerSoft },
-        fill && { alignSelf: 'stretch' },
-        busy && { opacity: 0.45 },
+        variant === 'primary' && { backgroundColor: c.ink },
+        variant === 'secondary' && { borderWidth: border.hairline, borderColor: c.line },
+        variant === 'danger' && { borderWidth: border.hairline, borderColor: c.danger },
+        (fill || fillFromContext) && styles.fill,
+        disabled && !loading && styles.disabled,
         style,
       ]}
     >
-      {variant === 'primary' ? (
-        <LinearGradient
-          colors={c.gradient}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
-      <View style={[styles.content, { gap: size === 'md' ? space.sm : space.xs }]}>
-        {loading ? (
-          <Spinner size={iconSize} color={variant === 'primary' ? c.onAccent : c.accent} />
-        ) : Icon ? (
-          <Icon size={iconSize} color={foreground} strokeWidth={1.75} />
-        ) : null}
-        <Text
-          variant="body"
-          numberOfLines={1}
-          style={[
-            size === 'md' ? { fontFamily: fonts.semibold } : { ...type.label, fontFamily: fonts.semibold },
-            { color: foreground },
-            noSelect,
-          ]}
-        >
-          {label}
-        </Text>
-      </View>
+      {loading ? (
+        <Ellipsis color={foreground} variant={size === 'md' ? 'monoStrong' : 'mono'} />
+      ) : (
+        <View style={[styles.content, { gap: space.sm }]}>
+          {Icon !== undefined ? <Icon size={16} color={foreground} strokeWidth={1.5} /> : null}
+          <View>
+            <Text
+              variant={size === 'md' ? 'monoStrong' : 'mono'}
+              numberOfLines={1}
+              style={[{ color: foreground }, size === 'sm' && styles.smLabel, noSelect]}
+            >
+              {label}
+            </Text>
+            {ghost && hovered ? <View style={[styles.underline, { backgroundColor: foreground }]} /> : null}
+          </View>
+          {arrow ? (
+            <Text variant={size === 'md' ? 'monoStrong' : 'mono'} style={[{ color: foreground }, noSelect]}>
+              →
+            </Text>
+          ) : null}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -108,11 +110,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'flex-start',
-    overflow: 'hidden',
   },
+  fill: { alignSelf: 'stretch' },
+  disabled: { opacity: 0.4 },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  smLabel: { fontSize: 13, lineHeight: 18 },
+  underline: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -4,
+    height: 1,
   },
 });
