@@ -57,6 +57,9 @@ const offlineBroker: BrokerClient = {
   async online() {
     return new Set();
   },
+  async waitForOnline() {
+    return false;
+  },
 };
 
 export function testDeps(overrides: TestOverrides = {}): TestContext {

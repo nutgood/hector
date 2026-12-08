@@ -81,6 +81,11 @@ sandbox:
     tag: ""
     digest: ""
   storageClass: ""
+  # runtime class for every pod the API creates in the sandbox namespace; empty means the cluster default (set gvisor where runsc exists)
+  runtimeClassName: ""
+  # keeps the sandbox image warm on every node; the pods run no sandbox code and need no runtime class
+  prePull:
+    enabled: true
   # test-only: origins the sandbox browser may open despite the private-address guard; set only by deploy/kind
   browserTestOrigins: []
   # sandbox egress may reach the internet but never these ranges; add the cluster pod and service CIDRs when they differ

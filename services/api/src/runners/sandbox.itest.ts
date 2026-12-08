@@ -30,6 +30,7 @@ const clock = new FakeClock();
 const clusterClock = new FakeClock();
 const mock: MockModelServer = startMockModelServer();
 const pods = new Map<string, TestRunner>();
+const helloSentAt = new Map<string, number>();
 let k8s: FakeK8s;
 
 const RunnerJson = z.object({ server: z.string(), runnerId: z.uuid(), token: z.string() });
@@ -49,6 +50,10 @@ function bootPod(secret: K8sObject | undefined): void {
     }),
   });
   pods.set(config.runnerId, runner);
+  void runner.opened.then(
+    () => helloSentAt.set(config.runnerId, performance.now()),
+    () => undefined,
+  );
 }
 
 interface Actor {
@@ -386,6 +391,27 @@ test(
     }
     const rows = await tdb.auth.select().from(runners).where(eq(runners.threadId, threadId));
     expect(rows).toEqual([]);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'ensureRunning comes back within 200 ms of the recreated runner saying hello',
+  async () => {
+    const actor = await makeActor();
+    const threadId = await newThread(actor);
+    const runnerId = await bindSandbox(actor, threadId);
+    const sandbox = actor.ctx.deps.sandbox;
+    if (sandbox === undefined) throw new Error('sandbox manager is missing');
+
+    clusterClock.advance(SANDBOX_IDLE_MS + 1000);
+    expect((await reaper.sweep()).stopped).toContain(runnerId);
+    helloSentAt.delete(runnerId);
+
+    await sandbox.ensureRunning(runnerId);
+    const helloAt = helloSentAt.get(runnerId);
+    if (helloAt === undefined) throw new Error('the recreated runner never said hello');
+    expect(performance.now() - helloAt).toBeLessThan(200);
   },
   TIMEOUT_MS,
 );

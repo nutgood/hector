@@ -62,12 +62,12 @@ metadata:
   labels:
     {{- include "hector.commonLabels" . | nindent 4 }}
 spec:
-  # integration pods get their own, narrower policy; policies add up, so this one must not select them
+  # integration and pre-pull pods get their own policies; policies add up, so this one must not select them
   podSelector:
     matchExpressions:
       - key: hector.io/role
         operator: NotIn
-        values: [integration]
+        values: [integration, prepull]
   policyTypes:
     - Ingress
     - Egress
@@ -147,4 +147,84 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
+{{- if .Values.sandbox.prePull.enabled }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "hector.fullname" . }}-sandbox-prepull
+  namespace: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+    hector.io/role: prepull
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      hector.io/role: prepull
+  template:
+    metadata:
+      labels:
+        {{- include "hector.commonLabels" . | nindent 8 }}
+        hector.io/role: prepull
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: pull-sandbox-image
+          image: {{ include "hector.sandboxImage" . | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/true"]
+          resources:
+            requests:
+              cpu: 1m
+              memory: 1Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: hold
+          image: "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 1m
+              memory: 1Mi
+            limits:
+              cpu: 10m
+              memory: 8Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hector.fullname" . }}-sandbox-prepull
+  namespace: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+    hector.io/role: prepull
+spec:
+  podSelector:
+    matchLabels:
+      hector.io/role: prepull
+  policyTypes:
+    - Ingress
+    - Egress
+{{- end }}
 {{- end }}

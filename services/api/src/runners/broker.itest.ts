@@ -381,6 +381,76 @@ test(
 );
 
 test(
+  'the online long-poll answers at once for a runner that is already online',
+  async () => {
+    const ownerId = await seedUser(tdb.auth, { role: 'member' });
+    const seeded = await connectOnline(ownerId);
+    const res = await fetch(`${brokerUrl}/internal/runners/${seeded.id}/online?waitMs=5000`, {
+      headers: { Authorization: `Bearer ${testInternalToken}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ online: true });
+    expect(await client().waitForOnline(seeded.id, 50)).toBe(true);
+    seeded.runner.close();
+    await seeded.runner.closed;
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'the online long-poll resolves the moment the runner says hello',
+  async () => {
+    const ownerId = await seedUser(tdb.auth, { role: 'member' });
+    const seeded = await seedRunner(ownerId);
+    const startedAt = performance.now();
+    const waiting = client().waitForOnline(seeded.id, 5000);
+    await Bun.sleep(50);
+    expect(broker.online()).not.toContain(seeded.id);
+    const runner = connect({ token: seeded.token, runnerId: seeded.id });
+    expect(await waiting).toBe(true);
+    expect(performance.now() - startedAt).toBeLessThan(4500);
+    runner.close();
+    await runner.closed;
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'the online long-poll answers online false when the wait expires',
+  async () => {
+    const startedAt = performance.now();
+    const res = await fetch(`${brokerUrl}/internal/runners/${crypto.randomUUID()}/online?waitMs=150`, {
+      headers: { Authorization: `Bearer ${testInternalToken}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ online: false });
+    const elapsedMs = performance.now() - startedAt;
+    expect(elapsedMs).toBeGreaterThanOrEqual(140);
+    expect(elapsedMs).toBeLessThan(5000);
+    expect(await client().waitForOnline(crypto.randomUUID(), 100)).toBe(false);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'the online long-poll rejects a non-uuid runner id and a bad waitMs',
+  async () => {
+    const headers = { Authorization: `Bearer ${testInternalToken}` };
+    const notUuid = await fetch(`${brokerUrl}/internal/runners/nope/online?waitMs=10`, { headers });
+    expect(notUuid.status).toBe(400);
+    const badWait = await fetch(`${brokerUrl}/internal/runners/${crypto.randomUUID()}/online?waitMs=soon`, {
+      headers,
+    });
+    expect(badWait.status).toBe(400);
+    const negativeWait = await fetch(`${brokerUrl}/internal/runners/${crypto.randomUUID()}/online?waitMs=-5`, {
+      headers,
+    });
+    expect(negativeWait.status).toBe(400);
+  },
+  TIMEOUT_MS,
+);
+
+test(
   'internal endpoints reject a missing or wrong internal token',
   async () => {
     const cases: Record<string, Record<string, string>> = {
@@ -395,7 +465,13 @@ test(
         body: JSON.stringify({ runnerId: crypto.randomUUID(), request: {} }),
       });
       const online = await fetch(`${brokerUrl}/internal/runners/online`, { headers });
-      expect({ name, rpc: rpc.status, online: online.status }).toEqual({ name, rpc: 401, online: 401 });
+      const wait = await fetch(`${brokerUrl}/internal/runners/${crypto.randomUUID()}/online?waitMs=10`, { headers });
+      expect({ name, rpc: rpc.status, online: online.status, wait: wait.status }).toEqual({
+        name,
+        rpc: 401,
+        online: 401,
+        wait: 401,
+      });
     }
     const error = await client('wrong-internal-token-0123456789abcdef')
       .online()

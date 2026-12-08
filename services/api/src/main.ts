@@ -81,7 +81,15 @@ async function serve(config: Config): Promise<void> {
   };
   if (config.sandbox.enabled && config.sandbox.image !== undefined) {
     const k8s = createInClusterK8sClient();
-    const cluster = { db: pools.auth, k8s, broker, clock: systemClock, logger, namespace: config.sandbox.namespace };
+    const cluster = {
+      db: pools.auth,
+      k8s,
+      broker,
+      clock: systemClock,
+      logger,
+      namespace: config.sandbox.namespace,
+      runtimeClassName: config.sandbox.runtimeClassName,
+    };
     const { browserTestOrigins } = config.sandbox;
     if (browserTestOrigins.length > 0) {
       logger.warn({ origins: browserTestOrigins }, 'sandbox browser test origins are set');

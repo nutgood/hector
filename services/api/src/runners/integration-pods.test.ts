@@ -29,6 +29,24 @@ const launch = {
   files: { 'server.ts': 'x', 'lib/egress.ts': 'y' },
 };
 
+const runtimeClasses: Record<string, { runtimeClassName: string | undefined; want: string | undefined }> = {
+  'no runtime class when unset': { runtimeClassName: undefined, want: undefined },
+  'an empty runtime class adds nothing': { runtimeClassName: '', want: undefined },
+  'the runtime class lands on the pod spec': { runtimeClassName: 'gvisor', want: 'gvisor' },
+};
+
+for (const [name, tc] of Object.entries(runtimeClasses)) {
+  test(`integration pod spec: ${name}`, () => {
+    const pod = integrationPod(
+      { namespace: 'hector-sandbox', image: 'sandbox:test', runtimeClassName: tc.runtimeClassName },
+      'runner-1',
+      launch,
+    );
+    if (tc.want === undefined) expect(pod.spec).not.toHaveProperty('runtimeClassName');
+    else expect(pod.spec).toMatchObject({ runtimeClassName: tc.want });
+  });
+}
+
 test('integration pods use an emptyDir workspace, the integration role and read-only files', () => {
   const pod = integrationPod({ namespace: 'hector-sandbox', image: 'sandbox:test' }, 'runner-1', launch);
   expect(pod.metadata.labels).toMatchObject({

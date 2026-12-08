@@ -2,6 +2,7 @@ import { type Clock, HttpError, type Logger } from '@hector/core';
 import type { Db } from '@hector/db';
 import { generateToken } from '../auth/tokens';
 import { isK8sConflict, type K8sClient, type K8sObject } from '../k8s/client';
+import { MAX_ONLINE_WAIT_MS } from './broker';
 import type { BrokerClient } from './broker-client';
 import {
   createSandboxRunner,
@@ -25,6 +26,7 @@ export interface SandboxSpec {
   image: string;
   storageClass: string | undefined;
   serverUrl: string;
+  runtimeClassName?: string;
   browserTestOrigins?: readonly string[];
 }
 
@@ -97,7 +99,11 @@ export interface RunnerPodShape {
   resources: { requests: Record<string, string>; limits: Record<string, string> };
 }
 
-export function runnerPod(spec: Pick<SandboxSpec, 'namespace' | 'image'>, runnerId: string, shape: RunnerPodShape) {
+export function runnerPod(
+  spec: Pick<SandboxSpec, 'namespace' | 'image' | 'runtimeClassName'>,
+  runnerId: string,
+  shape: RunnerPodShape,
+) {
   const name = sandboxName(runnerId);
   return {
     apiVersion: 'v1',
@@ -108,6 +114,7 @@ export function runnerPod(spec: Pick<SandboxSpec, 'namespace' | 'image'>, runner
       automountServiceAccountToken: false,
       restartPolicy: 'Always',
       terminationGracePeriodSeconds: 10,
+      ...(spec.runtimeClassName ? { runtimeClassName: spec.runtimeClassName } : {}),
       securityContext: {
         runAsNonRoot: true,
         runAsUser: SANDBOX_UID,
@@ -229,15 +236,16 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
   }
 
   const timing = { timeoutMs: connectTimeoutMs, pollMs };
+  const coldStartedAt = new Map<string, number>();
 
   async function waitPodGone(name: string): Promise<void> {
     if (!(await pollUntil(async () => (await k8s.get('pods', namespace, name)) === null, timing))) throw unavailable();
   }
 
-  async function startPod(runnerId: string): Promise<void> {
+  async function startPod(runnerId: string): Promise<boolean> {
     const name = sandboxName(runnerId);
     const pod = await k8s.get('pods', namespace, name);
-    if (isPodLive(pod)) return;
+    if (isPodLive(pod)) return false;
     if (pod !== null) {
       if (pod.metadata.deletionTimestamp === undefined) await k8s.delete('pods', namespace, name);
       await waitPodGone(name);
@@ -246,11 +254,32 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     if (!(await rotateSandboxToken(db, runnerId, token))) throw new HttpError(404, 'not_found', 'Runner not found');
     await launch(runnerId, token);
     logger.info({ runnerId }, 'sandbox pod created');
+    return true;
+  }
+
+  async function waitOnline(runnerId: string, signal: AbortSignal | undefined): Promise<boolean> {
+    let remainingMs = connectTimeoutMs;
+    while (remainingMs > 0) {
+      signal?.throwIfAborted();
+      const waitMs = Math.min(remainingMs, MAX_ONLINE_WAIT_MS);
+      remainingMs -= waitMs;
+      if (await broker.waitForOnline(runnerId, waitMs, signal).catch(() => false)) return true;
+    }
+    signal?.throwIfAborted();
+    return false;
   }
 
   async function ensure(runnerId: string, signal: AbortSignal | undefined): Promise<void> {
-    await startPod(runnerId);
-    if (await pollUntil(() => isRunnerOnline(broker, runnerId), timing, signal)) return;
+    const startedAt = clock.now().getTime();
+    const recreated = await startPod(runnerId);
+    if (await waitOnline(runnerId, signal)) {
+      const readyAt = clock.now().getTime();
+      const boundAt = coldStartedAt.get(runnerId);
+      coldStartedAt.delete(runnerId);
+      if (recreated) logger.info({ runnerId, path: 'resume', ms: readyAt - startedAt }, 'sandbox ready');
+      else if (boundAt !== undefined) logger.info({ runnerId, path: 'cold', ms: readyAt - boundAt }, 'sandbox ready');
+      return;
+    }
     logger.warn({ runnerId }, 'sandbox runner did not connect in time; deleting its pod');
     await k8s.delete('pods', namespace, sandboxName(runnerId));
     throw unavailable();
@@ -282,6 +311,7 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
         throw unavailable();
       }
       logger.info({ runnerId, threadId }, 'sandbox created');
+      coldStartedAt.set(runnerId, clock.now().getTime());
       return runnerId;
     },
     async ensureRunning(runnerId, signal) {
@@ -295,6 +325,7 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     async destroyForThread({ ownerId, threadId }) {
       const ids = await deleteThreadSandboxes(db, { ownerId, threadId });
       for (const runnerId of ids) {
+        coldStartedAt.delete(runnerId);
         try {
           await removeResources(runnerId);
           logger.info({ runnerId, threadId }, 'sandbox deleted');

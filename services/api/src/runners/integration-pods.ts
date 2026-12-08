@@ -14,6 +14,7 @@ import {
   runnerConfigSecret,
   runnerPod,
   SANDBOX_SELECTOR,
+  type SandboxSpec,
   sandboxName,
   stringifyRunnerConfig,
   unavailable,
@@ -62,6 +63,7 @@ export interface IntegrationPodOptions {
   serverUrl: string;
   egressUrl: string;
   bunCommand?: string;
+  runtimeClassName?: string;
   connectTimeoutMs?: number;
   pollMs?: number;
 }
@@ -122,7 +124,7 @@ export function integrationRunnerConfig(input: {
 }
 
 export function integrationPod(
-  spec: { namespace: string; image: string },
+  spec: Pick<SandboxSpec, 'namespace' | 'image' | 'runtimeClassName'>,
   runnerId: string,
   launch: IntegrationLaunch,
 ): K8sObject {

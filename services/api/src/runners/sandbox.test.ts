@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { sandboxSecret } from './sandbox';
+import { sandboxPod, sandboxSecret } from './sandbox';
 
 const spec = {
   namespace: 'hector-sandbox',
@@ -34,5 +34,19 @@ for (const [name, tc] of Object.entries(cases)) {
     const browser = browserOf(sandboxSecret({ ...spec, browserTestOrigins: tc.origins }, runnerId, 'token'));
     expect(browser.enabled).toBe(true);
     expect(browser.trustedOrigins).toEqual(tc.want);
+  });
+}
+
+const runtimeClasses: Record<string, { runtimeClassName: string | undefined; want: string | undefined }> = {
+  'no runtime class when unset': { runtimeClassName: undefined, want: undefined },
+  'an empty runtime class adds nothing': { runtimeClassName: '', want: undefined },
+  'the runtime class lands on the pod spec': { runtimeClassName: 'gvisor', want: 'gvisor' },
+};
+
+for (const [name, tc] of Object.entries(runtimeClasses)) {
+  test(`sandbox pod spec: ${name}`, () => {
+    const pod = sandboxPod({ ...spec, runtimeClassName: tc.runtimeClassName }, runnerId);
+    if (tc.want === undefined) expect(pod.spec).not.toHaveProperty('runtimeClassName');
+    else expect(pod.spec).toMatchObject({ runtimeClassName: tc.want });
   });
 }

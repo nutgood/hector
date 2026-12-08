@@ -205,6 +205,14 @@
           }
         },
         "storageClass": { "type": "string" },
+        "runtimeClassName": { "type": "string" },
+        "prePull": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
         "browserTestOrigins": {
           "type": "array",
           "items": { "type": "string", "pattern": "^https?://[^/]+$" }

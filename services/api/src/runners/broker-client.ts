@@ -13,6 +13,7 @@ export interface RpcOptions {
 export interface BrokerClient {
   rpc(runnerId: string, request: BrokerRequest, opts?: RpcOptions): Promise<RunnerResult>;
   online(): Promise<Set<string>>;
+  waitForOnline(runnerId: string, waitMs: number, signal?: AbortSignal): Promise<boolean>;
 }
 
 export class BrokerError extends Error {
@@ -28,6 +29,7 @@ export class BrokerError extends Error {
 const ONLINE_TIMEOUT_MS = 2000;
 const StreamFrame = z.union([RunnerChunk, RunnerResult]);
 const OnlineResponse = z.object({ runnerIds: z.array(z.string()) });
+const OnlineFlag = z.object({ online: z.boolean() });
 const ErrorResponse = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 async function brokerError(res: Response): Promise<BrokerError> {
@@ -89,6 +91,15 @@ export function createBrokerClient(opts: { url: string; token: string }): Broker
       });
       if (!res.ok) throw await brokerError(res);
       return new Set(OnlineResponse.parse(await res.json()).runnerIds);
+    },
+    async waitForOnline(runnerId, waitMs, signal) {
+      const timeout = AbortSignal.timeout(waitMs + ONLINE_TIMEOUT_MS);
+      const res = await fetch(`${opts.url}/internal/runners/${runnerId}/online?waitMs=${waitMs}`, {
+        headers: { authorization },
+        signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
+      }).catch((err: unknown) => unreachable(err, signal));
+      if (!res.ok) throw await brokerError(res);
+      return OnlineFlag.parse(await res.json()).online;
     },
   };
 }

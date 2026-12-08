@@ -75,6 +75,7 @@ const answeringBroker: BrokerClient = {
     value: { content: [{ type: 'text', text: `called ${request.type}` }] },
   }),
   online: async () => new Set(['runner-1']),
+  waitForOnline: async (runnerId) => runnerId === 'runner-1',
 };
 
 interface Harness {

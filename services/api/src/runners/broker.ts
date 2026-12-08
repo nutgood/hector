@@ -14,9 +14,13 @@ export const CLOSE_REVOKED = 4401;
 export const CLOSE_PROTOCOL = 4400;
 const CLOSE_SHUTDOWN = 1001;
 const CLOSE_INTERNAL = 1011;
+export const MAX_ONLINE_WAIT_MS = 30_000;
 const WS_IDLE_TIMEOUT_SEC = 120;
 const DEFAULT_RPC_TIMEOUT_MS = 120_000;
 const RPC_TIMEOUT_MARGIN_MS = 30_000;
+
+const OnlinePath = /^\/internal\/runners\/([^/]+)\/online$/;
+const WaitMs = z.coerce.number().int().min(0).default(0);
 
 export interface BrokerOptions {
   db: Db;
@@ -53,6 +57,7 @@ interface Connection {
 }
 
 const RpcBody = z.strictObject({ runnerId: z.uuid(), request: RunnerRequest });
+const RunnerId = z.uuid();
 
 function json(status: number, body: unknown): Response {
   return Response.json(body, { status });
@@ -92,11 +97,38 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
   const internalDigest = digest(opts.internalToken);
   const connections = new Map<string, Connection>();
   const bySocket = new WeakMap<RunnerSocket, Connection>();
+  const onlineWaiters = new Map<string, Set<(online: boolean) => void>>();
   let stopping = false;
 
   const isInternal = (req: Request): boolean => timingSafeEqual(digest(bearer(req)), internalDigest);
 
   const online = (): string[] => [...connections.values()].filter((conn) => conn.ready).map((conn) => conn.runnerId);
+
+  const isReady = (runnerId: string): boolean => connections.get(runnerId)?.ready === true;
+
+  function wakeOnline(runnerId: string): void {
+    const waiters = onlineWaiters.get(runnerId);
+    if (waiters === undefined) return;
+    onlineWaiters.delete(runnerId);
+    for (const done of waiters) done(true);
+  }
+
+  function waitOnline(req: Request, runnerId: string, waitMs: number): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      const waiters = onlineWaiters.get(runnerId) ?? new Set<(online: boolean) => void>();
+      onlineWaiters.set(runnerId, waiters);
+      const settle = (online: boolean): void => {
+        clearTimeout(timer);
+        waiters.delete(done);
+        if (waiters.size === 0 && onlineWaiters.get(runnerId) === waiters) onlineWaiters.delete(runnerId);
+        resolve(online);
+      };
+      const done = (): void => settle(true);
+      const timer = setTimeout(() => settle(false), waitMs);
+      req.signal.addEventListener('abort', () => settle(false), { once: true });
+      waiters.add(done);
+    });
+  }
 
   async function acceptRunner(req: Request, server: Server<SocketData>): Promise<Response | undefined> {
     const token = bearer(req);
@@ -127,6 +159,7 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     conn.lastSeenWrittenAt = now.getTime();
     if (connections.get(conn.runnerId) === conn) conn.ready = true;
     logger.info({ runnerId: conn.runnerId, version: hello.version, platform: hello.platform }, 'runner online');
+    if (conn.ready) wakeOnline(conn.runnerId);
   }
 
   function noteSeen(conn: Connection): void {
@@ -263,6 +296,15 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     return new Response(stream, { headers: { 'content-type': 'application/x-ndjson' } });
   }
 
+  async function onlineFor(req: Request, runnerId: string): Promise<Response> {
+    if (!RunnerId.safeParse(runnerId).success) return failure(400, 'validation_failed', 'Runner id must be a uuid');
+    const waitMs = WaitMs.safeParse(new URL(req.url).searchParams.get('waitMs') ?? '0');
+    if (!waitMs.success) return failure(400, 'validation_failed', 'waitMs must be a non-negative integer');
+    if (isReady(runnerId)) return json(200, { online: true });
+    const online = await waitOnline(req, runnerId, Math.min(MAX_ONLINE_WAIT_MS, waitMs.data));
+    return json(200, { online });
+  }
+
   async function route(req: Request, server: Server<SocketData>): Promise<Response | undefined> {
     const path = new URL(req.url).pathname;
     const key = `${req.method} ${path}`;
@@ -277,6 +319,8 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     }
     if (key === 'POST /internal/rpc') return rpc(req);
     if (key === 'GET /internal/runners/online') return json(200, { runnerIds: online() });
+    const onlineRunnerId = OnlinePath.exec(path)?.[1];
+    if (req.method === 'GET' && onlineRunnerId !== undefined) return await onlineFor(req, onlineRunnerId);
     return failure(404, 'not_found', 'Not found');
   }
 
@@ -339,6 +383,9 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
     stop: async () => {
       stopping = true;
       clearInterval(pingTimer);
+      const waiting = [...onlineWaiters.values()];
+      onlineWaiters.clear();
+      for (const waiters of waiting) for (const done of waiters) done(false);
       for (const conn of connections.values()) conn.socket.close(CLOSE_SHUTDOWN, 'broker shutdown');
       await server.stop(true);
     },

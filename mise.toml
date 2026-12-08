@@ -125,6 +125,8 @@ helm template t deploy/helm/hector --set publicUrl=https://hector.example.com | 
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set postgres.mode=external --set postgres.external.existingSecret=db | kubeconform -strict -summary -ignore-missing-schemas
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set gateway.enabled=true --set 'gateway.parentRefs[0].name=gw' | kubeconform -strict -summary -ignore-missing-schemas
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.createNamespace=true | kubeconform -strict -summary -ignore-missing-schemas
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.runtimeClassName=gvisor | kubeconform -strict -summary -ignore-missing-schemas
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.prePull.enabled=false | kubeconform -strict -summary -ignore-missing-schemas
 helm template t deploy/helm/hector -f deploy/kind/values.yaml | kubeconform -strict -summary -ignore-missing-schemas
 if helm template t deploy/helm/hector --set publicUrl=https://hector.example.com | grep -q HECTOR_EGRESS_TEST_ORIGIN_MAP; then
   echo "the egress test origin map must be off by default" >&2
@@ -136,6 +138,22 @@ if helm template t deploy/helm/hector --set publicUrl=https://hector.example.com
 fi
 if ! helm template t deploy/helm/hector -f deploy/kind/values.yaml | grep -q HECTOR_SANDBOX_BROWSER_TEST_ORIGINS; then
   echo "the kind values must set the sandbox browser test origins" >&2
+  exit 1
+fi
+if helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true | grep -q HECTOR_SANDBOX_RUNTIME_CLASS; then
+  echo "the sandbox runtime class must be off by default" >&2
+  exit 1
+fi
+if ! helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.runtimeClassName=gvisor | grep -q 'HECTOR_SANDBOX_RUNTIME_CLASS$'; then
+  echo "sandbox.runtimeClassName must set HECTOR_SANDBOX_RUNTIME_CLASS" >&2
+  exit 1
+fi
+if ! helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true | grep -q 'kind: DaemonSet'; then
+  echo "the pre-pull DaemonSet must render by default" >&2
+  exit 1
+fi
+if helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.prePull.enabled=false | grep -q 'kind: DaemonSet'; then
+  echo "sandbox.prePull.enabled=false must not render the DaemonSet" >&2
   exit 1
 fi
 vapid_public=$(printf 'B%.0s' {1..87})

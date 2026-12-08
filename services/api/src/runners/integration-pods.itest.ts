@@ -41,6 +41,7 @@ function podBroker(k8s: FakeK8s): BrokerClient {
       const pods = await k8s.list('pods', NAMESPACE, RUNNER_ID_LABEL);
       return new Set(pods.map((pod) => pod.metadata.labels?.[RUNNER_ID_LABEL] ?? ''));
     },
+    waitForOnline: async () => false,
   };
 }
 
