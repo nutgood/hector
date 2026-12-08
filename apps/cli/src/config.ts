@@ -56,10 +56,14 @@ export function defaultWorkspace(home = homedir()): string {
   return join(home, 'hector-workspace');
 }
 
-export async function writeConfig(path: string, config: RunnerConfig): Promise<void> {
+export async function writeConfigJson(path: string, json: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  await writeFile(path, `${JSON.stringify(json, null, 2)}\n`, { mode: 0o600 });
   await chmod(path, 0o600);
+}
+
+export function writeConfig(path: string, config: RunnerConfig): Promise<void> {
+  return writeConfigJson(path, config);
 }
 
 export const MODELS_CAPABILITY = 'models';

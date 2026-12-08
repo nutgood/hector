@@ -139,6 +139,15 @@ for target in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
 done
 '''
 
+[tasks."cli:package"]
+run = "bun scripts/package-cli.ts"
+
+[tasks."cli:package:all"]
+run = "bun scripts/package-cli.ts darwin-arm64 darwin-x64 linux-x64 linux-arm64"
+
+[tasks."cli:package:check"]
+run = "bun scripts/check-cli-package.ts"
+
 [tasks."image:build"]
 run = "docker build -t hector-server:dev ."
 

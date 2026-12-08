@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type CliEnv, run } from './cli';
@@ -19,6 +19,7 @@ function harness(overrides: Partial<CliEnv> = {}) {
   const out: string[] = [];
   const err: string[] = [];
   const executed: string[][] = [];
+  const execEnvs: (Record<string, string> | undefined)[] = [];
   const env: CliEnv = {
     print: (text) => out.push(text),
     printError: (text) => err.push(text),
@@ -29,15 +30,18 @@ function harness(overrides: Partial<CliEnv> = {}) {
     execPath: '/usr/local/bin/hector',
     mainPath: '/$bunfs/root/hector',
     pathEnv: '/usr/local/bin:/usr/bin',
-    exec: async (args) => {
+    exec: async (args, options) => {
       executed.push(args);
+      execEnvs.push(options?.env);
       return { code: 0, stdout: '' };
     },
     signal: new AbortController().signal,
     ...overrides,
   };
-  return { env, out, err, executed };
+  return { env, out, err, executed, execEnvs };
 }
+
+const RUNNER_ID = '7c0d4e6a-35a1-4b8e-9b6f-0f5a2c1d9e01';
 
 const exists = (path: string) =>
   stat(path).then(
@@ -233,12 +237,36 @@ describe('top level', () => {
 });
 
 describe('runner browser', () => {
-  test("install runs the Playwright MCP package's install-browser chromium", async () => {
+  test("install runs the Playwright MCP package's install-browser chromium as plain bun", async () => {
     const h = harness();
     expect(await run(['runner', 'browser', 'install'], h.env)).toBe(0);
     expect(h.executed).toHaveLength(1);
     expect(h.executed[0]?.slice(-3)).toEqual([expect.stringMatching(/cli\.js$/), 'install-browser', 'chromium']);
-    expect(h.out.at(-1)).toContain('"browser": { "enabled": true }');
+    expect(h.execEnvs).toEqual([{ BUN_BE_BUN: '1' }]);
+    expect(h.out.at(-1)).toContain('hector runner browser enable');
+  });
+
+  test('enable and disable edit the runner config and say to restart', async () => {
+    const configPath = join(home, 'browser-toggle.json');
+    await writeFile(
+      configPath,
+      JSON.stringify({ server: 'https://h.example', runnerId: RUNNER_ID, token: 't', capabilities: ['shell'] }),
+    );
+    const h = harness();
+    expect(await run(['runner', 'browser', 'enable', '--config', configPath], h.env)).toBe(0);
+    expect(h.out.at(-1)).toContain('restart the runner');
+    expect(JSON.parse(await readFile(configPath, 'utf8')).browser).toEqual({ enabled: true });
+    expect(await run(['runner', 'browser', 'enable', '--config', configPath], h.env)).toBe(0);
+    expect(h.out.at(-1)).toContain('already enabled');
+    expect(await run(['runner', 'browser', 'disable', '--config', configPath], h.env)).toBe(0);
+    expect(JSON.parse(await readFile(configPath, 'utf8')).browser).toEqual({ enabled: false });
+  });
+
+  test('enable without a config explains how to pair', async () => {
+    const h = harness({ home: await mkdtemp(join(tmpdir(), 'hector-cli-noconfig-')) });
+    expect(await run(['runner', 'browser', 'enable'], h.env)).toBe(1);
+    expect(h.err.join('\n')).toContain('hector pair <server>');
+    await rm(h.env.home, { recursive: true, force: true });
   });
 
   test('a failed install exits 1', async () => {

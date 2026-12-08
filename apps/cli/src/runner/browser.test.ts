@@ -1,15 +1,17 @@
-import { describe, expect, test } from 'bun:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { browserInstallCommand } from '../browser';
 import { effectiveCapabilities, RunnerConfig } from '../config';
 import { createPathPolicy, createPathResolver } from '../paths';
 import {
   type BrowserHost,
   type BrowserLaunch,
+  BUNDLED_PLAYWRIGHT_MCP_CLI,
   browserEnv,
   browserSelectionArgs,
+  bundledPlaywrightMcpCli,
   createBrowserHost,
   instanceArgs,
   isValidUserId,
@@ -121,6 +123,51 @@ describe('browser launch arguments', () => {
       'install-browser',
       'chromium',
     ]);
+  });
+
+  describe('the package bundled next to the binary', () => {
+    let dir: string;
+    let binary: string;
+    let bundled: string;
+
+    beforeAll(async () => {
+      dir = await realpath(await mkdtemp(join(tmpdir(), 'hector-bundled-mcp-')));
+      binary = join(dir, 'hector');
+      bundled = join(dir, BUNDLED_PLAYWRIGHT_MCP_CLI);
+      await mkdir(dirname(bundled), { recursive: true });
+      await writeFile(bundled, '');
+    });
+
+    afterAll(async () => {
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    test('is found beside the binary and run as plain bun', () => {
+      expect(bundledPlaywrightMcpCli(binary)).toBe(bundled);
+      expect(playwrightMcpLauncher(binary, {})).toEqual({
+        command: binary,
+        args: [bundled],
+        env: { BUN_BE_BUN: '1' },
+      });
+    });
+
+    test('is found through a symlink to the binary', async () => {
+      const elsewhere = await mkdtemp(join(tmpdir(), 'hector-bundled-link-'));
+      await writeFile(binary, '');
+      const link = join(elsewhere, 'hector');
+      await symlink(binary, link);
+      expect(bundledPlaywrightMcpCli(link)).toBe(bundled);
+      await rm(elsewhere, { recursive: true, force: true });
+    });
+
+    test('loses to the environment override', () => {
+      const override = '/opt/other/cli.js';
+      expect(playwrightMcpLauncher(binary, { [PLAYWRIGHT_MCP_ENV]: override }).args).toEqual([override]);
+    });
+
+    test('is absent next to a binary without it', () => {
+      expect(bundledPlaywrightMcpCli(join(tmpdir(), 'no-such-hector-dir', 'hector'))).toBeUndefined();
+    });
   });
 
   test('a packaged hector finds the Playwright MCP CLI through the environment', () => {

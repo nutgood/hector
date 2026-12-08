@@ -58,11 +58,12 @@ jobs:
           install: true
           cache: true
       - run: bun install --frozen-lockfile
-      - run: mise run cli:build
+      - run: mise run cli:package:all
+      - run: mise run cli:package:check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hector-cli
-          path: dist/cli/hector-*
+          path: dist/cli/hector-*.tar.gz
           if-no-files-found: error
 
   helm:

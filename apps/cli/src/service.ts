@@ -31,7 +31,11 @@ export interface PlanOptions {
   pathEnv?: string;
 }
 
-export type Exec = (args: string[]) => Promise<{ code: number; stdout: string }>;
+export interface ExecOptions {
+  env?: Record<string, string> | undefined;
+}
+
+export type Exec = (args: string[], options?: ExecOptions) => Promise<{ code: number; stdout: string }>;
 
 export interface ServiceIo {
   print(text: string): void;

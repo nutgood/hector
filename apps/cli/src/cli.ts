@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { installBrowser } from './browser';
+import { doctorBrowser, installBrowser, setBrowserEnabled } from './browser';
 import { defaultConfigPath, readConfig } from './config';
 import { addMcpServer, describeMcpServer, listMcpServers, parseEnvAssignments, removeMcpServer } from './mcp';
 import { addModel, listModels, removeModel } from './models';
@@ -8,6 +8,7 @@ import { pair } from './pair';
 import { runRunner } from './runner/loop';
 import {
   type Exec,
+  type ExecOptions,
   formatStatus,
   installService,
   planService,
@@ -44,10 +45,18 @@ export const USAGE = `usage:
   hector runner mcp list [--config <path>]
   hector runner mcp remove <name> [--config <path>]
   hector runner browser install
+  hector runner browser enable [--config <path>]
+  hector runner browser disable [--config <path>]
+  hector runner browser doctor
   hector version`;
 
-export async function defaultExec(args: string[]): Promise<{ code: number; stdout: string }> {
-  const proc = Bun.spawn(args, { stdin: 'ignore', stdout: 'pipe', stderr: 'inherit' });
+export async function defaultExec(args: string[], options?: ExecOptions): Promise<{ code: number; stdout: string }> {
+  const proc = Bun.spawn(args, {
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'inherit',
+    env: { ...process.env, ...options?.env },
+  });
   const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
   return { code, stdout };
 }
@@ -133,7 +142,7 @@ export async function run(argv: string[], env: CliEnv): Promise<number> {
     }
     if (command === 'runner' && subcommand !== undefined) {
       if (subcommand === 'models') return await modelsCommand(positionals.slice(2), values['api-key'], configPath, env);
-      if (subcommand === 'browser') return await browserCommand(positionals.slice(2), env);
+      if (subcommand === 'browser') return await browserCommand(positionals.slice(2), configPath, env);
       if (subcommand === 'mcp') {
         return await mcpCommand(positionals.slice(2), { env: values.env ?? [], cwd: values.cwd }, configPath, env);
       }
@@ -225,11 +234,27 @@ async function modelsCommand(
   throw new UsageError(`unknown models command: ${action ?? ''}`);
 }
 
-async function browserCommand(args: string[], env: CliEnv): Promise<number> {
+async function browserCommand(args: string[], configPath: string, env: CliEnv): Promise<number> {
   const [action] = args;
-  if (action !== 'install') throw new UsageError(`unknown browser command: ${action ?? ''}`);
-  await installBrowser({ exec: env.exec, print: env.print });
-  return 0;
+  if (action === 'install') {
+    await installBrowser({ exec: env.exec, print: env.print });
+    return 0;
+  }
+  if (action === 'doctor') {
+    await doctorBrowser({ print: env.print });
+    return 0;
+  }
+  if (action === 'enable' || action === 'disable') {
+    const enabled = action === 'enable';
+    const state = enabled ? 'enabled' : 'disabled';
+    if (await setBrowserEnabled(configPath, enabled)) {
+      env.print(`browser.enabled set to ${enabled} in ${configPath}; restart the runner to apply`);
+    } else {
+      env.print(`browser is already ${state} in ${configPath}`);
+    }
+    return 0;
+  }
+  throw new UsageError(`unknown browser command: ${action ?? ''}`);
 }
 
 async function mcpCommand(

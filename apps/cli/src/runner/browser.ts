@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -78,6 +78,21 @@ interface Instance extends BrowserInstanceInfo {
   idle: ReturnType<typeof setTimeout> | undefined;
 }
 
+export const BUNDLED_PLAYWRIGHT_MCP_CLI = join('playwright-mcp', 'node_modules', '@playwright', 'mcp', 'cli.js');
+
+function realDir(execPath: string): string {
+  try {
+    return dirname(realpathSync(execPath));
+  } catch {
+    return dirname(execPath);
+  }
+}
+
+export function bundledPlaywrightMcpCli(execPath = process.execPath): string | undefined {
+  const cli = join(realDir(execPath), BUNDLED_PLAYWRIGHT_MCP_CLI);
+  return existsSync(cli) ? cli : undefined;
+}
+
 function resolvedPlaywrightMcpCli(): string {
   try {
     return join(dirname(Bun.resolveSync('@playwright/mcp/package.json', import.meta.dir)), 'cli.js');
@@ -90,7 +105,7 @@ export function playwrightMcpLauncher(
   execPath = process.execPath,
   processEnv: NodeJS.ProcessEnv = process.env,
 ): BrowserLauncher {
-  const cli = processEnv[PLAYWRIGHT_MCP_ENV] || resolvedPlaywrightMcpCli();
+  const cli = processEnv[PLAYWRIGHT_MCP_ENV] || bundledPlaywrightMcpCli(execPath) || resolvedPlaywrightMcpCli();
   // a compiled hector binary runs the script only when it acts as plain bun
   return { command: execPath, args: [cli], env: { BUN_BE_BUN: '1' } };
 }
