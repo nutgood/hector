@@ -24,6 +24,29 @@ export async function embedTexts(deps: Deps, model: string, texts: string[]): Pr
   return embed({ model: splitModelId(model), providers, texts });
 }
 
+export async function queryEmbedding(
+  deps: Deps,
+  query: string,
+): Promise<{ model: string; vector: number[] } | undefined> {
+  if (query.trim() === '') {
+    return undefined;
+  }
+  try {
+    const model = await embeddingModel(deps);
+    if (model === null) {
+      return undefined;
+    }
+    const vector = (await embedTexts(deps, model, [query]))[0];
+    if (vector === undefined) {
+      return undefined;
+    }
+    return { model, vector };
+  } catch (err) {
+    deps.logger.warn({ err }, 'query embedding failed');
+    return undefined;
+  }
+}
+
 async function embedRows(deps: Deps, model: string, rows: { id: string; text: string }[]): Promise<void> {
   if (rows.length === 0) return;
   const vectors = await embedTexts(

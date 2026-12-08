@@ -63,6 +63,22 @@ function internal(): never {
   throw new HttpError(500, 'internal', 'Memory write returned no row');
 }
 
+function concurrentWrite(): never {
+  conflict('Memory file changed concurrently; retry with the current version');
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null; depth += 1) {
+    const record = current as { code?: unknown; cause?: unknown };
+    if (record.code === '23505') {
+      return true;
+    }
+    current = record.cause;
+  }
+  return false;
+}
+
 async function selectFile(tx: Tx, loc: FileLocator): Promise<MemoryFileRow | undefined> {
   const rows = await tx.select().from(memoryFiles).where(locatorCondition(loc)).limit(1);
   return rows[0];
@@ -168,7 +184,14 @@ export async function putFile(tx: Tx, input: PutMemoryFileInput): Promise<Memory
     if (input.baseVersion !== 0) {
       conflict('Memory file does not exist; baseVersion must be 0');
     }
-    return insertFile(tx, input);
+    try {
+      return await insertFile(tx, input);
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        concurrentWrite();
+      }
+      throw err;
+    }
   }
   if (existing.version !== input.baseVersion) {
     conflict(`Version mismatch: current version is ${existing.version}`);
@@ -183,20 +206,27 @@ export async function putFile(tx: Tx, input: PutMemoryFileInput): Promise<Memory
       updatedVia: input.via,
       updatedAt: input.now,
     })
-    .where(eq(memoryFiles.id, existing.id))
+    .where(and(eq(memoryFiles.id, existing.id), eq(memoryFiles.version, input.baseVersion)))
     .returning();
   const row = updated[0];
   if (row === undefined) {
-    internal();
+    concurrentWrite();
   }
-  await tx.insert(memoryVersions).values({
-    fileId: existing.id,
-    version: nextVersion,
-    content: input.content,
-    authorId: input.userId,
-    via: input.via,
-    createdAt: input.now,
-  });
+  try {
+    await tx.insert(memoryVersions).values({
+      fileId: existing.id,
+      version: nextVersion,
+      content: input.content,
+      authorId: input.userId,
+      via: input.via,
+      createdAt: input.now,
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      concurrentWrite();
+    }
+    throw err;
+  }
   await replaceChunks(tx, existing.id, input.content);
   return row;
 }

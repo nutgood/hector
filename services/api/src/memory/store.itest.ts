@@ -1,6 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { HttpError } from '@hector/core';
-import { and, count, createDb, eq, memoryChunks, memoryFiles, memoryVersions, withUser } from '@hector/db';
+import {
+  and,
+  count,
+  createDb,
+  type Db,
+  eq,
+  memoryChunks,
+  memoryFiles,
+  memoryVersions,
+  sql,
+  withUser,
+} from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import { seedUser } from '../test-seed';
 import { deleteFile, getFile, listFiles, listVersions, putFile, restoreVersion, searchMemory } from './store';
@@ -29,6 +40,18 @@ async function makeUser(displayName: string): Promise<string> {
 
 function asUser(userId: string) {
   return { userId, role: 'member' as const };
+}
+
+type PutOutcome = 'ok' | 'conflict' | 'error';
+
+function putAttempt(db: Db, userId: string, path: string, baseVersion: number, content: string): Promise<PutOutcome> {
+  return withUser(db, asUser(userId), (tx) =>
+    putFile(tx, { scope: 'personal', path, content, baseVersion, userId, via: 'user', now: now() }),
+  ).then(
+    () => 'ok',
+    (err: unknown) =>
+      err instanceof HttpError && err.status === 409 && err.code === 'conflict' ? 'conflict' : 'error',
+  );
 }
 
 describe('memory store', () => {
@@ -357,6 +380,117 @@ describe('memory store', () => {
         err = caught;
       }
       expect((err as { cause?: { code?: string } }).cause?.code).toBe('23505');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'two concurrent puts with the same baseVersion yield exactly one winner and one 409',
+    async () => {
+      const alice = await makeUser('Alice');
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'race.md',
+          content: '# Race\nstart',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      const wide = createDb(tdb.appUrl, 8);
+      try {
+        let version = 1;
+        for (let round = 0; round < 20; round += 1) {
+          const outcomes = await Promise.all([
+            putAttempt(wide.db, alice, 'race.md', version, `# Race\ncontender a${round}`),
+            putAttempt(wide.db, alice, 'race.md', version, `# Race\ncontender b${round}`),
+          ]);
+          expect(outcomes.sort()).toEqual(['conflict', 'ok']);
+          version += 1;
+        }
+      } finally {
+        await wide.close();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'two concurrent first creates yield exactly one winner and one 409',
+    async () => {
+      const alice = await makeUser('Alice');
+      const wide = createDb(tdb.appUrl, 8);
+      try {
+        for (let round = 0; round < 20; round += 1) {
+          const path = `fresh${round}.md`;
+          const outcomes = await Promise.all([
+            putAttempt(wide.db, alice, path, 0, '# Fresh\na'),
+            putAttempt(wide.db, alice, path, 0, '# Fresh\nb'),
+          ]);
+          expect(outcomes.sort()).toEqual(['conflict', 'ok']);
+        }
+      } finally {
+        await wide.close();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a direct memory_chunks select as another user never returns private chunk rows, even without a join',
+    async () => {
+      const alice = await makeUser('Alice');
+      const bob = await makeUser('Bob');
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'vault.md',
+          content: '# Vault\nthe vault code is juniper',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      const aliceChunkIds = new Set(
+        (
+          await withUser(tdb.app, asUser(alice), (tx) =>
+            tx
+              .select({ id: memoryChunks.id })
+              .from(memoryChunks)
+              .innerJoin(memoryFiles, eq(memoryFiles.id, memoryChunks.fileId))
+              .where(eq(memoryFiles.path, 'vault.md')),
+          )
+        ).map((row) => row.id),
+      );
+      expect(aliceChunkIds.size).toBeGreaterThan(0);
+      const aliceDirect = await withUser(tdb.app, asUser(alice), (tx) =>
+        tx.select({ id: memoryChunks.id, text: memoryChunks.text }).from(memoryChunks),
+      );
+      expect(aliceDirect.filter((row) => aliceChunkIds.has(row.id)).length).toBe(aliceChunkIds.size);
+      expect(aliceDirect.some((row) => row.text.includes('juniper'))).toBe(true);
+      const bobDirect = await withUser(tdb.app, asUser(bob), (tx) =>
+        tx.select({ id: memoryChunks.id, text: memoryChunks.text }).from(memoryChunks),
+      );
+      expect(bobDirect.filter((row) => aliceChunkIds.has(row.id))).toEqual([]);
+      expect(bobDirect.some((row) => row.text.includes('juniper'))).toBe(false);
+      const owner = createDb(tdb.ownerUrl, 1);
+      try {
+        await owner.db.execute(sql`alter table memory_chunks disable row level security`);
+        const bobWithoutRls = await withUser(tdb.app, asUser(bob), (tx) =>
+          tx.select({ id: memoryChunks.id }).from(memoryChunks),
+        );
+        expect(bobWithoutRls.filter((row) => aliceChunkIds.has(row.id)).length).toBe(aliceChunkIds.size);
+      } finally {
+        await owner.db.execute(sql`alter table memory_chunks enable row level security`);
+        await owner.close();
+      }
+      const afterRevert = await withUser(tdb.app, asUser(bob), (tx) =>
+        tx.select({ id: memoryChunks.id }).from(memoryChunks),
+      );
+      expect(afterRevert.filter((row) => aliceChunkIds.has(row.id))).toEqual([]);
     },
     TEST_TIMEOUT_MS,
   );

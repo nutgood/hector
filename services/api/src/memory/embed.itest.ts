@@ -120,3 +120,52 @@ test('agent writes are embedded and recall falls back when embeddings fail', asy
   expect(await buildSystemPrompt(ctx.deps, auth, 'lunar')).toContain('[personal/moon.md]\nlunar');
   expect(ctx.logs.some((line) => line.includes('query embedding failed'))).toBe(true);
 }, 60_000);
+
+test('the memory_search tool embeds its query and falls back to full-text search on failure', async () => {
+  const ctx = testDeps({ db: { app: db.app, auth: db.auth } });
+  const app = testApp(ctx);
+  const admin = await seedUser(db.auth, { role: 'admin', displayName: 'SearchAdmin' });
+  const userId = await seedUser(db.auth, { role: 'member' });
+  const adminToken = (await seedSession(db.auth, { userId: admin, now: ctx.clock.now() })).accessToken;
+  const [provider] = await db.auth
+    .insert(providers)
+    .values({
+      name: 'Search mock',
+      kind: 'openai_compatible',
+      baseUrl: `${mock.baseUrl}/v1`,
+      models: ['search'],
+      enabled: true,
+    })
+    .returning();
+  if (!provider) throw new Error('Missing provider');
+  const settings = await app.request('/api/v1/admin/settings', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ embeddingModel: `${provider.id}/search` }),
+  });
+  expect(settings.status).toBe(200);
+  mock.setEmbeddings('search', { kayaking: [0, 1], paddling: [0, 1] });
+  const auth = { userId, role: 'member' as const, deviceId: 'itest-device', via: 'bearer' as const };
+  const context = {
+    deps: ctx.deps,
+    auth,
+    callId: 'call-1',
+    signal: new AbortController().signal,
+    emit: () => undefined,
+  };
+  const writeTool = memoryTools.find((item) => item.spec.name === 'memory_write');
+  const searchTool = memoryTools.find((item) => item.spec.name === 'memory_search');
+  if (!writeTool || !searchTool) throw new Error('Missing memory tool');
+  expect(
+    (await writeTool.execute(context, { scope: 'personal', path: 'trip.md', content: 'kayaking', mode: 'replace' }))
+      .isError,
+  ).toBe(false);
+  const semantic = await searchTool.execute(context, { query: 'paddling' });
+  expect(semantic.isError).toBe(false);
+  expect((semantic.output as { path: string }[]).map((item) => item.path)).toContain('trip.md');
+  await db.auth.update(providers).set({ baseUrl: 'http://127.0.0.1:1/v1' }).where(eq(providers.id, provider.id));
+  const fallback = await searchTool.execute(context, { query: 'kayaking' });
+  expect(fallback.isError).toBe(false);
+  expect((fallback.output as { path: string }[]).map((item) => item.path)).toContain('trip.md');
+  expect(ctx.logs.some((line) => line.includes('query embedding failed'))).toBe(true);
+}, 60_000);

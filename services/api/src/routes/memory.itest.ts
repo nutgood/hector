@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { FakeClock } from '@hector/core';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { Hono } from 'hono';
@@ -279,6 +282,52 @@ describe('memory files api', () => {
       expect(bobRes.status).toBe(200);
       const bobEntries = parseTar(new Uint8Array(await bobRes.arrayBuffer()));
       expect(bobEntries.has('personal/snacks.md')).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'concurrent puts with the same baseVersion give exactly one 200 and one 409, never a 500',
+    async () => {
+      const alice = await makeActor('Alice');
+      await putFileOk(alice, 'personal', 'race.md', '# Race\nstart', 0);
+      let version = 1;
+      for (let round = 0; round < 20; round += 1) {
+        const [first, second] = await Promise.all([
+          putFile(alice, 'personal', 'race.md', { content: `# Race\nconcurrent a${round}`, baseVersion: version }),
+          putFile(alice, 'personal', 'race.md', { content: `# Race\nconcurrent b${round}`, baseVersion: version }),
+        ]);
+        const statuses = [first.status, second.status].sort((a, b) => a - b);
+        expect(statuses).toEqual([200, 409]);
+        const winner = first.status === 200 ? first : second;
+        version = ((await winner.json()) as { file: FileJson }).file.version;
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'the export tar keeps a path longer than 100 bytes intact when extracted with the system tar',
+    async () => {
+      const alice = await makeActor('Alice');
+      const longName = `${'l'.repeat(120)}.md`;
+      await putFileOk(alice, 'personal', longName, '# Long\nkept whole', 0);
+      const res = await alice.app.request('/api/v1/memory/export', { headers: bearer(alice.access) });
+      expect(res.status).toBe(200);
+      const dir = mkdtempSync(join(tmpdir(), 'hector-export-'));
+      try {
+        const archive = join(dir, 'memory.tar');
+        writeFileSync(archive, new Uint8Array(await res.arrayBuffer()));
+        const out = join(dir, 'out');
+        mkdirSync(out);
+        const extraction = Bun.spawnSync(['tar', '-xf', archive, '-C', out]);
+        expect(new TextDecoder().decode(extraction.stderr)).toBe('');
+        expect(extraction.exitCode).toBe(0);
+        expect(readdirSync(join(out, 'personal'))).toEqual([longName]);
+        expect(readFileSync(join(out, 'personal', longName), 'utf8')).toBe('# Long\nkept whole');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     },
     TEST_TIMEOUT_MS,
   );

@@ -1,7 +1,7 @@
 import { withUser } from '@hector/db';
 import { MemoryPath, MemoryScope } from '@hector/protocol';
 import { z } from 'zod';
-import { embedMemoryFile } from '../memory/embed-sweep';
+import { embedMemoryFile, queryEmbedding } from '../memory/embed-sweep';
 import { getFile, listFiles, searchMemory, writeAgentFile } from '../memory/store';
 import type { ToolDefinition } from './registry';
 
@@ -17,7 +17,8 @@ export const memoryTools: ToolDefinition[] = [
     taints: false,
     async execute({ deps, auth }, input) {
       const { query } = search.parse(input);
-      const output = await withUser(deps.db.app, auth, (tx) => searchMemory(tx, query, 8));
+      const embedding = await queryEmbedding(deps, query);
+      const output = await withUser(deps.db.app, auth, (tx) => searchMemory(tx, query, 8, embedding));
       return { output, isError: false };
     },
   },
