@@ -288,6 +288,7 @@ The MVP is **M0–M5** (the point where Hermes and Open WebUI get switched off).
 ## 12. Open questions
 
 - **Memory storage:** keep markdown in Postgres (proposed), or in per-user git repos on a volume?
+  - *Decided (D27):* Postgres, with full version history and zip export. Git sync stays "Later".
 - **Agent loop:** write our own loop on top of the provider SDKs, or reuse an existing agent runtime?
   - *Decided (D21):* Vercel AI SDK v7 (`ai` 7.1.1 plus `@ai-sdk/*`) as the provider and MCP layer, plus a thin loop of our own in `packages/agent-core`, so every tool call passes our policy gate. Confirmed by hands-on Bun spikes against AI SDK, pi-mono and LangGraph.
 - **Egress proxy for secrets:** build our own (Bun) or adapt an existing one? How do we handle protocols other than HTTP (IMAP, CalDAV over HTTP is fine)?
