@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { connect } from 'node:tls';
 import {
+  AdminSettings,
   AuditEvent,
   CreateInviteResponse,
   ErrorBody,
@@ -403,6 +404,7 @@ function cookiePair(setCookie: string): string {
 
 const MOCK_PROVIDER_NAME = 'Mock';
 const MOCK_BASE_URL = 'http://mock-provider.hector.svc/v1';
+const CONFIG_PROVIDER_NAME = 'mock-config';
 const SANDBOX_NAMESPACE = 'hector-sandbox';
 const CURL_CONNECT_FAILURES = new Set([7, 28]);
 const SANDBOX_PAGE_PORT = 8099;
@@ -1356,6 +1358,82 @@ async function runAll(): Promise<void> {
       body: { notifications: { heartbeatHours: 0 } },
     });
     expectStatus(disabled, 'PUT', settingsPath, 200);
+  });
+
+  await step(19, 'a config-declared provider syncs, guards writes and serves a user without a chain', async () => {
+    const providersPath = '/api/v1/admin/providers';
+    const listed = await api('GET', providersPath, { bearer: adminAccess });
+    expectStatus(listed, 'GET', providersPath, 200);
+    const configProvider = parseBody(`GET ${providersPath}`, listed, ProviderList).items.find(
+      (item) => item.name === CONFIG_PROVIDER_NAME,
+    );
+    if (configProvider === undefined) {
+      fail(`the config-declared provider ${CONFIG_PROVIDER_NAME} is missing: ${listed.text}`);
+    }
+    if (configProvider.source !== 'config') {
+      fail(`the config provider source is ${configProvider.source}, expected config`);
+    }
+    if (!configProvider.modelsAuto) {
+      fail('the config provider does not keep models in sync');
+    }
+    if (!configProvider.models.includes('mock-1')) {
+      fail(`the config provider models are ${JSON.stringify(configProvider.models)}, expected mock-1`);
+    }
+
+    const settingsPath = '/api/v1/admin/settings';
+    const settings = await api('GET', settingsPath, { bearer: adminAccess });
+    expectStatus(settings, 'GET', settingsPath, 200);
+    const expectedRef = `${configProvider.id}/mock-1`;
+    const chain = parseBody(`GET ${settingsPath}`, settings, AdminSettings).defaultModelChain;
+    if (JSON.stringify(chain) !== JSON.stringify([expectedRef])) {
+      fail(`the default model chain is ${JSON.stringify(chain)}, expected ${JSON.stringify([expectedRef])}`);
+    }
+
+    const managedPatchPath = `${providersPath}/${configProvider.id}`;
+    expectError(
+      await api('PATCH', managedPatchPath, { bearer: adminAccess, body: { enabled: false } }),
+      'PATCH',
+      managedPatchPath,
+      409,
+      'provider_managed',
+    );
+    expectError(
+      await api('DELETE', managedPatchPath, { bearer: adminAccess }),
+      'DELETE',
+      managedPatchPath,
+      409,
+      'provider_managed',
+    );
+
+    const invitesPath = '/api/v1/admin/invites';
+    const inviteReply = await api('POST', invitesPath, {
+      bearer: adminAccess,
+      body: { name: 'Fresh', role: 'member' },
+    });
+    expectStatus(inviteReply, 'POST', invitesPath, 201);
+    const invite = parseBody(`POST ${invitesPath}`, inviteReply, CreateInviteResponse);
+    const fresh = await redeemInvite(invite.token, 'smoke-fresh', new SoftAuthenticator({ origin: publicOrigin }));
+    const freshAccess = requireString(fresh.session.accessToken, 'fresh member access token');
+
+    const threadsPath = '/api/v1/threads';
+    const threadReply = await api('POST', threadsPath, { bearer: freshAccess, body: {} });
+    expectStatus(threadReply, 'POST', threadsPath, 201);
+    const threadId = parseBody(`POST ${threadsPath}`, threadReply, ThreadResponse).thread.id;
+
+    const events = await streamChatTurn(freshAccess, threadId, 'hello');
+    const types = events.map((event) => event.type);
+    const finish = events.at(-1);
+    if (finish === undefined || finish.type !== 'finish') {
+      fail(`the fresh user's stream did not finish: ${JSON.stringify(types)}`);
+    }
+    if (finish.model !== expectedRef) {
+      fail(`the fresh user was served by ${finish.model}, expected the default chain ${expectedRef}`);
+    }
+    const streamed = events.flatMap((event) => (event.type === 'delta' ? [event.text] : [])).join('');
+    if (streamed !== 'Hello from the mock') {
+      fail(`the fresh user got ${JSON.stringify(streamed)}, expected "Hello from the mock"`);
+    }
+    console.log(`  config provider ${configProvider.id} served ${expectedRef} to a user with no chain`);
   });
 }
 
