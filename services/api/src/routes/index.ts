@@ -20,6 +20,7 @@ import { memoryRouteSpecs, memoryRoutes } from './memory';
 import { modelsRouteSpecs, modelsRoutes } from './models';
 import { providersRouteSpecs, providersRoutes } from './providers';
 import { runnersRouteSpecs, runnersRoutes } from './runners';
+import { secretsRouteSpecs, secretsRoutes } from './secrets';
 import { settingsRouteSpecs, settingsRoutes } from './settings';
 import { threadsRouteSpecs, threadsRoutes } from './threads';
 import type { WsRouteOptions } from './ws';
@@ -51,6 +52,7 @@ export const routeSpecs: RouteSpec[] = [
   ...approvalsRouteSpecs,
   ...inboxRouteSpecs,
   ...jobsRouteSpecs,
+  ...secretsRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -79,4 +81,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', approvalsRoutes(deps));
   app.route('/', inboxRoutes(deps));
   app.route('/', jobsRoutes(deps));
+  app.route('/', secretsRoutes(deps));
 }

@@ -52,6 +52,7 @@ export const approvals = pgTable(
     reason: text('reason'),
     tool: text('tool').notNull(),
     input: jsonb('input').$type<unknown>().notNull(),
+    payload: jsonb('payload').$type<unknown>(),
     runnerId: uuid('runner_id').references(() => runners.id, { onDelete: 'set null' }),
     tier: integer('tier').notNull(),
     tainted: boolean('tainted').notNull(),
@@ -61,6 +62,6 @@ export const approvals = pgTable(
   },
   (t) => [
     check('approvals_status_check', sql`${t.status} in ('pending', 'approved', 'denied', 'expired')`),
-    check('approvals_kind_check', sql`${t.kind} in ('tool', 'takeover')`),
+    check('approvals_kind_check', sql`${t.kind} in ('tool', 'takeover', 'secret', 'install')`),
   ],
 );

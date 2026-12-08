@@ -119,6 +119,7 @@ test('every table in public has row level security enabled', async () => {
     'recovery_codes',
     'runner_pairings',
     'runners',
+    'secrets',
     'session_tokens',
     'threads',
     'users',

@@ -21,6 +21,7 @@ import { backgroundTools, jobToolsFor } from '../tools/jobs';
 import { memoryTools } from '../tools/memory';
 import { type BackgroundTurn, createToolExecutor, type ToolDefinition, type TurnToolSetup } from '../tools/registry';
 import { loadRunnerTools, type RunnerBinding } from '../tools/runner';
+import { secretsRequestTool } from '../tools/secrets';
 import { webTools } from '../tools/web';
 import type { ProviderRuntimeConfig } from './providers';
 import { buildSystemPrompt } from './recall';
@@ -207,6 +208,7 @@ export async function loadTurnTools(deps: Deps, auth: UserContext, options: Turn
   const mcp = { namer: createToolNamer(), trusted: new Set(settings.trustedMcpServers) };
   const definitions: ToolDefinition[] = [
     ...memoryTools,
+    secretsRequestTool,
     ...jobToolsFor(options.background),
     ...(options.background === null ? [] : backgroundTools),
     ...webTools(deps, settings.webSearch),

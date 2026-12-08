@@ -1,11 +1,12 @@
 import { HttpError } from '@hector/core';
-import { and, approvals, desc, eq, gt, type SQL, withUser } from '@hector/db';
+import { and, approvals, desc, eq, gt, ne, type SQL, withUser } from '@hector/db';
 import {
   type Approval,
   ApprovalDecisionRequest,
   ApprovalKind,
   ApprovalList,
   ApprovalListQuery,
+  ApprovalPayload,
   ApprovalResponse,
   ApprovalStatus,
   IdParam,
@@ -55,6 +56,7 @@ function mapApproval(row: typeof approvals.$inferSelect): Approval {
     reason: row.reason,
     tool: row.tool,
     input: row.input,
+    payload: row.payload === null ? null : (ApprovalPayload.safeParse(row.payload).data ?? null),
     runnerId: row.runnerId,
     tier: row.tier,
     tainted: row.tainted,
@@ -94,17 +96,26 @@ export function approvalsRoutes(deps: Deps): Hono<AppEnv> {
     const { decision } = await readJson(c, ApprovalDecisionRequest);
     const row = await withUser(deps.db.app, auth, async (tx) => {
       const now = deps.clock.now();
+      const open = openApprovalWhere(deps, id);
       const updated = await tx
         .update(approvals)
         .set({ status: decision === 'approve' ? 'approved' : 'denied', decidedAt: now })
-        .where(openApprovalWhere(deps, id))
+        .where(decision === 'approve' ? and(open, ne(approvals.kind, 'secret')) : open)
         .returning();
       if (updated[0] !== undefined) {
         await archiveApprovalBlockers(tx, [id], now);
         return updated[0];
       }
-      const existing = await tx.select({ id: approvals.id }).from(approvals).where(eq(approvals.id, id)).limit(1);
-      if (existing.length === 0) throw new HttpError(404, 'not_found', 'Approval not found');
+      const existing = await tx
+        .select({ kind: approvals.kind, status: approvals.status })
+        .from(approvals)
+        .where(eq(approvals.id, id))
+        .limit(1);
+      const found = existing[0];
+      if (found === undefined) throw new HttpError(404, 'not_found', 'Approval not found');
+      if (found.kind === 'secret' && found.status === 'pending') {
+        throw new HttpError(409, 'conflict', 'Answer credential requests through the secrets endpoint');
+      }
       throw new HttpError(409, 'conflict', 'Approval is already decided');
     });
     deps.wsHub.sendToUser(auth.userId, { type: 'approval', approvalId: id });

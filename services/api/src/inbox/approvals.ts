@@ -13,6 +13,7 @@ export interface PendingApproval {
 
 function approvalBlockerTitle(approval: Pick<PendingApproval, 'kind' | 'reason' | 'tool'>): string {
   if (approval.kind === 'takeover') return `Needs you: ${approval.reason ?? 'browser'}`;
+  if (approval.kind === 'secret') return `Needs a credential: ${approval.reason ?? approval.tool}`;
   return `Approve ${approval.tool}`;
 }
 

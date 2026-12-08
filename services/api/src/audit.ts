@@ -24,7 +24,11 @@ export type AuditAction =
   | 'provider.updated'
   | 'provider.deleted'
   | 'runner.paired'
-  | 'runner.revoked';
+  | 'runner.revoked'
+  | 'secret.store'
+  | 'secret.rotate'
+  | 'secret.update'
+  | 'secret.revoke';
 
 export interface AuditEventInput {
   action: AuditAction;

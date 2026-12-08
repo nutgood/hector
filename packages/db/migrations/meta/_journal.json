@@ -148,6 +148,20 @@
       "when": 1796700910186,
       "tag": "0020_mature_excalibur",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796702614154,
+      "tag": "0021_peaceful_anthem",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796702616700,
+      "tag": "0022_vault_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,7 @@ const pending: Approval = {
   reason: null,
   tool: 'shell_run',
   input: { command: 'df -h' },
+  payload: null,
   runnerId: '7c0d4e6a-35a1-4b8e-9b6f-0f5a2c1d9e01',
   tier: 4,
   tainted: false,

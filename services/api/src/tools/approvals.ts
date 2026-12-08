@@ -1,5 +1,5 @@
 import { and, approvals, eq, gt, type Tx, withUser } from '@hector/db';
-import type { ApprovalKind, ApprovalOutcome, ApprovalRunner, StreamEvent } from '@hector/protocol';
+import type { ApprovalKind, ApprovalOutcome, ApprovalPayload, ApprovalRunner, StreamEvent } from '@hector/protocol';
 import type { ApprovalTiming, Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { archiveApprovalBlockers, postApprovalBlocker } from '../inbox/approvals';
@@ -18,6 +18,7 @@ export interface ApprovalAsk {
   runner: ApprovalRunner | null;
   kind?: ApprovalKind;
   reason?: string;
+  payload?: ApprovalPayload;
 }
 
 export type ApprovalWait = ApprovalOutcome | 'cancelled';
@@ -92,6 +93,7 @@ async function insertApproval(
         reason,
         tool: ask.tool,
         input: ask.input,
+        payload: ask.payload ?? null,
         runnerId: ask.runner?.id ?? null,
         tier: ask.tier,
         tainted: ask.tainted,
@@ -148,6 +150,7 @@ export async function requestApproval(
     reason: ask.reason ?? null,
     tool: ask.tool,
     input: ask.input,
+    payload: ask.payload ?? null,
     tier: ask.tier,
     tainted: ask.tainted,
     runner: ask.runner,

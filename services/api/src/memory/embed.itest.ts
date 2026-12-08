@@ -114,6 +114,7 @@ test('agent writes are embedded and recall falls back when embeddings fail', asy
       background: null,
       signal: new AbortController().signal,
       emit: () => undefined,
+      secretsChanged: () => undefined,
     },
     {
       scope: 'personal',
@@ -166,6 +167,7 @@ test('the memory_search tool embeds its query and falls back to full-text search
     background: null,
     signal: new AbortController().signal,
     emit: () => undefined,
+    secretsChanged: () => undefined,
   };
   const writeTool = memoryTools.find((item) => item.spec.name === 'memory_write');
   const searchTool = memoryTools.find((item) => item.spec.name === 'memory_search');
