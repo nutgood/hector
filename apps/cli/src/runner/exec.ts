@@ -75,7 +75,7 @@ function createStreamForwarder(stream: 'stdout' | 'stderr', ctx: ExecContext) {
   };
 }
 
-function killGroup(pid: number | undefined): void {
+export function killGroup(pid: number | undefined): void {
   if (pid === undefined) return;
   try {
     process.kill(-pid, 'SIGKILL');

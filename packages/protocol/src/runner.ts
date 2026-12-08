@@ -5,6 +5,16 @@ const frame = { v: z.literal(1) };
 const request = { ...frame, id: z.string().min(1) };
 const stringMap = z.record(z.string(), z.string());
 
+export const RunnerMcpTool = z.strictObject({
+  name: z.string(),
+  description: z.string(),
+  inputSchema: z.unknown(),
+});
+export type RunnerMcpTool = z.infer<typeof RunnerMcpTool>;
+
+export const RunnerMcpServer = z.strictObject({ server: z.string(), tools: z.array(RunnerMcpTool) });
+export type RunnerMcpServer = z.infer<typeof RunnerMcpServer>;
+
 export const RunnerHello = z.strictObject({
   ...frame,
   type: z.literal('hello'),
@@ -14,14 +24,7 @@ export const RunnerHello = z.strictObject({
   capabilities: z.array(z.string()),
   allowedDirs: z.array(z.string()),
   models: z.array(z.strictObject({ id: z.string(), baseUrl: z.string() })).optional(),
-  mcp: z
-    .array(
-      z.strictObject({
-        server: z.string(),
-        tools: z.array(z.strictObject({ name: z.string(), description: z.string(), inputSchema: z.unknown() })),
-      }),
-    )
-    .optional(),
+  mcp: z.array(RunnerMcpServer).optional(),
 });
 export type RunnerHello = z.infer<typeof RunnerHello>;
 

@@ -1,3 +1,4 @@
+import type { JSONSchema7 } from 'ai';
 import type { z } from 'zod';
 
 export type ModelRef = { providerId: string; modelId: string };
@@ -12,7 +13,7 @@ export type ProviderConfig = {
 
 export type ChatAttachment = { mediaType: string; data: Uint8Array; name: string };
 
-export type ToolSpec = { name: string; description: string; inputSchema: z.ZodType };
+export type ToolSpec = { name: string; description: string; inputSchema: z.ZodType; jsonSchema?: JSONSchema7 };
 
 export type ToolCallRequest = { id: string; name: string; input: unknown };
 

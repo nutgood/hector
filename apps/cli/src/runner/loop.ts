@@ -1,7 +1,9 @@
 import { homedir } from 'node:os';
 import { brokerUrl, effectiveCapabilities, type ResolvedConfig } from '../config';
 import { createPathPolicy, createPathResolver } from '../paths';
+import { backoffDelay, DEFAULT_RECONNECT, type ReconnectPolicy, sleep } from './backoff';
 import { createDispatcher } from './dispatch';
+import { createMcpHost, type McpHost } from './mcp-host';
 
 export const CLOSE_REVOKED = 4401;
 export const CLOSE_REPLACED = 4409;
@@ -16,18 +18,7 @@ export class RunnerStopped extends Error {
   }
 }
 
-export interface ReconnectPolicy {
-  minMs: number;
-  maxMs: number;
-}
-
-export const DEFAULT_RECONNECT: ReconnectPolicy = { minMs: 1000, maxMs: 60_000 };
-
-export function backoffDelay(attempt: number, policy: ReconnectPolicy, random: () => number): number {
-  const base = Math.min(policy.maxMs, policy.minMs * 2 ** attempt);
-  const jittered = base * (0.8 + 0.4 * random());
-  return Math.round(Math.min(policy.maxMs, Math.max(policy.minMs, jittered)));
-}
+export { backoffDelay, DEFAULT_RECONNECT, type ReconnectPolicy } from './backoff';
 
 export interface RunnerOptions {
   config: ResolvedConfig;
@@ -48,20 +39,7 @@ interface SessionEnd {
   openedAt: number | undefined;
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(done, ms);
-    function done(): void {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', done);
-      resolve();
-    }
-    signal.addEventListener('abort', done, { once: true });
-  });
-}
-
-function hello(opts: RunnerOptions, allowedDirs: string[]): unknown {
+function hello(opts: RunnerOptions, allowedDirs: string[], mcp: McpHost): unknown {
   const { config } = opts;
   return {
     v: 1,
@@ -72,6 +50,7 @@ function hello(opts: RunnerOptions, allowedDirs: string[]): unknown {
     capabilities: effectiveCapabilities(config),
     allowedDirs,
     ...(config.models.length > 0 ? { models: config.models } : {}),
+    ...(Object.keys(config.mcp).length > 0 ? { mcp: mcp.tools() } : {}),
   };
 }
 
@@ -84,18 +63,30 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
     sandbox: opts.sandbox,
     extraDenied: [opts.configPath],
   });
+  const resolver = createPathResolver(policy, home);
+  const processEnv = opts.processEnv ?? process.env;
+  const reconnect = opts.reconnect ?? DEFAULT_RECONNECT;
+  const random = opts.random ?? Math.random;
+  const mcp = createMcpHost({
+    servers: config.mcp,
+    resolver,
+    processEnv,
+    envAllowlist: config.env,
+    reconnect,
+    random,
+    log,
+  });
   const dispatcher = createDispatcher({
-    resolver: createPathResolver(policy, home),
+    resolver,
     capabilities: effectiveCapabilities(config),
     envAllowlist: config.env,
     models: config.models,
     modelsApiKey: config.modelsApiKey,
-    processEnv: opts.processEnv ?? process.env,
+    processEnv,
+    mcp,
     log,
   });
   const url = brokerUrl(config.server);
-  const reconnect = opts.reconnect ?? DEFAULT_RECONNECT;
-  const random = opts.random ?? Math.random;
 
   function session(): Promise<SessionEnd> {
     return new Promise((resolve) => {
@@ -109,11 +100,14 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
         if (Date.now() - lastFrameAt > BROKER_SILENCE_MS) socket.close(4000, 'broker silent');
       }, WATCHDOG_INTERVAL_MS);
       const stop = (): void => socket.close(1000, 'runner stopping');
+      const stopWatchingMcp = mcp.onChange(() => {
+        if (openedAt !== undefined) send(hello(opts, policy.allowedDirs, mcp));
+      });
 
       socket.addEventListener('open', () => {
         openedAt = Date.now();
         lastFrameAt = openedAt;
-        send(hello(opts, policy.allowedDirs));
+        send(hello(opts, policy.allowedDirs, mcp));
         log(`connected server=${config.server}`);
       });
       socket.addEventListener('message', (event) => {
@@ -129,6 +123,7 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
       });
       socket.addEventListener('close', (event) => {
         clearInterval(watchdog);
+        stopWatchingMcp();
         signal.removeEventListener('abort', stop);
         dispatcher.abortAll();
         resolve({ code: event.code, openedAt });
@@ -138,16 +133,23 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
   }
 
   let attempt = 0;
-  while (!signal.aborted) {
-    const end = await session();
-    if (signal.aborted) return;
-    if (end.code === CLOSE_REVOKED) throw new RunnerStopped('runner token was revoked; run `hector pair` again');
-    if (end.code === CLOSE_REPLACED) throw new RunnerStopped('another process connected with this runner token');
-    const stable = end.openedAt !== undefined && Date.now() - end.openedAt >= STABLE_CONNECTION_MS;
-    if (stable) attempt = 0;
-    const delay = backoffDelay(attempt, reconnect, random);
-    attempt += 1;
-    log(`disconnected code=${end.code} reconnectInMs=${delay}`);
-    await sleep(delay, signal);
+  mcp.start();
+  signal.addEventListener('abort', () => mcp.stop(), { once: true });
+  try {
+    await mcp.ready();
+    while (!signal.aborted) {
+      const end = await session();
+      if (signal.aborted) return;
+      if (end.code === CLOSE_REVOKED) throw new RunnerStopped('runner token was revoked; run `hector pair` again');
+      if (end.code === CLOSE_REPLACED) throw new RunnerStopped('another process connected with this runner token');
+      const stable = end.openedAt !== undefined && Date.now() - end.openedAt >= STABLE_CONNECTION_MS;
+      if (stable) attempt = 0;
+      const delay = backoffDelay(attempt, reconnect, random);
+      attempt += 1;
+      log(`disconnected code=${end.code} reconnectInMs=${delay}`);
+      await sleep(delay, signal);
+    }
+  } finally {
+    mcp.stop();
   }
 }

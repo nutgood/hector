@@ -1,10 +1,12 @@
 import { posix } from 'node:path';
 import type { ToolResult } from '@hector/agent-core';
 import { and, eq, isNull, runners, withUser } from '@hector/db';
-import type { ApprovalRunner, RunnerResult } from '@hector/protocol';
+import { type ApprovalRunner, RunnerMcpServer, type RunnerResult } from '@hector/protocol';
 import { z } from 'zod';
 import type { Deps } from '../deps';
 import type { AuthContext } from '../http/env';
+import type { McpToolContext } from '../mcp/convert';
+import { runnerMcpTools } from '../mcp/runner-tools';
 import { BrokerError, type BrokerRequest, type RpcOptions } from '../runners/broker-client';
 import { type ToolContext, type ToolDefinition, toolError } from './registry';
 
@@ -14,6 +16,7 @@ const TRUNCATED_MARKER = '\n[output truncated]';
 export interface UsableRunner extends ApprovalRunner {
   capabilities: string[];
   allowedDirs: string[];
+  mcpTools: RunnerMcpServer[];
 }
 
 export interface RunnerBinding {
@@ -22,6 +25,7 @@ export interface RunnerBinding {
 }
 
 const RunnerKind = z.enum(['personal', 'sandbox']);
+const ReportedMcpTools = z.array(RunnerMcpServer).catch([]);
 const ExecValue = z.looseObject({ exitCode: z.number().int().nullable().optional() });
 const FsPath = z.string().min(1).max(4096);
 
@@ -42,6 +46,7 @@ export async function findUsableRunner(deps: Deps, auth: AuthContext, runnerId: 
         kind: runners.kind,
         capabilities: runners.capabilities,
         allowedDirs: runners.allowedDirs,
+        mcpTools: runners.mcpTools,
       })
       .from(runners)
       .where(and(eq(runners.id, runnerId), isNull(runners.revokedAt)))
@@ -49,7 +54,7 @@ export async function findUsableRunner(deps: Deps, auth: AuthContext, runnerId: 
   );
   const row = rows[0];
   if (row === undefined) return null;
-  return { ...row, kind: RunnerKind.parse(row.kind) };
+  return { ...row, kind: RunnerKind.parse(row.kind), mcpTools: ReportedMcpTools.parse(row.mcpTools) };
 }
 
 function resolvePath(base: string | null, path: string | undefined): string | null {
@@ -199,6 +204,7 @@ export async function loadRunnerTools(
   deps: Deps,
   auth: AuthContext,
   binding: RunnerBinding,
+  mcp: McpToolContext,
 ): Promise<ToolDefinition[]> {
   if (binding.runnerId === null) return [];
   const runner = await findUsableRunner(deps, auth, binding.runnerId);
@@ -207,5 +213,6 @@ export async function loadRunnerTools(
   const tools: ToolDefinition[] = [];
   if (runner.capabilities.includes('shell')) tools.push(shellTool(runner, base));
   if (runner.capabilities.includes('fs')) tools.push(...fsTools(runner, base));
+  if (runner.capabilities.includes('mcp')) tools.push(...runnerMcpTools(runner, runner.mcpTools, mcp));
   return tools;
 }

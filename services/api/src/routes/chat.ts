@@ -19,6 +19,8 @@ import { beginTurn, cancelTurn, type TurnSlot } from '../chat/turns';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
+import { createToolNamer } from '../mcp/names';
+import { loadRemoteMcpTools } from '../mcp/remote';
 import { defineRoutes } from '../openapi/route-spec';
 import { runnerFetch } from '../runners/runner-fetch';
 import { loadToolSettings } from '../settings/instance';
@@ -422,10 +424,12 @@ async function loadTurnTools(
   plan: TurnPlan,
 ): Promise<Omit<TurnToolSetup, 'threadId' | 'messageId'>> {
   const settings = await loadToolSettings(deps, auth);
+  const mcp = { namer: createToolNamer(), trusted: new Set(settings.trustedMcpServers) };
   const definitions: ToolDefinition[] = [
     ...memoryTools,
     ...webTools(deps, settings.webSearch),
-    ...(await loadRunnerTools(deps, auth, plan.runner)),
+    ...(await loadRunnerTools(deps, auth, plan.runner, mcp)),
+    ...(await loadRemoteMcpTools(deps, settings.mcpServers, mcp)),
   ];
   return { definitions, toolPolicy: settings.toolPolicy, bypassApprovals: plan.bypassApprovals };
 }

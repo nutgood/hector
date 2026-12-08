@@ -12,6 +12,7 @@
     "@ai-sdk/openai-compatible": "3.0.100",
     "@ai-sdk/openai": "4.0.130",
     "@ai-sdk/anthropic": "4.0.115",
+    "@ai-sdk/mcp": "2.0.110",
     "zod": "4.6.7"
   }
 }

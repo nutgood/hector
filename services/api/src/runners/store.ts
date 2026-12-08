@@ -1,4 +1,5 @@
 import { and, type Db, eq, gt, isNull, providers, runnerPairings, runners } from '@hector/db';
+import type { RunnerMcpServer } from '@hector/protocol';
 import { generateRunnerUserCode, generateToken, hashToken, normalizeRunnerUserCode } from '../auth/tokens';
 
 export async function startPairing(
@@ -117,6 +118,7 @@ export async function recordHello(
     capabilities: string[];
     allowedDirs: string[];
     models?: { id: string; baseUrl: string }[] | undefined;
+    mcp?: RunnerMcpServer[] | undefined;
     now: Date;
   },
 ): Promise<boolean> {
@@ -128,6 +130,7 @@ export async function recordHello(
         platform: input.platform,
         capabilities: input.capabilities,
         allowedDirs: input.allowedDirs,
+        mcpTools: input.mcp ?? [],
         lastSeenAt: input.now,
       })
       .where(and(eq(runners.id, input.runnerId), isNull(runners.revokedAt)))

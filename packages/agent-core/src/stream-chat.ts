@@ -4,6 +4,7 @@ import {
   type FinishReason,
   isStepCount,
   type JSONValue,
+  jsonSchema,
   type LanguageModelUsage,
   type ModelMessage,
   StreamProviderError,
@@ -128,7 +129,7 @@ function toToolSet(tools: ToolSpec[] | undefined): ToolSet | undefined {
   for (const spec of tools) {
     set[spec.name] = tool({
       description: spec.description,
-      inputSchema: zodSchema(spec.inputSchema),
+      inputSchema: spec.jsonSchema === undefined ? zodSchema(spec.inputSchema) : jsonSchema<unknown>(spec.jsonSchema),
     });
   }
   return set;

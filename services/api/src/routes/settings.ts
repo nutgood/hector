@@ -2,6 +2,7 @@ import { HttpError, seal } from '@hector/core';
 import { eq, instanceSettings, providers, sql, type Tx, users, withUser } from '@hector/db';
 import {
   AdminSettings,
+  type McpServerInput,
   ToolPolicy,
   UpdateAdminSettingsRequest,
   UpdateUserSettingsRequest,
@@ -16,7 +17,15 @@ import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
 import { clearEmbeddings } from '../memory/embed-sweep';
 import { defineRoutes } from '../openapi/route-spec';
-import { readSetting, StoredWebSearch, writeSetting } from '../settings/instance';
+import {
+  readSetting,
+  type StoredMcpServer,
+  StoredMcpServers,
+  StoredWebSearch,
+  sealHeaders,
+  TrustedMcpServers,
+  writeSetting,
+} from '../settings/instance';
 import { splitModelId } from './models';
 
 export const settingsRouteSpecs = defineRoutes([
@@ -87,6 +96,13 @@ async function readAdminSettings(tx: Tx): Promise<AdminSettings> {
             hasApiKey: webSearch.apiKeyEnc !== undefined,
           },
     toolPolicy: (await readSetting(tx, 'toolPolicy', ToolPolicy)) ?? {},
+    mcpServers: ((await readSetting(tx, 'mcpServers', StoredMcpServers)) ?? []).map((server) => ({
+      name: server.name,
+      url: server.url,
+      allowPrivate: server.allowPrivate,
+      hasHeaders: server.headersEnc !== undefined,
+    })),
+    trustedMcpServers: (await readSetting(tx, 'trustedMcpServers', TrustedMcpServers)) ?? [],
   });
 }
 
@@ -122,6 +138,27 @@ async function storedWebSearch(deps: Deps, tx: Tx, input: WebSearchSettingsInput
   return { provider: input.provider, apiKeyEnc: current.apiKeyEnc };
 }
 
+async function storedMcpServers(deps: Deps, tx: Tx, input: McpServerInput[]): Promise<StoredMcpServer[]> {
+  const current = (await readSetting(tx, 'mcpServers', StoredMcpServers)) ?? [];
+  return Promise.all(
+    input.map(async (server) => {
+      const previous = current.find((item) => item.name === server.name && item.url === server.url);
+      const headersEnc =
+        server.headers === undefined
+          ? previous?.headersEnc
+          : Object.keys(server.headers).length === 0
+            ? undefined
+            : await sealHeaders(server.headers, deps.secretKey);
+      return {
+        name: server.name,
+        url: server.url,
+        allowPrivate: server.allowPrivate ?? false,
+        ...(headersEnc === undefined ? {} : { headersEnc }),
+      };
+    }),
+  );
+}
+
 export function settingsRoutes(deps: Deps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
   routes.use('/api/v1/admin/settings', requireAdmin(deps));
@@ -143,6 +180,12 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
         await writeSetting(tx, 'webSearch', await storedWebSearch(deps, tx, body.webSearch), deps.clock.now());
       }
       if (body.toolPolicy !== undefined) await writeSetting(tx, 'toolPolicy', body.toolPolicy, deps.clock.now());
+      if (body.mcpServers !== undefined) {
+        await writeSetting(tx, 'mcpServers', await storedMcpServers(deps, tx, body.mcpServers), deps.clock.now());
+      }
+      if (body.trustedMcpServers !== undefined) {
+        await writeSetting(tx, 'trustedMcpServers', [...new Set(body.trustedMcpServers)], deps.clock.now());
+      }
       return readAdminSettings(tx);
     });
     return c.json(settings);

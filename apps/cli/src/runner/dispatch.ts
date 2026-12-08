@@ -3,6 +3,7 @@ import { PathError, type PathResolver } from '../paths';
 import { runExec } from './exec';
 import { fsList, fsRead, fsWrite } from './fs';
 import { type Fetcher, type ModelEndpoint, runInfer } from './infer';
+import type { McpHost } from './mcp-host';
 import { failure, type Outcome } from './outcome';
 
 export const MAX_FRAME_BYTES = 1024 * 1024;
@@ -16,6 +17,7 @@ export interface DispatcherDeps {
   models?: ModelEndpoint[];
   modelsApiKey?: string | undefined;
   fetcher?: Fetcher;
+  mcp?: McpHost;
   log(line: string): void;
   now?: () => number;
 }
@@ -82,7 +84,11 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       case 'fs.list':
         return requires('fs') ?? fsList(deps.resolver, request.path);
       case 'mcp.call':
-        return failure('not_supported', 'MCP is not supported yet');
+        return (
+          requires('mcp') ??
+          deps.mcp?.call(request.server, request.tool, request.input, signal) ??
+          failure('mcp_unavailable', 'MCP is not configured')
+        );
       case 'infer':
         return (
           requires('models') ??
@@ -140,10 +146,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       if (!parsed.success) {
         const identity = requestIdOf(frame);
         if (identity === undefined) return;
-        const outcome = identity.type.startsWith('mcp.')
-          ? failure('not_supported', 'MCP is not supported yet')
-          : failure('invalid_request', 'Request is not valid');
-        const sent = sendResult(identity.id, outcome, send);
+        const sent = sendResult(identity.id, failure('invalid_request', 'Request is not valid'), send);
         deps.log(`request id=${identity.id} type=${identity.type} ms=0 status=${statusOf(sent)}`);
         return;
       }

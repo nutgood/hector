@@ -17,6 +17,7 @@ export const runners = pgTable(
     tokenHash: bytea('token_hash').notNull().unique(),
     capabilities: text('capabilities').array().notNull().default(sql`'{}'::text[]`),
     allowedDirs: text('allowed_dirs').array().notNull().default(sql`'{}'::text[]`),
+    mcpTools: jsonb('mcp_tools').$type<unknown>().notNull().default(sql`'[]'::jsonb`),
     sharedWithHousehold: boolean('shared_with_household').notNull().default(false),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),

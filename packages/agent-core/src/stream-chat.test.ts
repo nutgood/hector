@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
+import { z } from 'zod';
 import { languageModel } from './providers';
 import { type ProviderErrorInfo, streamChat } from './stream-chat';
 import { startMockModelServer } from './test-mock-server';
@@ -225,4 +226,32 @@ test('builds an anthropic model without any network call', async () => {
   );
   if (typeof model === 'string') throw new Error('expected a constructed model, got a model id');
   expect(model.provider.startsWith('anthropic')).toBe(true);
+});
+
+test('offers a raw JSON schema to the model verbatim and converts zod schemas otherwise', async () => {
+  mock.setScript('schema-model', { deltas: ['ok'] });
+  const raw = {
+    type: 'object' as const,
+    properties: { path: { type: 'string' as const, description: 'where' } },
+    required: ['path'],
+    additionalProperties: false,
+  };
+  for await (const _event of streamChat({
+    chain: [ref('schema-model')],
+    providers: providerMap(),
+    system: 'sys',
+    messages: [userMessage('hi')],
+    signal: new AbortController().signal,
+    tools: [
+      { name: 'raw_tool', description: 'raw', inputSchema: z.record(z.string(), z.unknown()), jsonSchema: raw },
+      { name: 'zod_tool', description: 'zod', inputSchema: z.object({ count: z.number() }) },
+    ],
+  })) {
+  }
+  const body = mock.requestBody('schema-model', 0) as {
+    tools: { function: { name: string; parameters: Record<string, unknown> } }[];
+  };
+  const parameters = Object.fromEntries(body.tools.map((tool) => [tool.function.name, tool.function.parameters]));
+  expect(parameters.raw_tool).toEqual(raw);
+  expect(parameters.zod_tool).toMatchObject({ type: 'object', properties: { count: { type: 'number' } } });
 });

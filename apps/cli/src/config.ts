@@ -6,6 +6,16 @@ import { z } from 'zod';
 export const DEFAULT_CAPABILITIES = ['shell', 'fs'];
 export const SANDBOX_WORKSPACE = '/workspace';
 
+export const McpServerConfig = z.strictObject({
+  command: z.string().min(1),
+  args: z.array(z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
+  cwd: z.string().min(1).optional(),
+});
+export type McpServerConfig = z.infer<typeof McpServerConfig>;
+
+export const MCP_SERVER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
+
 export const RunnerConfig = z.object({
   server: z.string().min(1),
   runnerId: z.uuid(),
@@ -14,7 +24,7 @@ export const RunnerConfig = z.object({
   capabilities: z.array(z.string()),
   models: z.array(z.strictObject({ id: z.string(), baseUrl: z.string() })).default([]),
   modelsApiKey: z.string().min(1).optional(),
-  mcp: z.record(z.string(), z.unknown()).default({}),
+  mcp: z.record(z.string().regex(MCP_SERVER_NAME), McpServerConfig).default({}),
   env: z.array(z.string()).default([]),
 });
 export type RunnerConfig = z.infer<typeof RunnerConfig>;
@@ -38,10 +48,16 @@ export async function writeConfig(path: string, config: RunnerConfig): Promise<v
 }
 
 export const MODELS_CAPABILITY = 'models';
+export const MCP_CAPABILITY = 'mcp';
 
-export function effectiveCapabilities(config: Pick<RunnerConfig, 'capabilities' | 'models'>): string[] {
-  const base = config.capabilities.filter((capability) => capability !== MODELS_CAPABILITY);
-  return config.models.length > 0 ? [...base, MODELS_CAPABILITY] : base;
+export function effectiveCapabilities(
+  config: Pick<RunnerConfig, 'capabilities' | 'models'> & { mcp?: RunnerConfig['mcp'] },
+): string[] {
+  const derived = [MODELS_CAPABILITY, MCP_CAPABILITY];
+  const base = config.capabilities.filter((capability) => !derived.includes(capability));
+  if (config.models.length > 0) base.push(MODELS_CAPABILITY);
+  if (Object.keys(config.mcp ?? {}).length > 0) base.push(MCP_CAPABILITY);
+  return base;
 }
 
 export async function loadConfigFile(path: string): Promise<RunnerConfig> {

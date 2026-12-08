@@ -90,13 +90,18 @@ describe('dispatcher', () => {
       'capability_disabled',
     ],
     'fs.list without the fs capability': [{ type: 'fs.list', path: '/tmp' }, [], 'capability_disabled'],
-    'mcp.call': [{ type: 'mcp.call', server: 's', tool: 't', input: {} }, ['shell', 'fs'], 'not_supported'],
-    infer: [{ type: 'infer', method: 'GET', path: '/', headers: {}, body: '' }, ['shell', 'fs'], 'capability_disabled'],
-    'mcp.list is not in the protocol but still answers not_supported': [
-      { type: 'mcp.list' },
-      ['shell'],
-      'not_supported',
+    'mcp.call without the mcp capability': [
+      { type: 'mcp.call', server: 's', tool: 't', input: {} },
+      ['shell', 'fs'],
+      'capability_disabled',
     ],
+    'mcp.call with the capability but no servers configured': [
+      { type: 'mcp.call', server: 's', tool: 't', input: {} },
+      ['mcp'],
+      'mcp_unavailable',
+    ],
+    infer: [{ type: 'infer', method: 'GET', path: '/', headers: {}, body: '' }, ['shell', 'fs'], 'capability_disabled'],
+    'mcp.list is not in the protocol': [{ type: 'mcp.list' }, ['shell'], 'invalid_request'],
     'an unknown request type': [{ type: 'teleport' }, ['shell'], 'invalid_request'],
     'a malformed request': [{ type: 'exec', command: 5, cwd: '/tmp' }, ['shell'], 'invalid_request'],
   };

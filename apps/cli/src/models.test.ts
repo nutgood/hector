@@ -157,4 +157,10 @@ describe('effectiveCapabilities', () => {
       expect(effectiveCapabilities({ capabilities, models })).toEqual(expected);
     });
   }
+
+  test('configured MCP servers enable the mcp capability once', () => {
+    const mcp = { fixture: { command: 'bun' } };
+    expect(effectiveCapabilities({ capabilities: ['shell', 'mcp'], models: [], mcp })).toEqual(['shell', 'mcp']);
+    expect(effectiveCapabilities({ capabilities: ['shell', 'mcp'], models: [], mcp: {} })).toEqual(['shell']);
+  });
 });

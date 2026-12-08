@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { defaultConfigPath, readConfig } from './config';
+import { addMcpServer, describeMcpServer, listMcpServers, parseEnvAssignments, removeMcpServer } from './mcp';
 import { addModel, listModels, removeModel } from './models';
 import { pair } from './pair';
 import { runRunner } from './runner/loop';
@@ -38,6 +39,9 @@ export const USAGE = `usage:
   hector runner models add <id> <baseUrl> [--api-key <key>] [--config <path>]
   hector runner models list [--config <path>]
   hector runner models remove <id> [--config <path>]
+  hector runner mcp add <name> [--env NAME=value]... [--cwd <dir>] [--config <path>] -- <command> [args...]
+  hector runner mcp list [--config <path>]
+  hector runner mcp remove <name> [--config <path>]
   hector version`;
 
 export async function defaultExec(args: string[]): Promise<{ code: number; stdout: string }> {
@@ -71,6 +75,8 @@ const options = {
   name: { type: 'string' },
   capabilities: { type: 'string' },
   'api-key': { type: 'string' },
+  env: { type: 'string', multiple: true },
+  cwd: { type: 'string' },
   sandbox: { type: 'boolean', default: false },
   'dry-run': { type: 'boolean', default: false },
   help: { type: 'boolean', short: 'h', default: false },
@@ -125,6 +131,9 @@ export async function run(argv: string[], env: CliEnv): Promise<number> {
     }
     if (command === 'runner' && subcommand !== undefined) {
       if (subcommand === 'models') return await modelsCommand(positionals.slice(2), values['api-key'], configPath, env);
+      if (subcommand === 'mcp') {
+        return await mcpCommand(positionals.slice(2), { env: values.env ?? [], cwd: values.cwd }, configPath, env);
+      }
       return await runnerCommand(subcommand, values, configPath, env);
     }
   } catch (err) {
@@ -211,4 +220,40 @@ async function modelsCommand(
     return 0;
   }
   throw new UsageError(`unknown models command: ${action ?? ''}`);
+}
+
+async function mcpCommand(
+  args: string[],
+  flags: { env: string[]; cwd: string | undefined },
+  configPath: string,
+  env: CliEnv,
+): Promise<number> {
+  const [action, name, command, ...commandArgs] = args;
+  if (action === 'add') {
+    if (name === undefined || command === undefined) {
+      throw new UsageError('mcp add needs <name> and a command after `--`');
+    }
+    await addMcpServer(configPath, {
+      name,
+      command,
+      args: commandArgs,
+      env: parseEnvAssignments(flags.env),
+      cwd: flags.cwd,
+    });
+    env.print(`added MCP server ${name}; restart the runner to apply`);
+    return 0;
+  }
+  if (action === 'remove') {
+    if (name === undefined) throw new UsageError('mcp remove needs <name>');
+    if (!(await removeMcpServer(configPath, name))) throw new Error(`no MCP server named ${name}`);
+    env.print(`removed MCP server ${name}; restart the runner to apply`);
+    return 0;
+  }
+  if (action === 'list') {
+    const servers = await listMcpServers(configPath);
+    if (servers.length === 0) env.print('no MCP servers configured');
+    for (const entry of servers) env.print(describeMcpServer(entry.name, entry.server));
+    return 0;
+  }
+  throw new UsageError(`unknown mcp command: ${action ?? ''}`);
 }

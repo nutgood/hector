@@ -1282,12 +1282,50 @@
                           "deny"
                         ]
                       }
+                    },
+                    "mcpServers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$"
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "allowPrivate": {
+                            "type": "boolean"
+                          },
+                          "hasHeaders": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "url",
+                          "allowPrivate",
+                          "hasHeaders"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "trustedMcpServers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$"
+                      }
                     }
                   },
                   "required": [
                     "embeddingModel",
                     "webSearch",
-                    "toolPolicy"
+                    "toolPolicy",
+                    "mcpServers",
+                    "trustedMcpServers"
                   ],
                   "additionalProperties": false
                 }
@@ -1395,6 +1433,51 @@
                         "deny"
                       ]
                     }
+                  },
+                  "mcpServers": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$"
+                        },
+                        "url": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "format": "uri"
+                        },
+                        "headers": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9-]{1,100}$"
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 4000
+                          }
+                        },
+                        "allowPrivate": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "trustedMcpServers": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$"
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -1475,12 +1558,50 @@
                           "deny"
                         ]
                       }
+                    },
+                    "mcpServers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$"
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "allowPrivate": {
+                            "type": "boolean"
+                          },
+                          "hasHeaders": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "url",
+                          "allowPrivate",
+                          "hasHeaders"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "trustedMcpServers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$"
+                      }
                     }
                   },
                   "required": [
                     "embeddingModel",
                     "webSearch",
-                    "toolPolicy"
+                    "toolPolicy",
+                    "mcpServers",
+                    "trustedMcpServers"
                   ],
                   "additionalProperties": false
                 }
