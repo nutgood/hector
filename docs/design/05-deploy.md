@@ -63,3 +63,8 @@ Jobs:
 4. `kind`: `mise run kind:up && mise run kind:smoke`.
 5. `image` (push to `main` and `v*` tags only; needs 1–4): build multi-arch, push to `ghcr.io/<repo>/hector-server`,
    and sign keylessly with cosign (`id-token: write`, `packages: write` on this job only).
+
+## Egress proxy (M4.5)
+
+- `hector-server egress` runs as its own Deployment and Service (same image, `args: [egress]`, port `HECTOR_EGRESS_PORT`, default 8090). It needs the auth DB URL and `HECTOR_SECRET_KEY`.
+- Its NetworkPolicy admits only integration pods (`hector.io/role: integration`) and lets it reach port 443 outside the blocked CIDRs, DNS and Postgres. The API gets `HECTOR_EGRESS_URL` to hand to integration pods. See `12-vault.md` D51.

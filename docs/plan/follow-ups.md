@@ -24,3 +24,5 @@
 | V-01 review | V-04/V-07 | `fields` secrets don't keep their field names (rotate sheet needs them); block generic approve for `install` approvals like `secret`. |
 | V-02 review | V-07 | secure card needs a Connect button (`/api/v1/oauth/start?approval=…`) and Secrets a reconnect state; native clients need a way to start OAuth without a cookie. |
 | V-02 review | later | OAuth token requests resolve DNS separately from `fetch` (rebinding window, like web fetch); a secret marked `needs_reconnect` posts no inbox item. |
+| V-03 review | V-04 | egress fills OAuth placeholders with the stored access token (`vault/access-token.ts` seam) instead of V-02's refreshing `accessToken`; give `accessToken` a narrow deps type the egress process can build. Integration pods need a NetworkPolicy allowing only egress:8090 and the broker. |
+| V-03 review | V-06 | kind deploy check: egress pod Available and ordinary pods can't reach port 8090. |
