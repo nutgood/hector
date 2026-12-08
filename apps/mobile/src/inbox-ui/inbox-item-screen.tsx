@@ -81,7 +81,7 @@ function Breadcrumb({ kind, onInbox }: { kind: string; onInbox: () => void }) {
   );
 }
 
-const FEEDBACK_KINDS = new Set<InboxItem['kind']>(['job', 'watch', 'heartbeat', 'system']);
+const FEEDBACK_KINDS = new Set<InboxItem['kind']>(['job', 'watch', 'heartbeat', 'system', 'pursuit']);
 const CARD_KINDS = new Set<ApprovalKind>(['secret', 'install']);
 
 function BlockingRequest({ approval, onSettled }: { approval: Approval; onSettled: () => void }) {
@@ -320,7 +320,9 @@ export function InboxItemScreen({ id }: { id: string }) {
             />
           </View>
           <Text variant="meta" tone="ink3">
-            Hector notes this in preferences.md and leans on it for future heartbeats.
+            {item.kind === 'pursuit'
+              ? 'Hector notes this in interests.md and leans on it for future Pursuits.'
+              : 'Hector notes this in preferences.md and leans on it for future heartbeats.'}
           </Text>
         </Section>
       ) : null}
