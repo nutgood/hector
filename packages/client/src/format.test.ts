@@ -7,6 +7,7 @@ import {
   fileSize,
   greeting,
   groupThreads,
+  messageTime,
   modelLabel,
   ordinal,
   relativeAge,
@@ -25,6 +26,18 @@ function at(day: number, hour = 14, minute = 2): string {
 function thread(id: string, updatedAt: string): Thread {
   return { id, title: id, model: null, createdAt: updatedAt, updatedAt };
 }
+
+describe('messageTime', () => {
+  const now = new Date(2026, 11, 8, 15, 0);
+  const cases: Record<string, [Date, string]> = {
+    today: [new Date(2026, 11, 8, 9, 5), '09:05'],
+    yesterday: [new Date(2026, 11, 7, 22, 40), 'yesterday at 22:40'],
+    older: [new Date(2026, 11, 3, 8, 0), 'Dec 3 08:00'],
+  };
+  for (const [name, [at, expected]] of Object.entries(cases)) {
+    test(name, () => expect(messageTime(at.toISOString(), now)).toBe(expected));
+  }
+});
 
 describe('threadTime', () => {
   const cases: Record<string, [string, string]> = {

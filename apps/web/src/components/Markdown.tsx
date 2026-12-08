@@ -1,4 +1,4 @@
-import { type Block, type Inline, linkTarget, parseMarkdown } from '@hector/client/markdown';
+import { type Block, type Inline, linkTarget, parseMarkdown, tableMarkdown } from '@hector/client/markdown';
 import { useNavigate } from '@tanstack/react-router';
 import { CheckIcon, CopyIcon, WrapTextIcon } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -116,35 +116,61 @@ function renderInline(nodes: readonly Inline[]): ReactNode[] {
   });
 }
 
+function TableCopyButton({ block }: { block: Extract<Block, { type: 'table' }> }) {
+  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  const label = isCopied ? 'Copied' : 'Copy table';
+  return (
+    <div className="mt-0.5 -me-1 flex select-none items-center justify-end">
+      <SharedTooltipTrigger
+        label={label}
+        render={
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={label}
+            onClick={() => copyToClipboard(tableMarkdown(block))}
+          />
+        }
+      >
+        {isCopied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+      </SharedTooltipTrigger>
+    </div>
+  );
+}
+
 function Table({ block }: { block: Extract<Block, { type: 'table' }> }) {
   const align = (index: number) => block.align[index] ?? undefined;
   return (
-    <div className="chat-markdown-table-container overflow-x-auto">
-      <table>
-        <thead>
-          <tr>
-            {block.header.map((cell, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: table columns are positional
-              <th key={index} style={{ textAlign: align(index) }}>
-                {renderInline(cell)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {block.rows.map((row, rowIndex) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: table rows are positional
-            <tr key={rowIndex}>
-              {row.map((cell, index) => (
+    <div className="chat-markdown-table-container">
+      <div className="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              {block.header.map((cell, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: table columns are positional
-                <td key={index} style={{ textAlign: align(index) }}>
+                <th key={index} style={{ textAlign: align(index) }}>
                   {renderInline(cell)}
-                </td>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {block.rows.map((row, rowIndex) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: table rows are positional
+              <tr key={rowIndex}>
+                {row.map((cell, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: table columns are positional
+                  <td key={index} style={{ textAlign: align(index) }}>
+                    {renderInline(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <TableCopyButton block={block} />
     </div>
   );
 }

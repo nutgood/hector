@@ -3,6 +3,7 @@ import {
   actorName,
   auditActionLabel,
   auditDetail,
+  auditFields,
   auditPath,
   createInvite,
   type InviteState,
@@ -59,6 +60,10 @@ test('audit formatting', () => {
   expect(auditActionLabel('device.revoked')).toBe('Device revoked');
   expect(auditActionLabel('login_failed')).toBe('Login failed');
   expect(auditDetail({ data: { name: 'Laptop', count: 2, nested: { a: 1 } } })).toBe('name: Laptop · count: 2');
+  expect(auditFields({ data: { name: 'Laptop', notify: true, nested: { a: 1 } } })).toEqual([
+    ['name', 'Laptop'],
+    ['notify', 'true'],
+  ]);
   expect(actorName(null, [])).toBe('system');
   expect(actorName(userId, [{ id: userId, displayName: 'Ada' }])).toBe('Ada');
   expect(actorName(userId, [])).toBe('0e9b2c4c');

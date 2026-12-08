@@ -234,6 +234,17 @@ function blockText(block: Block): string {
   }
 }
 
+const ALIGN_RULE: Record<string, string> = { left: ':---', center: ':---:', right: '---:' };
+
+export function tableMarkdown(block: Extract<Block, { type: 'table' }>): string {
+  const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  const cellText = (cell: Inline[]) => inlineText(cell).replaceAll('|', '\\|');
+  const rule = block.header.map((_, index) => ALIGN_RULE[block.align[index] ?? ''] ?? '---');
+  return [row(block.header.map(cellText)), row(rule), ...block.rows.map((cells) => row(cells.map(cellText)))].join(
+    '\n',
+  );
+}
+
 export function markdownPreview(source: string, max: number): string {
   const text = parseMarkdown(source).map(blockText).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;

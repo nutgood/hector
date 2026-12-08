@@ -177,8 +177,10 @@ export function SettingsNotice({
           tone === 'error' && 'text-destructive',
         )}
       />
-      <div className="min-w-0 flex-1">{children}</div>
-      {action ? <div className="-my-1 shrink-0">{action}</div> : null}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-48 flex-1">{children}</div>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
     </div>
   );
 }

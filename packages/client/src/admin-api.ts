@@ -64,10 +64,15 @@ export function auditActionLabel(action: string): string {
   return words.length === 0 ? action : `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}`;
 }
 
-export function auditDetail(event: Pick<AuditEvent, 'data'>): string {
+export function auditFields(event: Pick<AuditEvent, 'data'>): [string, string][] {
   return Object.entries(event.data)
     .filter(([, value]) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-    .map(([key, value]) => `${key}: ${String(value)}`)
+    .map(([key, value]) => [key, String(value)]);
+}
+
+export function auditDetail(event: Pick<AuditEvent, 'data'>): string {
+  return auditFields(event)
+    .map(([key, value]) => `${key}: ${value}`)
     .join(' · ');
 }
 

@@ -107,7 +107,7 @@ function TimeInput({ value, label, onCommit }: { value: string; label: string; o
       type="time"
       aria-label={label}
       value={value}
-      className="w-34 tabular-nums"
+      className="min-w-0 flex-1 tabular-nums sm:w-34 sm:flex-none"
       onChange={(event) => {
         const next = normalizeClock(event.currentTarget.value);
         if (next !== null && next !== value) onCommit(next);
@@ -235,30 +235,29 @@ export function NotificationsSettings() {
               title="Quiet hours"
               description="Pushes wait overnight. Blockers go out when quiet hours end, the rest go to the digest."
               control={
-                <>
-                  {current.quietHours === null ? null : (
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <TimeInput
-                        label="Quiet hours start"
-                        value={current.quietHours.start}
-                        onCommit={(start) => setQuiet({ start, end: current.quietHours?.end ?? DEFAULT_QUIET.end })}
-                      />
-                      to
-                      <TimeInput
-                        label="Quiet hours end"
-                        value={current.quietHours.end}
-                        onCommit={(end) => setQuiet({ start: current.quietHours?.start ?? DEFAULT_QUIET.start, end })}
-                      />
-                    </span>
-                  )}
-                  <Switch
-                    aria-label="Quiet hours"
-                    checked={current.quietHours !== null}
-                    onCheckedChange={(on) => setQuiet(on ? lastQuiet : null)}
-                  />
-                </>
+                <Switch
+                  aria-label="Quiet hours"
+                  checked={current.quietHours !== null}
+                  onCheckedChange={(on) => setQuiet(on ? lastQuiet : null)}
+                />
               }
-            />
+            >
+              {current.quietHours === null ? null : (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <TimeInput
+                    label="Quiet hours start"
+                    value={current.quietHours.start}
+                    onCommit={(start) => setQuiet({ start, end: current.quietHours?.end ?? DEFAULT_QUIET.end })}
+                  />
+                  to
+                  <TimeInput
+                    label="Quiet hours end"
+                    value={current.quietHours.end}
+                    onCommit={(end) => setQuiet({ start: current.quietHours?.start ?? DEFAULT_QUIET.start, end })}
+                  />
+                </div>
+              )}
+            </SettingsRow>
             <SettingsRow title="Digest times" description="A short list of what came in since the last digest.">
               <DigestTimes times={current.digestTimes} onChange={(digestTimes) => save({ digestTimes })} />
             </SettingsRow>

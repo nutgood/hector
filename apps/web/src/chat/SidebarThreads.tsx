@@ -1,27 +1,17 @@
 import { filterThreads } from '@hector/client/chat-view';
-import { groupThreads, relativeAge } from '@hector/client/format';
+import { groupThreads, modelLabel, timeAgo } from '@hector/client/format';
 import type { Thread } from '@hector/protocol';
 import { Link, useLocation } from '@tanstack/react-router';
-import { EllipsisIcon, PencilIcon, ShieldAlertIcon, Trash2Icon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { EllipsisIcon, MonitorIcon, PencilIcon, ShieldAlertIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '~/components/ui/button';
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '~/components/ui/menu';
 import { useSidebarMobile } from '~/components/ui/sidebar';
+import { useNow } from '~/hooks/useNow';
 import { cn } from '~/lib/utils';
 import { ActivityShimmerOverlay } from './ActivityShimmer';
 import { useChatData, useThreadSearch } from './chat-data';
 import { useThreadActions } from './ThreadActionDialogs';
-
-const NOW_TICK_MS = 60_000;
-
-function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), NOW_TICK_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 function ThreadMenu({ thread, onOpenChange }: { thread: Thread; onOpenChange: (open: boolean) => void }) {
   const requestRename = useThreadActions((state) => state.requestRename);
@@ -55,6 +45,20 @@ function ThreadMenu({ thread, onOpenChange }: { thread: Thread; onOpenChange: (o
   );
 }
 
+function ThreadMeta({ thread, now }: { thread: Thread; now: Date }) {
+  const runner = useChatData((state) => state.runners.find((entry) => entry.id === thread.runnerId)?.name ?? null);
+  const models = useChatData((state) => state.models);
+  const model = thread.model === null ? null : modelLabel(thread.model, models).model;
+  const Icon = runner !== null ? MonitorIcon : model !== null ? SparklesIcon : null;
+  const parts = [runner, model, timeAgo(thread.updatedAt, now)].filter((part) => part !== null);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground/70 text-xs leading-4 tabular-nums">
+      {Icon === null ? null : <Icon aria-hidden className="size-3 shrink-0" />}
+      <span className="truncate">{parts.join(' · ')}</span>
+    </span>
+  );
+}
+
 function ThreadRow({ thread, now }: { thread: Thread; now: Date }) {
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const active = useLocation({ select: (location) => location.pathname === `/threads/${thread.id}` });
@@ -64,7 +68,7 @@ function ThreadRow({ thread, now }: { thread: Thread; now: Date }) {
   return (
     <li
       className={cn(
-        'group/sidebar-row relative flex min-h-9 items-center rounded-md text-sm',
+        'group/sidebar-row relative flex items-center rounded-lg text-sm',
         active
           ? 'bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70'
           : 'text-sidebar-foreground hover:bg-sidebar-row-hover',
@@ -78,29 +82,32 @@ function ThreadRow({ thread, now }: { thread: Thread; now: Date }) {
         onClick={() => {
           if (isMobile) setOpenMobile(false);
         }}
-        className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-md py-1 ps-2.5 pe-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg py-1.5 ps-2.5 pe-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <span
-          className={cn(
-            'relative min-w-0 flex-1 truncate',
-            active ? 'font-medium text-foreground' : 'text-foreground/85 group-hover/sidebar-row:text-foreground',
-          )}
-        >
-          {thread.title}
-          {streaming ? <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay> : null}
+        <span className="flex min-w-0 items-center gap-2 pointer-coarse:pe-6 group-focus-within/sidebar-row:pe-6 group-hover/sidebar-row:pe-6">
+          <span
+            className={cn(
+              'relative min-w-0 flex-1 truncate leading-5',
+              active ? 'font-medium text-foreground' : 'text-foreground/85 group-hover/sidebar-row:text-foreground',
+            )}
+          >
+            {thread.title}
+            {streaming ? <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay> : null}
+          </span>
+          {pending ? (
+            <span className="inline-flex shrink-0 items-center gap-1 text-warning-foreground text-xs transition-opacity group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:opacity-0">
+              <ShieldAlertIcon aria-hidden className="size-3.5" />
+              Approval
+            </span>
+          ) : streaming ? (
+            <span className="shrink-0 text-muted-foreground/70 text-xs transition-opacity group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:opacity-0">
+              Working
+            </span>
+          ) : null}
         </span>
-        {pending ? (
-          <span className="inline-flex shrink-0 items-center gap-1 text-warning-foreground text-xs transition-opacity group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:opacity-0">
-            <ShieldAlertIcon aria-hidden className="size-3.5" />
-            Approval
-          </span>
-        ) : (
-          <span className="min-w-8 shrink-0 text-right text-muted-foreground/55 text-xs tabular-nums transition-opacity group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:opacity-0">
-            {streaming ? 'Working' : relativeAge(thread.updatedAt, now)}
-          </span>
-        )}
+        <ThreadMeta thread={thread} now={now} />
       </Link>
-      <div className="absolute end-1.5 top-1/2 flex -translate-y-1/2 items-center">
+      <div className="absolute end-1.5 top-1.5 flex items-center">
         <ThreadMenu thread={thread} onOpenChange={setMenuOpen} />
       </div>
     </li>
@@ -111,7 +118,7 @@ export function SidebarThreads() {
   const threads = useChatData((state) => state.threads);
   const loaded = useChatData((state) => state.threadsLoaded);
   const query = useThreadSearch((state) => state.query);
-  const now = useNow();
+  const now = useNow(60_000);
   const visible = filterThreads(threads, query);
   const groups = groupThreads(visible, now);
 

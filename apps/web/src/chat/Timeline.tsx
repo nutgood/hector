@@ -1,6 +1,6 @@
 import { downloadAttachment } from '@hector/client/chat-api';
 import { type TranscriptBlock, transcriptBlocks } from '@hector/client/chat-view';
-import { clockTime, errorText, fileSize, modelLabel } from '@hector/client/format';
+import { errorText, fileSize, messageTime, modelLabel } from '@hector/client/format';
 import { commandOf, exitCodeOf, isWebTool, shellChunks, webSources } from '@hector/client/live-tools';
 import { awaitingNextStep, type Segment, segmentsOf, toolErrorText } from '@hector/client/tool-parts';
 import type { AttachmentInfo, Message, MessagePart, Model } from '@hector/protocol';
@@ -12,6 +12,7 @@ import {
   CopyIcon,
   FileIcon,
   InfoIcon,
+  RotateCcwIcon,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { api } from '~/api';
@@ -21,6 +22,7 @@ import { SharedTooltipTrigger } from '~/components/ui/shared-tooltip';
 import { Spinner } from '~/components/ui/spinner';
 import { toastManager } from '~/components/ui/toast';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
+import { useNow } from '~/hooks/useNow';
 import { cn } from '~/lib/utils';
 import { ActivityShimmerOverlay } from './ActivityShimmer';
 import { ApprovalCard, ApprovalLine, showsApprovalCard } from './Cards';
@@ -51,7 +53,7 @@ function CopyButton({ text, label = 'Copy message' }: { text: string; label?: st
         />
       }
     >
-      {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+      {isCopied ? <CheckIcon className="size-3 text-primary" /> : <CopyIcon className="size-3" />}
     </SharedTooltipTrigger>
   );
 }
@@ -101,8 +103,43 @@ function AttachmentCard({ attachment, tone }: { attachment: AttachmentInfo; tone
   );
 }
 
+const FOOTER_REVEAL =
+  'opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100';
+
+function fullDate(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' });
+}
+
+function MessageTime({ iso }: { iso: string }) {
+  const now = useNow(60_000);
+  return (
+    <SharedTooltipTrigger label={fullDate(iso)} render={<span className="px-1 text-muted-foreground tabular-nums" />}>
+      {messageTime(iso, now)}
+    </SharedTooltipTrigger>
+  );
+}
+
+function ResendButton({ text }: { text: string }) {
+  const { sendText } = useTranscriptTools();
+  return (
+    <SharedTooltipTrigger
+      label="Send again"
+      render={
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label="Send again"
+          onClick={() => sendText(text)}
+        />
+      }
+    >
+      <RotateCcwIcon className="size-3" />
+    </SharedTooltipTrigger>
+  );
+}
+
 function UserMessageRow({ message }: { message: Message }) {
-  const time = clockTime(message.createdAt);
   return (
     <div className="group flex flex-col items-end gap-1">
       <h3 className="sr-only">You</h3>
@@ -114,13 +151,21 @@ function UserMessageRow({ message }: { message: Message }) {
         </div>
       ) : null}
       {message.content.length > 0 ? (
-        <div className="relative min-w-0 max-w-[80%] select-text whitespace-pre-wrap rounded-2xl bg-message p-3 text-message-foreground text-sm leading-relaxed wrap-break-word">
+        <div
+          data-user-message=""
+          className="relative min-w-0 max-w-[80%] select-text whitespace-pre-wrap rounded-2xl bg-message p-3 text-message-foreground text-sm leading-relaxed wrap-break-word"
+        >
           {message.content}
         </div>
       ) : null}
-      <div className="flex items-center gap-2 pe-1 text-xs tabular-nums opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-        <span className="text-muted-foreground">{time}</span>
-        {message.content.length > 0 ? <CopyButton text={message.content} /> : null}
+      <div className={cn('flex items-center gap-0.5 pe-1 text-xs', FOOTER_REVEAL)}>
+        <MessageTime iso={message.createdAt} />
+        {message.content.length > 0 ? (
+          <>
+            <ResendButton text={message.content} />
+            <CopyButton text={message.content} />
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -297,12 +342,12 @@ function WorkingHeader({ since }: { since: number }) {
   );
 }
 
-function AssistantMeta({ message, models }: { message: Message; models: Model[] }) {
+function AssistantMeta({ message, models, pinned }: { message: Message; models: Model[]; pinned: boolean }) {
   const label = message.model === null ? null : modelLabel(message.model, models).model;
   return (
-    <div className="flex items-center gap-1 text-muted-foreground text-xs tabular-nums opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+    <div className={cn('flex min-w-0 items-center gap-0.5 text-xs', !pinned && FOOTER_REVEAL)}>
       {message.content.length > 0 ? <CopyButton text={message.content} /> : null}
-      <span className="px-1">{clockTime(message.createdAt)}</span>
+      <MessageTime iso={message.createdAt} />
       {label !== null ? <span className="truncate text-muted-foreground/70">{label}</span> : null}
     </div>
   );
@@ -320,7 +365,7 @@ export function ErrorNote({ text }: { text: string }) {
   );
 }
 
-function AssistantMessageRow({ message, models }: { message: Message; models: Model[] }) {
+function AssistantMessageRow({ message, models, last }: { message: Message; models: Model[]; last: boolean }) {
   const tools = useTranscriptTools();
   const [expanded, setExpanded] = useState(false);
   const parts: MessagePart[] =
@@ -364,16 +409,16 @@ function AssistantMessageRow({ message, models }: { message: Message; models: Mo
           Stopped
         </div>
       ) : null}
-      <AssistantMeta message={message} models={models} />
+      <AssistantMeta message={message} models={models} pinned={last} />
     </div>
   );
 }
 
-export function MessageRow({ message, models }: { message: Message; models: Model[] }) {
+export function MessageRow({ message, models, last }: { message: Message; models: Model[]; last: boolean }) {
   return message.role === 'user' ? (
     <UserMessageRow message={message} />
   ) : (
-    <AssistantMessageRow message={message} models={models} />
+    <AssistantMessageRow message={message} models={models} last={last} />
   );
 }
 

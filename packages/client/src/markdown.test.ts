@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { type Block, type Inline, linkTarget, markdownPreview, parseMarkdown, safeHref } from './markdown';
+import {
+  type Block,
+  type Inline,
+  linkTarget,
+  markdownPreview,
+  parseMarkdown,
+  safeHref,
+  tableMarkdown,
+} from './markdown';
 
 const text = (value: string): Inline => ({ type: 'text', text: value });
 const paragraph = (...children: Inline[]): Block => ({ type: 'paragraph', children });
@@ -199,4 +207,10 @@ describe('markdownPreview', () => {
   test('truncates with an ellipsis', () => {
     expect(markdownPreview('abcdefghij', 6)).toBe('abcde…');
   });
+});
+
+test('tableMarkdown turns a parsed table back into plain markdown', () => {
+  const [table] = parseMarkdown('| Step | Time |\n| :--- | ---: |\n| **Prep** | 10 min |\n| a \\| b | 2 |\n');
+  if (table?.type !== 'table') throw new Error('expected a table');
+  expect(tableMarkdown(table)).toBe('| Step | Time |\n| :--- | ---: |\n| Prep | 10 min |\n| a \\| b | 2 |');
 });

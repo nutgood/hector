@@ -23,6 +23,7 @@ import { cn } from '~/lib/utils';
 import { AppRouteModalClose } from '../AppRouteModal';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { SharedTooltipTrigger } from '../ui/shared-tooltip';
 import { Spinner } from '../ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 
@@ -30,6 +31,30 @@ const TEXT_FLUSH_MS = 60;
 const SCROLL_FLUSH_MS = 90;
 const TAP_SLOP = 8;
 const NO_PAN: Point = { x: 0, y: 0 };
+
+function LiveTitle({ title }: { title: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <SharedTooltipTrigger
+      label={title}
+      side="bottom"
+      disabled={expanded}
+      render={
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+          className={cn(
+            'min-w-0 cursor-default rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            expanded ? 'line-clamp-3' : 'truncate',
+          )}
+        />
+      }
+    >
+      {title}
+    </SharedTooltipTrigger>
+  );
+}
 
 export type LiveTakeover = { approvalId: string; reason: string | null; host: string | null };
 
@@ -441,17 +466,19 @@ export function BrowserLiveView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b ps-5 pe-2">
+      <header className="flex min-h-12 shrink-0 items-center gap-3 border-b py-1.5 ps-5 pe-2">
         <nav aria-label="Live view breadcrumb" className="min-w-0 flex-1">
           <ol className="m-0 flex min-w-0 list-none items-center gap-2 p-0 text-sm sm:gap-3">
-            <li className="flex min-w-0 shrink items-center truncate font-medium text-muted-foreground">
-              {runnerName}
+            <li className="flex min-w-0 max-w-[40%] shrink-0 items-center font-medium text-muted-foreground">
+              <span className="truncate">{runnerName}</span>
             </li>
             <li aria-hidden className="flex shrink-0 items-center text-icon-muted">
               /
             </li>
-            <li aria-current="page" className="flex min-w-0 items-center truncate font-medium text-foreground">
-              {takeover === null ? 'Live view' : `Take over · ${takeoverTitle(takeover.reason, takeover.host)}`}
+            <li aria-current="page" className="flex min-w-0 flex-1 items-center font-medium text-foreground">
+              <LiveTitle
+                title={takeover === null ? 'Live view' : `Take over · ${takeoverTitle(takeover.reason, takeover.host)}`}
+              />
             </li>
           </ol>
         </nav>

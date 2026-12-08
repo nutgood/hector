@@ -22,6 +22,17 @@ export function clockTime(iso: string): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+export function messageTime(iso: string, now: Date): string {
+  const days = daysBetween(iso, now);
+  if (days <= 0) {
+    return clockTime(iso);
+  }
+  if (days === 1) {
+    return `yesterday at ${clockTime(iso)}`;
+  }
+  return dateTime(iso);
+}
+
 export function threadTime(iso: string, now: Date): string {
   const days = daysBetween(iso, now);
   const date = new Date(iso);

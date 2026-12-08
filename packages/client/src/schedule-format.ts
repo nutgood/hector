@@ -1,4 +1,5 @@
 import type { Job } from '@hector/protocol';
+import { deviceTimezone } from './notification-format';
 
 export interface SchedulePreset {
   key: string;
@@ -171,8 +172,8 @@ export function scheduleLine(job: Job): string {
   return heartbeatText(Math.round((job.everyMinutes ?? 0) / 60));
 }
 
-export function jobDetail(job: Job, now: Date): string {
-  const next = nextRunText(job, now);
+export function jobDetail(job: Job, now: Date, localZone = deviceTimezone()): string {
+  const next = nextRunText(job, now, localZone);
   if (job.kind === 'cron') {
     return `${describeCron(job.schedule ?? '')} · ${next}`;
   }
@@ -182,27 +183,83 @@ export function jobDetail(job: Job, now: Date): string {
   return next;
 }
 
-function startOfDay(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+type WallClock = { dayIndex: number; weekday: number; month: number; day: number; time: string };
+
+function localWallClock(date: Date): WallClock {
+  return {
+    dayIndex: Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS,
+    weekday: date.getDay(),
+    month: date.getMonth(),
+    day: date.getDate(),
+    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  };
 }
 
-export function whenText(iso: string, now: Date): string {
-  const date = new Date(iso);
-  const days = Math.round((startOfDay(date) - startOfDay(now)) / DAY_MS);
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+function zonedWallClock(date: Date, zone: string): WallClock {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((entry) => entry.type === type)?.value ?? 0);
+  const year = part('year');
+  const month = part('month') - 1;
+  const day = part('day');
+  const dayIndex = Date.UTC(year, month, day) / DAY_MS;
+  return {
+    dayIndex,
+    weekday: new Date(dayIndex * DAY_MS).getUTCDay(),
+    month,
+    day,
+    time: `${pad(part('hour') % 24)}:${pad(part('minute'))}`,
+  };
+}
+
+function wallClock(date: Date, zone: string | undefined): WallClock {
+  return zone === undefined ? localWallClock(date) : zonedWallClock(date, zone);
+}
+
+function dayLabel(at: WallClock, today: WallClock): string {
+  const days = at.dayIndex - today.dayIndex;
   if (days === 0) {
-    return `today ${time}`;
+    return 'today';
   }
   if (days === 1) {
-    return `tomorrow ${time}`;
+    return 'tomorrow';
   }
   if (days > 1 && days < 7) {
-    return `${DAY_SHORT[date.getDay()] ?? ''} ${time}`;
+    return DAY_SHORT[at.weekday] ?? '';
   }
-  return `${MONTHS[date.getMonth()] ?? ''} ${date.getDate()} ${time}`;
+  return `${MONTHS[at.month] ?? ''} ${at.day}`;
 }
 
-export function nextRunText(job: Job, now: Date): string {
+export function whenText(iso: string, now: Date, zone?: string): string {
+  const at = wallClock(new Date(iso), zone);
+  return `${dayLabel(at, wallClock(now, zone))} ${at.time}`;
+}
+
+export function zoneCity(zone: string): string {
+  const city = zone.split('/').at(-1) ?? zone;
+  return city.replaceAll('_', ' ');
+}
+
+export function zonedWhenText(iso: string, now: Date, zone: string, localZone: string): string {
+  const there = wallClock(new Date(iso), zone);
+  const here = wallClock(new Date(iso), localZone);
+  const thereDay = dayLabel(there, wallClock(now, zone));
+  const hereDay = dayLabel(here, wallClock(now, localZone));
+  if (there.time === here.time && thereDay === hereDay) {
+    return `${thereDay} ${there.time}`;
+  }
+  const local = hereDay === thereDay ? here.time : `${hereDay} ${here.time}`;
+  return `${thereDay} ${there.time} ${zoneCity(zone)} · ${local} your time`;
+}
+
+export function nextRunText(job: Job, now: Date, localZone = deviceTimezone()): string {
   if (job.runningSince !== null) {
     return 'running now';
   }
@@ -212,7 +269,14 @@ export function nextRunText(job: Job, now: Date): string {
   if (job.nextRunAt === null) {
     return 'not scheduled';
   }
-  return new Date(job.nextRunAt).getTime() <= now.getTime() ? 'due now' : `next ${whenText(job.nextRunAt, now)}`;
+  if (new Date(job.nextRunAt).getTime() <= now.getTime()) {
+    return 'due now';
+  }
+  const when =
+    job.kind === 'cron'
+      ? zonedWhenText(job.nextRunAt, now, job.timezone, localZone)
+      : whenText(job.nextRunAt, now, localZone);
+  return `next ${when}`;
 }
 
 export function sortJobs(jobs: Job[]): Job[] {

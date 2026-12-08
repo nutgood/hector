@@ -475,8 +475,13 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
                       <Spinner size="md" />
                     </div>
                   ) : null}
-                  {messages.map((message) => (
-                    <MessageRow key={message.id} message={message} models={models} />
+                  {messages.map((message, index) => (
+                    <MessageRow
+                      key={message.id}
+                      message={message}
+                      models={models}
+                      last={index === messages.length - 1 && streamParts === null}
+                    />
                   ))}
                   {streamParts !== null ? <StreamingRow parts={streamParts} since={streamSince} /> : null}
                   {loose.map((approval) => (

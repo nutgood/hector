@@ -12,6 +12,8 @@ import {
   scheduleLine,
   sortJobs,
   whenText,
+  zoneCity,
+  zonedWhenText,
 } from './schedule-format';
 
 describe('describeCron', () => {
@@ -121,21 +123,87 @@ describe('whenText', () => {
   }
 });
 
-describe('nextRunText', () => {
-  const now = new Date(2026, 11, 7, 14, 0);
-  const cases: Record<string, { job: Job; expected: string }> = {
-    scheduled: {
-      job: { ...base, nextRunAt: new Date(2026, 11, 8, 7, 0).toISOString() },
-      expected: 'next tomorrow 07:00',
+describe('whenText in a zone', () => {
+  const now = new Date('2026-12-07T19:00:00Z');
+  const cases: Record<string, { at: string; zone: string; expected: string }> = {
+    'today in New York': { at: '2026-12-07T20:30:00Z', zone: 'America/New_York', expected: 'today 15:30' },
+    'already tomorrow in Paris': { at: '2026-12-07T23:30:00Z', zone: 'Europe/Paris', expected: 'tomorrow 00:30' },
+    'later in Tokyo': { at: '2026-12-21T00:00:00Z', zone: 'Asia/Tokyo', expected: 'Dec 21 09:00' },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, () => expect(whenText(tc.at, now, tc.zone)).toBe(tc.expected));
+  }
+});
+
+describe('zonedWhenText', () => {
+  const now = new Date('2026-12-07T19:00:00Z');
+  const cases: Record<string, { at: string; zone: string; local: string; expected: string }> = {
+    'same zone': {
+      at: '2026-12-08T06:00:00Z',
+      zone: 'Europe/Paris',
+      local: 'Europe/Paris',
+      expected: 'tomorrow 07:00',
     },
-    due: { job: { ...base, nextRunAt: new Date(2026, 11, 7, 13, 0).toISOString() }, expected: 'due now' },
+    'same wall clock': {
+      at: '2026-12-08T06:00:00Z',
+      zone: 'Europe/Paris',
+      local: 'Europe/Berlin',
+      expected: 'tomorrow 07:00',
+    },
+    'same day elsewhere': {
+      at: '2026-12-08T06:00:00Z',
+      zone: 'Europe/Paris',
+      local: 'America/New_York',
+      expected: 'tomorrow 07:00 Paris · 01:00 your time',
+    },
+    'different day elsewhere': {
+      at: '2026-12-08T02:00:00Z',
+      zone: 'Europe/Paris',
+      local: 'America/New_York',
+      expected: 'tomorrow 03:00 Paris · today 21:00 your time',
+    },
+    'later this week': {
+      at: '2026-12-13T08:00:00Z',
+      zone: 'Europe/Paris',
+      local: 'America/New_York',
+      expected: 'Sun 09:00 Paris · 03:00 your time',
+    },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, () => expect(zonedWhenText(tc.at, now, tc.zone, tc.local)).toBe(tc.expected));
+  }
+});
+
+test('zoneCity names the city of an IANA zone', () => {
+  expect(zoneCity('Europe/Paris')).toBe('Paris');
+  expect(zoneCity('America/New_York')).toBe('New York');
+  expect(zoneCity('America/Argentina/Buenos_Aires')).toBe('Buenos Aires');
+  expect(zoneCity('UTC')).toBe('UTC');
+});
+
+describe('nextRunText', () => {
+  const now = new Date('2026-12-07T19:00:00Z');
+  const toronto = 'America/Toronto';
+  const cases: Record<string, { job: Job; local?: string; expected: string }> = {
+    scheduled: { job: { ...base, nextRunAt: '2026-12-08T12:00:00Z' }, expected: 'next tomorrow 07:00' },
+    'scheduled in another zone': {
+      job: { ...base, timezone: 'Europe/Paris', nextRunAt: '2026-12-08T06:00:00Z' },
+      local: 'America/New_York',
+      expected: 'next tomorrow 07:00 Paris · 01:00 your time',
+    },
+    'watch in local time': {
+      job: { ...base, kind: 'watch', nextRunAt: '2026-12-07T20:30:00Z' },
+      local: 'America/New_York',
+      expected: 'next today 15:30',
+    },
+    due: { job: { ...base, nextRunAt: '2026-12-07T18:00:00Z' }, expected: 'due now' },
     running: { job: { ...base, runningSince: now.toISOString() }, expected: 'running now' },
     paused: { job: { ...base, enabled: false }, expected: 'paused' },
     'heartbeat off': { job: { ...base, kind: 'heartbeat', enabled: false }, expected: 'off' },
     unscheduled: { job: base, expected: 'not scheduled' },
   };
   for (const [name, tc] of Object.entries(cases)) {
-    test(name, () => expect(nextRunText(tc.job, now)).toBe(tc.expected));
+    test(name, () => expect(nextRunText(tc.job, now, tc.local ?? toronto)).toBe(tc.expected));
   }
 });
 
@@ -153,11 +221,12 @@ test('parseEveryMinutes accepts whole numbers only', () => {
 });
 
 test('jobDetail pairs the preview with the next run', () => {
-  const now = new Date(2026, 11, 7, 14, 0);
-  const nextRunAt = new Date(2026, 11, 8, 7, 0).toISOString();
-  expect(jobDetail({ ...base, nextRunAt }, now)).toBe('Weekdays at 07:00 · next tomorrow 07:00');
-  expect(jobDetail({ ...base, kind: 'watch', condition: 'Tickets are on sale', enabled: false }, now)).toBe(
+  const now = new Date('2026-12-07T19:00:00Z');
+  const nextRunAt = '2026-12-08T12:00:00Z';
+  const zone = 'America/Toronto';
+  expect(jobDetail({ ...base, nextRunAt }, now, zone)).toBe('Weekdays at 07:00 · next tomorrow 07:00');
+  expect(jobDetail({ ...base, kind: 'watch', condition: 'Tickets are on sale', enabled: false }, now, zone)).toBe(
     'when “Tickets are on sale” · paused',
   );
-  expect(jobDetail({ ...base, kind: 'heartbeat', nextRunAt }, now)).toBe('next tomorrow 07:00');
+  expect(jobDetail({ ...base, kind: 'heartbeat', nextRunAt }, now, zone)).toBe('next tomorrow 07:00');
 });
