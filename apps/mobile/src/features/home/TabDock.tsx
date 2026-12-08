@@ -1,25 +1,35 @@
 import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppSymbol, type AppSymbolName } from '../../components/ui/AppSymbol';
-import { AppText } from '../../components/ui/AppText';
 import { GlassSurface } from '../../components/ui/GlassSurface';
 import { useTheme } from '../../lib/theme';
 import type { WorkspaceTab } from '../../navigation';
 
-export const WORKSPACE_TABS: { tab: WorkspaceTab; label: string; icon: AppSymbolName }[] = [
-  { tab: 'chats', label: 'Chats', icon: 'bubble.left.and.text.bubble.right' },
-  { tab: 'inbox', label: 'Inbox', icon: 'tray' },
-  { tab: 'pursuits', label: 'Pursuits', icon: 'scope' },
-  { tab: 'memory', label: 'Memory', icon: 'brain' },
-  { tab: 'settings', label: 'Settings', icon: 'gearshape' },
+interface TabSpec {
+  tab: WorkspaceTab;
+  label: string;
+  icon: AppSymbolName;
+  selectedIcon: AppSymbolName;
+}
+
+export const WORKSPACE_TABS: TabSpec[] = [
+  { tab: 'chats', label: 'Chats', icon: 'text.bubble', selectedIcon: 'text.bubble.fill' },
+  { tab: 'inbox', label: 'Inbox', icon: 'tray', selectedIcon: 'tray.fill' },
+  { tab: 'pursuits', label: 'Pursuits', icon: 'scope', selectedIcon: 'scope' },
+  { tab: 'memory', label: 'Memory', icon: 'brain', selectedIcon: 'brain.fill' },
+  { tab: 'settings', label: 'Settings', icon: 'gearshape', selectedIcon: 'gearshape.fill' },
 ];
 
-export const DOCK_HEIGHT = 62;
+const EDGE = 16;
+const GAP = 12;
+const BAR_HEIGHT = 56;
+const TAB_WIDTH = 60;
+const BOTTOM = 6;
 
 export function useDockInset(): number {
   const insets = useSafeAreaInsets();
-  return DOCK_HEIGHT + Math.max(insets.bottom, 12) + 16;
+  return BAR_HEIGHT + insets.bottom + BOTTOM + 20;
 }
 
 export interface TabDockProps {
@@ -30,13 +40,19 @@ export interface TabDockProps {
 }
 
 export function TabDock({ selected, badges, onSelect, onCompose }: TabDockProps) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const room = width - EDGE * 2 - GAP - BAR_HEIGHT;
+  const barWidth = Math.min(WORKSPACE_TABS.length * TAB_WIDTH + 8, room);
   return (
-    <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom - 6, 10) }]}>
-      <GlassSurface interactive style={styles.tabs}>
+    <View
+      pointerEvents="box-none"
+      style={[styles.dock, { bottom: insets.bottom > 0 ? insets.bottom - 14 + BOTTOM : 12 }]}
+    >
+      <GlassSurface interactive radius={BAR_HEIGHT / 2} style={{ width: barWidth, height: BAR_HEIGHT }}>
         <View accessibilityRole="tablist" style={styles.tabRow}>
-          {WORKSPACE_TABS.map(({ tab, label, icon }) => {
+          {WORKSPACE_TABS.map(({ tab, label, icon, selectedIcon }) => {
             const active = tab === selected;
             const badge = badges[tab] ?? 0;
             return (
@@ -45,42 +61,41 @@ export function TabDock({ selected, badges, onSelect, onCompose }: TabDockProps)
                 accessibilityRole="tab"
                 accessibilityLabel={badge > 0 ? `${label}, ${badge} new` : label}
                 accessibilityState={{ selected: active }}
+                testID={`workspace-tab-${tab}`}
                 onPress={() => {
                   if (!active) {
                     void Haptics.selectionAsync();
                     onSelect(tab);
                   }
                 }}
-                style={[styles.tab, active && { backgroundColor: c.primaryWash }]}
+                style={[
+                  styles.tab,
+                  active && {
+                    backgroundColor: scheme === 'dark' ? 'rgba(245, 245, 245, 0.1)' : 'rgba(39, 39, 42, 0.07)',
+                  },
+                ]}
               >
                 <View>
                   <AppSymbol
-                    name={icon}
-                    size={21}
+                    name={active ? selectedIcon : icon}
+                    size={23}
                     color={active ? c.primaryText : c.foreground}
                     weight={active ? 'semibold' : 'regular'}
                   />
                   {badge > 0 ? (
-                    <View style={[styles.badge, { backgroundColor: c.primary, borderColor: c.screen }]} />
+                    <View style={[styles.badge, { backgroundColor: c.primary, borderColor: c.glassFallback }]} />
                   ) : null}
                 </View>
-                <AppText
-                  textRole="micro"
-                  weight={active ? 'bold' : 'medium'}
-                  tone={active ? 'primaryText' : 'foreground'}
-                  numberOfLines={1}
-                >
-                  {label}
-                </AppText>
               </Pressable>
             );
           })}
         </View>
       </GlassSurface>
-      <GlassSurface interactive radius={DOCK_HEIGHT / 2} style={styles.compose}>
+      <GlassSurface interactive radius={BAR_HEIGHT / 2} style={styles.compose}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="New chat"
+          testID="workspace-compose"
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             onCompose();
@@ -95,11 +110,24 @@ export function TabDock({ selected, badges, onSelect, onCompose }: TabDockProps)
 }
 
 const styles = StyleSheet.create({
-  dock: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tabs: { flex: 1, height: DOCK_HEIGHT },
-  tabRow: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5 },
-  tab: { flex: 1, height: DOCK_HEIGHT - 10, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  badge: { position: 'absolute', top: -2, right: -5, width: 9, height: 9, borderRadius: 5, borderWidth: 1.5 },
-  compose: { width: DOCK_HEIGHT, height: DOCK_HEIGHT },
+  dock: {
+    position: 'absolute',
+    left: EDGE,
+    right: EDGE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: GAP,
+  },
+  tabRow: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
+  tab: {
+    flex: 1,
+    height: BAR_HEIGHT - 8,
+    borderRadius: (BAR_HEIGHT - 8) / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: { position: 'absolute', top: -2, right: -5, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
+  compose: { width: BAR_HEIGHT, height: BAR_HEIGHT },
   composeButton: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

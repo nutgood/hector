@@ -2,9 +2,22 @@ import { createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useCallback } from 'react';
 import { SignInScreen } from './features/auth/SignInScreen';
-import { InboxItemScreen } from './features/destinations/InboxItemScreen';
 import { HomeScreen } from './features/home/HomeScreen';
+import { InboxItemScreen } from './features/inbox/InboxItemScreen';
+import { MemoryFileScreen } from './features/memory/MemoryFileScreen';
+import { MemoryHistoryScreen } from './features/memory/MemoryHistoryScreen';
+import { NewMemoryFileScreen } from './features/memory/NewMemoryFileScreen';
+import { PursuitScreen } from './features/pursuits/PursuitScreen';
+import { AccountScreen } from './features/settings/AccountScreen';
+import { AddModelScreen } from './features/settings/AddModelScreen';
+import { IntegrationScreen, IntegrationsScreen } from './features/settings/IntegrationsScreens';
+import { JobsScreen, NewJobScreen } from './features/settings/JobsScreens';
 import { LicensesScreen } from './features/settings/LicensesScreen';
+import { ModelsScreen } from './features/settings/ModelsScreen';
+import { NotificationsScreen } from './features/settings/NotificationsScreen';
+import { PursuitSettingsScreen } from './features/settings/PursuitSettingsScreen';
+import { RunnerScreen, RunnersScreen } from './features/settings/RunnersScreens';
+import { SecretScreen, SecretsScreen } from './features/settings/SecretsScreens';
 import { TakeoverScreen } from './features/takeover/TakeoverScreen';
 import { ModelPickerScreen } from './features/threads/ModelPickerScreen';
 import { RunnerPickerScreen } from './features/threads/RunnerPickerScreen';
@@ -45,6 +58,55 @@ export function RootStack() {
           <Stack.Screen name="Home" component={HomeScreen} options={pageRoute({ root: true })} />
           <Stack.Screen name="Thread" component={ThreadScreen} options={pageRoute()} />
           <Stack.Screen name="InboxItem" component={InboxItemScreen} options={pageRoute({ title: 'Inbox' })} />
+          <Stack.Screen name="Pursuit" component={PursuitScreen} options={pageRoute({ title: 'Pursuit' })} />
+          <Stack.Screen name="MemoryFile" component={MemoryFileScreen} options={pageRoute({ title: 'Memory' })} />
+          <Stack.Screen
+            name="MemoryHistory"
+            component={MemoryHistoryScreen}
+            options={sheetRoute({ title: 'History', detents: [0.7, 1] })}
+          />
+          <Stack.Screen
+            name="NewMemoryFile"
+            component={NewMemoryFileScreen}
+            options={sheetRoute({ title: 'New memory file', detents: [0.5, 1] })}
+          />
+          <Stack.Screen name="Account" component={AccountScreen} options={pageRoute({ title: 'Account' })} />
+          <Stack.Screen
+            name="Notifications"
+            component={NotificationsScreen}
+            options={pageRoute({ title: 'Notifications' })}
+          />
+          <Stack.Screen name="Models" component={ModelsScreen} options={pageRoute({ title: 'Models' })} />
+          <Stack.Screen
+            name="AddModel"
+            component={AddModelScreen}
+            options={sheetRoute({ title: 'Add a model', detents: [0.6, 1] })}
+          />
+          <Stack.Screen name="Runners" component={RunnersScreen} options={pageRoute({ title: 'Runners' })} />
+          <Stack.Screen name="Runner" component={RunnerScreen} options={pageRoute({ title: 'Runner' })} />
+          <Stack.Screen name="Secrets" component={SecretsScreen} options={pageRoute({ title: 'Secrets' })} />
+          <Stack.Screen name="Secret" component={SecretScreen} options={pageRoute({ title: 'Secret' })} />
+          <Stack.Screen
+            name="Integrations"
+            component={IntegrationsScreen}
+            options={pageRoute({ title: 'Integrations' })}
+          />
+          <Stack.Screen
+            name="Integration"
+            component={IntegrationScreen}
+            options={pageRoute({ title: 'Integration' })}
+          />
+          <Stack.Screen name="Jobs" component={JobsScreen} options={pageRoute({ title: 'Jobs' })} />
+          <Stack.Screen
+            name="NewJob"
+            component={NewJobScreen}
+            options={sheetRoute({ title: 'New job', detents: [1] })}
+          />
+          <Stack.Screen
+            name="PursuitSettings"
+            component={PursuitSettingsScreen}
+            options={pageRoute({ title: 'Pursuits' })}
+          />
           <Stack.Screen name="Licenses" component={LicensesScreen} options={pageRoute({ title: 'Licenses' })} />
           <Stack.Screen
             name="ModelPicker"

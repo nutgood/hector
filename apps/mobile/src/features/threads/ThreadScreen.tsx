@@ -29,13 +29,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   ActivityIndicator,
   Keyboard,
-  KeyboardAvoidingView,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
 } from 'react-native';
+import { KeyboardChatScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../app-context';
 import { AppText } from '../../components/ui/AppText';
@@ -44,7 +43,6 @@ import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
 import { Notice } from '../../components/ui/Notice';
 import { useTheme } from '../../lib/theme';
-import { useKeyboardShown } from '../../lib/use-keyboard-shown';
 import type { RootParamList } from '../../navigation';
 import { useAppData } from '../../state/app-data';
 import { cachedThread, cacheThread, forgetThread } from '../../state/thread-cache';
@@ -139,7 +137,7 @@ function NewChat({ name, onSuggest }: { name: string | null; onSuggest: (text: s
 export function ThreadScreen({ navigation, route }: Props) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const keyboardShown = useKeyboardShown();
+  const [composerHeight, setComposerHeight] = useState(120);
   const routeId = route.params?.threadId ?? null;
   const { me, models, runners, reloadThreads, reloadApprovals } = useAppData();
   const initial = routeId === null ? undefined : cachedThread(routeId);
@@ -429,6 +427,7 @@ export function ThreadScreen({ navigation, route }: Props) {
   const runnerOnline = binding.runnerId === null ? undefined : (boundRunner?.online ?? false);
   const empty = loaded && messages.length === 0 && streamParts === null && loose.length === 0;
   const title = thread?.title ?? 'New chat';
+  const keyboardOffset = Math.max(insets.bottom, 12) - 8;
 
   useLayoutEffect(() => {
     const watchRunner = canWatch ? boundRunner : null;
@@ -469,14 +468,16 @@ export function ThreadScreen({ navigation, route }: Props) {
   }, [navigation, title, thread, canWatch, boundRunner, reloadThreads]);
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.flex, { backgroundColor: c.screen }]}>
-      <ScrollView
+    <>
+      <KeyboardChatScrollView
         ref={scrollRef}
-        style={styles.flex}
+        style={[styles.flex, { backgroundColor: c.screen }]}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.scroll}
+        keyboardLiftBehavior="whenAtEnd"
+        offset={keyboardOffset}
+        contentContainerStyle={[styles.scroll, { paddingBottom: composerHeight + 24 }]}
         onContentSizeChange={() => {
           if (!empty) {
             scrollRef.current?.scrollToEnd({ animated: streaming });
@@ -552,40 +553,47 @@ export function ThreadScreen({ navigation, route }: Props) {
           })}
         </TranscriptToolsContext.Provider>
         {error !== null ? <Notice message={error} /> : null}
-      </ScrollView>
-      <View style={[styles.composer, { paddingBottom: keyboardShown ? 8 : Math.max(insets.bottom, 12) }]}>
-        <Composer
-          draft={draft}
-          onChangeDraft={setDraft}
-          files={pending.map((file) => ({ id: file.id, name: file.name, size: file.size }))}
-          onRemoveFile={(id) => setPending((current) => current.filter((file) => file.id !== id))}
-          onAttach={() => void attach()}
-          onSend={() => void send()}
-          onStop={() => {
-            if (threadId !== null) {
-              void cancelTurn(api, threadId).catch(() => undefined);
-            }
-          }}
-          streaming={streaming}
-          sending={sending}
-          modelName={modelName}
-          onPickModel={() => navigation.navigate('ModelPicker', threadId === null ? {} : { threadId })}
-          runnerName={runnerName}
-          runnerOnline={runnerOnline}
-          onPickRunner={() => navigation.navigate('RunnerPicker', threadId === null ? {} : { threadId })}
-          inputRef={inputRef}
-        />
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardChatScrollView>
+      <KeyboardStickyView
+        offset={{ closed: 0, opened: keyboardOffset }}
+        style={styles.composerDock}
+        onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
+      >
+        <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <Composer
+            draft={draft}
+            onChangeDraft={setDraft}
+            files={pending.map((file) => ({ id: file.id, name: file.name, size: file.size }))}
+            onRemoveFile={(id) => setPending((current) => current.filter((file) => file.id !== id))}
+            onAttach={() => void attach()}
+            onSend={() => void send()}
+            onStop={() => {
+              if (threadId !== null) {
+                void cancelTurn(api, threadId).catch(() => undefined);
+              }
+            }}
+            streaming={streaming}
+            sending={sending}
+            modelName={modelName}
+            onPickModel={() => navigation.navigate('ModelPicker', threadId === null ? {} : { threadId })}
+            runnerName={runnerName}
+            runnerOnline={runnerOnline}
+            onPickRunner={() => navigation.navigate('RunnerPicker', threadId === null ? {} : { threadId })}
+            inputRef={inputRef}
+          />
+        </View>
+      </KeyboardStickyView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  scroll: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 24, gap: 22 },
+  scroll: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 16, gap: 22 },
   loading: { marginTop: 32 },
   newChat: { flexGrow: 1, justifyContent: 'flex-end', gap: 24, paddingBottom: 8 },
   greeting: { gap: 6, paddingHorizontal: 4 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  composerDock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   composer: { paddingHorizontal: 10, paddingTop: 6 },
 });

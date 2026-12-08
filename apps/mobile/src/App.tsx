@@ -12,8 +12,11 @@ import { useFonts } from 'expo-font';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { StatusBar } from 'react-native';
+import { StatusBar, StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ToastHost } from './components/ui/Toast';
 import { fonts, type Palette, useTheme } from './lib/theme';
 import type { RootParamList } from './navigation';
 import { NotificationRouter, navigationRef, RootStack } from './Stack';
@@ -31,6 +34,7 @@ const linking: LinkingOptions<RootParamList> = {
       Home: '',
       Thread: 'threads/:threadId?',
       InboxItem: 'inbox/:itemId',
+      Pursuit: 'pursuits/:pursuitId',
       Licenses: 'settings/licenses',
     },
   },
@@ -89,6 +93,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
       ) : (
         navigation
       )}
+      <ToastHost />
     </>
   );
 }
@@ -100,10 +105,18 @@ export default function App() {
     [fonts.bold]: DMSans_700Bold,
   });
   return (
-    <SafeAreaProvider>
-      <SessionProvider>
-        <AppContent fontsReady={loaded || error !== null} />
-      </SessionProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <KeyboardProvider>
+        <SafeAreaProvider>
+          <SessionProvider>
+            <AppContent fontsReady={loaded || error !== null} />
+          </SessionProvider>
+        </SafeAreaProvider>
+      </KeyboardProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});

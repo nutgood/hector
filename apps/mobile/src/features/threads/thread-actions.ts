@@ -11,7 +11,7 @@ export interface ThreadActionCallbacks {
   onDeleted?: () => void;
 }
 
-function promptRename(thread: Thread, callbacks: ThreadActionCallbacks): void {
+export function promptRename(thread: Thread, callbacks: ThreadActionCallbacks): void {
   Alert.prompt(
     'Rename chat',
     undefined,
@@ -40,7 +40,7 @@ function promptRename(thread: Thread, callbacks: ThreadActionCallbacks): void {
   );
 }
 
-function confirmDelete(thread: Thread, callbacks: ThreadActionCallbacks): void {
+export function confirmDelete(thread: Thread, callbacks: ThreadActionCallbacks): void {
   Alert.alert('Delete chat?', `“${thread.title}” and its messages will be removed for good.`, [
     { text: 'Cancel', style: 'cancel' },
     {

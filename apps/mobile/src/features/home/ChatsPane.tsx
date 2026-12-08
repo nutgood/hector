@@ -11,8 +11,9 @@ import { useTheme } from '../../lib/theme';
 import { useRootNavigation } from '../../navigation';
 import { useAppData } from '../../state/app-data';
 import { useThreadOverrides } from '../../state/thread-settings';
-import { showThreadActions } from '../threads/thread-actions';
+import { confirmDelete, promptRename, showThreadActions } from '../threads/thread-actions';
 import { useDockInset } from './TabDock';
+import { ThreadSwipeable } from './ThreadSwipeable';
 
 export function matchesQuery(thread: Thread, query: string): boolean {
   const needle = query.trim().toLowerCase();
@@ -38,7 +39,7 @@ function ThreadRow({ thread, now, needsApproval, modelName, onPress, onLongPress
       delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={[thread.title, needsApproval ? 'needs approval' : null, time].filter(Boolean).join(', ')}
-      accessibilityHint="Long press for rename and delete"
+      accessibilityHint="Swipe left or long press for rename and delete"
     >
       <View style={styles.row}>
         <View style={styles.titleLine}>
@@ -93,6 +94,7 @@ export function ChatsPane({ query }: ChatsPaneProps) {
   const groups = groupThreads(visible, now);
   const waiting = new Set(pendingApprovals.map((approval) => approval.threadId));
   const searching = query.trim().length > 0;
+  const callbacks = { onChanged: () => void reloadThreads().catch(() => undefined) };
 
   return (
     <ScrollView
@@ -136,16 +138,33 @@ export function ChatsPane({ query }: ChatsPaneProps) {
           {group.threads.map((thread, index) => (
             <Fragment key={thread.id}>
               {index > 0 ? <View style={[styles.divider, { backgroundColor: c.separator }]} /> : null}
-              <ThreadRow
-                thread={thread}
-                now={now}
-                needsApproval={waiting.has(thread.id)}
-                modelName={thread.model === null ? null : modelLabel(thread.model, models).model}
-                onPress={() => navigation.navigate('Thread', { threadId: thread.id })}
-                onLongPress={() =>
-                  showThreadActions(thread, { onChanged: () => void reloadThreads().catch(() => undefined) })
-                }
-              />
+              <ThreadSwipeable
+                actions={[
+                  {
+                    label: 'Rename',
+                    accessibilityLabel: `Rename ${thread.title}`,
+                    icon: 'pencil',
+                    tone: 'secondary',
+                    onPress: () => promptRename(thread, callbacks),
+                  },
+                  {
+                    label: 'Delete',
+                    accessibilityLabel: `Delete ${thread.title}`,
+                    icon: 'trash',
+                    tone: 'danger',
+                    onPress: () => confirmDelete(thread, callbacks),
+                  },
+                ]}
+              >
+                <ThreadRow
+                  thread={thread}
+                  now={now}
+                  needsApproval={waiting.has(thread.id)}
+                  modelName={thread.model === null ? null : modelLabel(thread.model, models).model}
+                  onPress={() => navigation.navigate('Thread', { threadId: thread.id })}
+                  onLongPress={() => showThreadActions(thread, callbacks)}
+                />
+              </ThreadSwipeable>
             </Fragment>
           ))}
         </View>

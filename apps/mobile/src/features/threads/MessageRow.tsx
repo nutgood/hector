@@ -1,17 +1,17 @@
-import { attachmentDataUrl, downloadAttachment } from '@hector/client/chat-api';
 import { clockTime, errorText, fileSize, modelLabel } from '@hector/client/format';
 import { awaitingNextStep, type Segment, segmentsOf } from '@hector/client/tool-parts';
 import type { AttachmentInfo, Message, MessagePart, Model } from '@hector/protocol';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Share, StyleSheet, View } from 'react-native';
-import { api } from '../../app-context';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { AppSymbol } from '../../components/ui/AppSymbol';
 import { AppText } from '../../components/ui/AppText';
 import { useTheme } from '../../lib/theme';
 import { CallBlock, needsOwnBlock } from './CallBlock';
 import { Markdown } from './Markdown';
+import { shareAttachment } from './share-attachment';
 import { ToolRow, type ToolSegment } from './ToolRow';
 import { type TranscriptTools, useTranscriptTools } from './transcript-tools';
 
@@ -37,29 +37,40 @@ function blocksOf(segments: Segment[], tools: TranscriptTools): Block[] {
   return blocks;
 }
 
+const REVEAL = FadeIn.duration(280);
+
+function BlockView({ block, streaming, live }: { block: Block; streaming: boolean; live: boolean }) {
+  if (block.kind === 'text') {
+    return <Markdown value={block.text} streaming={live} />;
+  }
+  if (block.kind === 'call') {
+    return <CallBlock segment={block.segment} pending={streaming} />;
+  }
+  return (
+    <View style={styles.toolGroup}>
+      {block.segments.map((segment) => (
+        <ToolRow key={segment.key} segment={segment} pending={streaming} />
+      ))}
+    </View>
+  );
+}
+
 function AssistantBody({ parts, streaming }: { parts: MessagePart[]; streaming: boolean }) {
   const tools = useTranscriptTools();
   const blocks = blocksOf(segmentsOf(parts), tools);
   const lastPart = parts.at(-1);
   return (
     <View style={styles.body}>
-      {blocks.map((block, index) =>
-        block.kind === 'text' ? (
-          <Markdown
-            key={block.key}
-            value={block.text}
-            streaming={streaming && index === blocks.length - 1 && lastPart?.type === 'text'}
-          />
-        ) : block.kind === 'call' ? (
-          <CallBlock key={block.key} segment={block.segment} pending={streaming} />
+      {blocks.map((block, index) => {
+        const live = streaming && index === blocks.length - 1 && lastPart?.type === 'text';
+        return streaming ? (
+          <Animated.View key={block.key} entering={REVEAL}>
+            <BlockView block={block} streaming={streaming} live={live} />
+          </Animated.View>
         ) : (
-          <View key={block.key} style={styles.toolGroup}>
-            {block.segments.map((segment) => (
-              <ToolRow key={segment.key} segment={segment} pending={streaming} />
-            ))}
-          </View>
-        ),
-      )}
+          <BlockView key={block.key} block={block} streaming={false} live={false} />
+        );
+      })}
       {streaming && awaitingNextStep(parts) ? <WorkingLine label="Working" /> : null}
     </View>
   );
@@ -68,12 +79,12 @@ function AssistantBody({ parts, streaming }: { parts: MessagePart[]; streaming: 
 function WorkingLine({ label }: { label: string }) {
   const { c } = useTheme();
   return (
-    <View style={styles.working} accessibilityLiveRegion="polite">
+    <Animated.View entering={REVEAL} style={styles.working} accessibilityLiveRegion="polite">
       <ActivityIndicator size="small" color={c.foregroundMuted} />
       <AppText textRole="footnote" tone="foregroundMuted">
         {label}
       </AppText>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -134,8 +145,7 @@ function MessageAttachments({ attachments, align }: { attachments: AttachmentInf
   function open(attachment: AttachmentInfo): void {
     setOpeningId(attachment.id);
     setError(null);
-    downloadAttachment(api, attachment.id)
-      .then((bytes) => Share.share({ url: attachmentDataUrl(attachment.mediaType, bytes), title: attachment.name }))
+    shareAttachment(attachment)
       .catch((cause: unknown) => setError(errorText(cause)))
       .finally(() => setOpeningId(null));
   }
@@ -243,9 +253,9 @@ export function StreamingRow({ parts }: { parts: MessagePart[] }) {
     return <WorkingLine label="Thinking" />;
   }
   return (
-    <View style={styles.assistant} accessibilityLiveRegion="polite">
+    <Animated.View entering={REVEAL} style={styles.assistant} accessibilityLiveRegion="polite">
       <AssistantBody parts={parts} streaming />
-    </View>
+    </Animated.View>
   );
 }
 
