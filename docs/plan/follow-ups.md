@@ -27,3 +27,4 @@
 | V-04 review | M4.5 fixes | egress tokens are revoked by (user, integration name), so a user's own integration and a household one with the same name share revocation; key by integration id. No audit rows for install/uninstall/publish. |
 | V-04 review | later | copied catalog entries don't pick up newer catalog versions; installed tools have no input schema until their pod has run once (add manifest `inputSchema`); deleting a published integration cleans members' pods only on the next reaper sweep. `fields` secrets don't keep field names. |
 | V-04 review | V-06 | kind: verify integration pods in the real image honour `NO_PROXY`/proxy env under `BUN_BE_BUN=1` and can reach only egress and the broker. |
+| V-07b review | M4.5 fixes | `IntegrationListItem` lacks `author`/owner name (the app fetches versions per row); install payload lacks structured tool/secret descriptions (the app parses `describeManifest` text). |
