@@ -1,10 +1,11 @@
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { doctorBrowser, installBrowser, setBrowserEnabled } from './browser';
-import { defaultConfigPath, readConfig } from './config';
+import { defaultConfigPath, readConfig, SANDBOX_WORKSPACE } from './config';
 import { addMcpServer, describeMcpServer, listMcpServers, parseEnvAssignments, removeMcpServer } from './mcp';
 import { addModel, listModels, removeModel } from './models';
 import { pair } from './pair';
+import { formatWorkspace } from './runner/format';
 import { runRunner } from './runner/loop';
 import {
   type Exec,
@@ -35,6 +36,7 @@ export interface CliEnv {
 export const USAGE = `usage:
   hector pair <server> [--name <name>] [--capabilities shell,fs] [--config <path>]
   hector runner run [--sandbox] [--config <path>]
+  hector runner format-workspace
   hector runner install [--dry-run] [--config <path>]
   hector runner uninstall [--dry-run] [--config <path>]
   hector runner status [--config <path>]
@@ -179,6 +181,11 @@ async function runnerCommand(
       home: env.home,
       log: timestamped(env.print),
     });
+    return 0;
+  }
+  if (subcommand === 'format-workspace') {
+    const file = await formatWorkspace(SANDBOX_WORKSPACE);
+    env.print(`wrote ${file}`);
     return 0;
   }
   const plan = () =>

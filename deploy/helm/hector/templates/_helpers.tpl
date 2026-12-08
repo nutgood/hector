@@ -81,6 +81,8 @@ app.kubernetes.io/component: api
 - name: HECTOR_SANDBOX_RUNTIME_CLASS
   value: {{ . | quote }}
 {{- end }}
+- name: HECTOR_SANDBOX_POOL_VOLUMES
+  value: {{ .Values.sandbox.pool.volumes | quote }}
 {{- with .Values.sandbox.browserTestOrigins }}
 - name: HECTOR_SANDBOX_BROWSER_TEST_ORIGINS
   value: {{ join "," . | quote }}

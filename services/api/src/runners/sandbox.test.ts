@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { sandboxPod, sandboxSecret } from './sandbox';
+import { formatterPod, poolVolumePvc, sandboxPod, sandboxSecret } from './sandbox';
 
 const spec = {
   namespace: 'hector-sandbox',
@@ -50,3 +50,64 @@ for (const [name, tc] of Object.entries(runtimeClasses)) {
     else expect(pod.spec).toMatchObject({ runtimeClassName: tc.want });
   });
 }
+
+test('a claimed pool volume is what the sandbox pod mounts', () => {
+  const volumesOf = (pod: ReturnType<typeof sandboxPod>): unknown => (pod.spec as { volumes: unknown }).volumes;
+  expect(volumesOf(sandboxPod(spec, runnerId, 'pool-7'))).toContainEqual({
+    name: 'workspace',
+    persistentVolumeClaim: { claimName: 'pool-7' },
+  });
+  expect(volumesOf(sandboxPod(spec, runnerId))).toContainEqual({
+    name: 'workspace',
+    persistentVolumeClaim: { claimName: `sandbox-${runnerId}` },
+  });
+});
+
+test('a pool volume carries the pool labels and the sandbox size and class', () => {
+  const volume = poolVolumePvc({ namespace: 'hector-sandbox', storageClass: 'fast' }, 'pool-7');
+  expect(volume.metadata).toMatchObject({
+    name: 'pool-7',
+    namespace: 'hector-sandbox',
+    labels: { 'app.kubernetes.io/part-of': 'hector', 'hector.io/pool': 'volume' },
+  });
+  expect(volume.spec).toMatchObject({
+    accessModes: ['ReadWriteOnce'],
+    resources: { requests: { storage: '5Gi' } },
+    storageClassName: 'fast',
+  });
+  expect(poolVolumePvc({ namespace: 'hector-sandbox', storageClass: undefined }, 'pool-7').spec).not.toHaveProperty(
+    'storageClassName',
+  );
+});
+
+for (const [name, tc] of Object.entries(runtimeClasses)) {
+  test(`formatter pod spec: ${name}`, () => {
+    const pod = formatterPod(
+      { namespace: 'hector-sandbox', image: 'sandbox:test', runtimeClassName: tc.runtimeClassName },
+      'pool-7',
+    );
+    if (tc.want === undefined) expect(pod.spec).not.toHaveProperty('runtimeClassName');
+    else expect(pod.spec).toMatchObject({ runtimeClassName: tc.want });
+  });
+}
+
+test('the formatter pod formats the volume once with sandbox restrictions and no config', () => {
+  const pod = formatterPod({ namespace: 'hector-sandbox', image: 'sandbox:test' }, 'pool-7');
+  expect(pod.metadata).toMatchObject({
+    name: 'pool-7',
+    labels: { 'app.kubernetes.io/part-of': 'hector', 'hector.io/pool': 'volume' },
+  });
+  expect(pod.metadata.labels).not.toHaveProperty('hector.io/role');
+  expect(pod.spec).toMatchObject({
+    restartPolicy: 'Never',
+    securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 },
+    volumes: [{ name: 'workspace', persistentVolumeClaim: { claimName: 'pool-7' } }],
+  });
+  expect((pod.spec as { containers: unknown[] }).containers[0]).toMatchObject({
+    image: 'sandbox:test',
+    args: ['runner', 'format-workspace'],
+    workingDir: '/workspace',
+    securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } },
+    volumeMounts: [{ name: 'workspace', mountPath: '/workspace' }],
+  });
+});

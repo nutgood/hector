@@ -3,12 +3,13 @@ import type { Db } from '@hector/db';
 import type { K8sClient, K8sObject } from '../k8s/client';
 import { revokeEgressTokens } from '../vault/egress-tokens';
 import { INTEGRATION_ID_LABEL, INTEGRATION_ROLE, INTEGRATION_USER_LABEL, ROLE_LABEL } from './integration-pods';
-import { RUNNER_ID_LABEL, SANDBOX_SELECTOR, sandboxName } from './sandbox';
+import { isPodLive, POOL_SELECTOR, RUNNER_ID_LABEL, SANDBOX_SELECTOR, sandboxName } from './sandbox';
 import { activeSandboxRunners } from './store';
 
 export const SANDBOX_IDLE_MS = 30 * 60 * 1000;
 export const INTEGRATION_IDLE_MS = 15 * 60 * 1000;
 export const REAP_INTERVAL_MS = 5 * 60 * 1000;
+export const FORMATTER_MAX_AGE_MS = 5 * 60 * 1000;
 
 export interface SandboxReaper {
   noteActivity(runnerId: string): void;
@@ -63,14 +64,23 @@ export function createSandboxReaper(opts: ReaperOptions): SandboxReaper {
       lastActivity.set(runnerId, clock.now().getTime());
     },
     async sweep() {
-      const [pods, claims] = await Promise.all([
+      const [pods, claims, formatters] = await Promise.all([
         k8s.list('pods', namespace, SANDBOX_SELECTOR),
         k8s.list('persistentvolumeclaims', namespace, SANDBOX_SELECTOR),
+        k8s.list('pods', namespace, POOL_SELECTOR),
       ]);
       const podsByRunner = new Map<string, K8sObject>();
       for (const pod of pods) {
         const runnerId = runnerIdOf(pod);
         if (runnerId !== undefined) podsByRunner.set(runnerId, pod);
+      }
+      const claimsByRunner = new Map<string, K8sObject[]>();
+      for (const claim of claims) {
+        const runnerId = runnerIdOf(claim);
+        if (runnerId === undefined) continue;
+        const list = claimsByRunner.get(runnerId);
+        if (list === undefined) claimsByRunner.set(runnerId, [claim]);
+        else list.push(claim);
       }
       const ids = [...new Set([...pods, ...claims].flatMap((object) => runnerIdOf(object) ?? []))];
       const active = await activeSandboxRunners(db, ids);
@@ -81,6 +91,9 @@ export function createSandboxReaper(opts: ReaperOptions): SandboxReaper {
         if (active.has(runnerId)) continue;
         await stop(runnerId, podsByRunner.get(runnerId));
         await k8s.delete('persistentvolumeclaims', namespace, sandboxName(runnerId));
+        for (const claim of claimsByRunner.get(runnerId) ?? []) {
+          await k8s.delete('persistentvolumeclaims', namespace, claim.metadata.name);
+        }
         lastActivity.delete(runnerId);
         orphaned.push(runnerId);
       }
@@ -92,6 +105,10 @@ export function createSandboxReaper(opts: ReaperOptions): SandboxReaper {
         await stop(runnerId, pod);
         lastActivity.delete(runnerId);
         stopped.push(runnerId);
+      }
+      for (const pod of formatters) {
+        if (isPodLive(pod) && now - createdAt(pod) < FORMATTER_MAX_AGE_MS) continue;
+        await k8s.delete('pods', namespace, pod.metadata.name);
       }
       if (stopped.length > 0 || orphaned.length > 0) logger.info({ stopped, orphaned }, 'sandbox reaper swept');
       return { stopped, orphaned };

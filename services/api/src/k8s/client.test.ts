@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInClusterK8sClient, K8sError } from './client';
 
-const seen: { method: string; path: string; auth: string | null; body: string }[] = [];
+const seen: { method: string; path: string; auth: string | null; contentType: string | null; body: string }[] = [];
 const pod = { metadata: { name: 'sandbox-1', namespace: 'ns', labels: { a: 'b' } }, status: { phase: 'Running' } };
 
 const server = Bun.serve({
@@ -16,11 +16,14 @@ const server = Bun.serve({
       method: req.method,
       path: url.pathname + url.search,
       auth: req.headers.get('authorization'),
+      contentType: req.headers.get('content-type'),
       body: await req.text(),
     });
     if (url.pathname.endsWith('/missing')) return Response.json({ reason: 'NotFound' }, { status: 404 });
     if (url.pathname.endsWith('/forbidden'))
       return Response.json({ reason: 'Forbidden', message: 'no' }, { status: 403 });
+    if (url.pathname.endsWith('/conflict'))
+      return Response.json({ reason: 'Conflict', message: 'the object has been modified' }, { status: 409 });
     if (req.method === 'GET' && url.pathname === '/api/v1/namespaces/ns/pods') return Response.json({ items: [pod] });
     return Response.json(pod, { status: req.method === 'POST' ? 201 : 200 });
   },
@@ -58,4 +61,22 @@ test('missing objects read as null or false, other failures throw K8sError', asy
   const error = await k8s.get('pods', 'ns', 'forbidden').catch((err: unknown) => err);
   expect(error).toBeInstanceOf(K8sError);
   expect(error).toMatchObject({ status: 403, reason: 'Forbidden' });
+});
+
+test('a label patch is a merge patch and a resource version conflict surfaces as 409', async () => {
+  const k8s = await client();
+  const body = { metadata: { resourceVersion: '7', labels: { a: null, b: 'c' } } };
+  expect(await k8s.patch('persistentvolumeclaims', 'ns', 'pool-1', body)).toMatchObject({
+    metadata: { name: 'sandbox-1' },
+  });
+  const call = seen.at(-1);
+  expect(call).toMatchObject({
+    method: 'PATCH',
+    path: '/api/v1/namespaces/ns/persistentvolumeclaims/pool-1',
+    contentType: 'application/merge-patch+json',
+  });
+  expect(JSON.parse(call?.body ?? '')).toEqual(body);
+  const error = await k8s.patch('persistentvolumeclaims', 'ns', 'conflict', body).catch((err: unknown) => err);
+  expect(error).toBeInstanceOf(K8sError);
+  expect(error).toMatchObject({ status: 409, reason: 'Conflict' });
 });

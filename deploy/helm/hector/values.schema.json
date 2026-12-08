@@ -206,6 +206,13 @@
         },
         "storageClass": { "type": "string" },
         "runtimeClassName": { "type": "string" },
+        "pool": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "volumes": { "type": "integer", "minimum": 0, "maximum": 100 }
+          }
+        },
         "prePull": {
           "type": "object",
           "additionalProperties": false,

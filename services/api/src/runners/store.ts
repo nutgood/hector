@@ -228,12 +228,33 @@ export async function rotateSandboxToken(db: Db, runnerId: string, token: string
   return rows.length > 0;
 }
 
-export async function deleteThreadSandboxes(db: Db, input: { ownerId: string; threadId: string }): Promise<string[]> {
+export async function findWorkspaceClaim(db: Db, runnerId: string): Promise<string | null> {
+  const rows = await db
+    .select({ workspaceClaim: runners.workspaceClaim })
+    .from(runners)
+    .where(eq(runners.id, runnerId))
+    .limit(1);
+  return rows[0]?.workspaceClaim ?? null;
+}
+
+export async function setWorkspaceClaim(db: Db, runnerId: string, claim: string): Promise<boolean> {
+  const rows = await db
+    .update(runners)
+    .set({ workspaceClaim: claim })
+    .where(and(eq(runners.id, runnerId), eq(runners.kind, 'sandbox'), isNull(runners.revokedAt)))
+    .returning({ id: runners.id });
+  return rows.length > 0;
+}
+
+export async function deleteThreadSandboxes(
+  db: Db,
+  input: { ownerId: string; threadId: string },
+): Promise<{ id: string; workspaceClaim: string | null }[]> {
   const rows = await db
     .delete(runners)
     .where(and(eq(runners.ownerId, input.ownerId), eq(runners.threadId, input.threadId), eq(runners.kind, 'sandbox')))
-    .returning({ id: runners.id });
-  return rows.map((row) => row.id);
+    .returning({ id: runners.id, workspaceClaim: runners.workspaceClaim });
+  return rows;
 }
 
 export async function activeSandboxRunners(db: Db, ids: string[]): Promise<Set<string>> {

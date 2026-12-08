@@ -9,6 +9,7 @@ export const K8sObject = z.looseObject({
     name: z.string(),
     namespace: z.string().optional(),
     labels: z.record(z.string(), z.string()).optional(),
+    resourceVersion: z.string().optional(),
     creationTimestamp: z.string().optional(),
     deletionTimestamp: z.string().optional(),
   }),
@@ -16,9 +17,18 @@ export const K8sObject = z.looseObject({
 });
 export type K8sObject = z.infer<typeof K8sObject>;
 
+export const K8sLabelPatch = z.looseObject({
+  metadata: z.looseObject({
+    labels: z.record(z.string(), z.union([z.string(), z.null()])).optional(),
+    resourceVersion: z.string().optional(),
+  }),
+});
+export type K8sLabelPatch = z.infer<typeof K8sLabelPatch>;
+
 export interface K8sClient {
   create(resource: K8sResource, namespace: string, body: K8sObject): Promise<K8sObject>;
   get(resource: K8sResource, namespace: string, name: string): Promise<K8sObject | null>;
+  patch(resource: K8sResource, namespace: string, name: string, body: K8sLabelPatch): Promise<K8sObject>;
   delete(resource: K8sResource, namespace: string, name: string): Promise<boolean>;
   list(resource: K8sResource, namespace: string, labelSelector: string): Promise<K8sObject[]>;
 }
@@ -57,7 +67,12 @@ export function createInClusterK8sClient(opts: { serviceAccountDir?: string; ser
   const server = opts.server ?? API_SERVER;
   let ca: Promise<string> | undefined;
 
-  async function call(method: string, path: string, body?: unknown): Promise<Response> {
+  async function call(
+    method: string,
+    path: string,
+    body?: unknown,
+    contentType = 'application/json',
+  ): Promise<Response> {
     ca ??= readFile(join(dir, 'ca.crt'), 'utf8');
     const token = (await readFile(join(dir, 'token'), 'utf8')).trim();
     return fetch(`${server}${path}`, {
@@ -65,7 +80,7 @@ export function createInClusterK8sClient(opts: { serviceAccountDir?: string; ser
       headers: {
         authorization: `Bearer ${token}`,
         accept: 'application/json',
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(body === undefined ? {} : { 'content-type': contentType }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       tls: { ca: await ca },
@@ -81,6 +96,12 @@ export function createInClusterK8sClient(opts: { serviceAccountDir?: string; ser
   return {
     async create(resource, namespace, body) {
       const res = await call('POST', collection(resource, namespace), body);
+      if (!res.ok) throw await k8sError(res);
+      return K8sObject.parse(await res.json());
+    },
+    async patch(resource, namespace, name, body) {
+      const path = item(resource, namespace, name);
+      const res = await call('PATCH', path, body, 'application/merge-patch+json');
       if (!res.ok) throw await k8sError(res);
       return K8sObject.parse(await res.json());
     },

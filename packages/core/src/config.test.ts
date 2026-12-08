@@ -60,6 +60,7 @@ test('minimal production config applies every default', () => {
       image: undefined,
       storageClass: undefined,
       runtimeClassName: undefined,
+      poolVolumes: 3,
       browserTestOrigins: [],
     },
     push: { vapid: undefined, expoAccessToken: undefined },
@@ -100,6 +101,7 @@ test('every value can be overridden', () => {
     HECTOR_SANDBOX_BROWSER_TEST_ORIGINS: 'http://127.0.0.1:8099',
     HECTOR_SANDBOX_STORAGE_CLASS: 'fast',
     HECTOR_SANDBOX_RUNTIME_CLASS: 'gvisor',
+    HECTOR_SANDBOX_POOL_VOLUMES: '5',
     HECTOR_INTEGRATIONS_DIR: './integrations',
     HECTOR_PROVIDERS_FILE: '/etc/hector/providers/providers.json',
   });
@@ -145,6 +147,7 @@ test('every value can be overridden', () => {
       image: 'hector-sandbox:dev',
       storageClass: 'fast',
       runtimeClassName: 'gvisor',
+      poolVolumes: 5,
       browserTestOrigins: ['http://127.0.0.1:8099'],
     },
     push: { vapid: undefined, expoAccessToken: undefined },

@@ -25,6 +25,7 @@ export const runners = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
     threadId: uuid('thread_id'),
     integrationId: uuid('integration_id').references(() => integrations.id, { onDelete: 'cascade' }),
+    workspaceClaim: text('workspace_claim'),
   },
   (t) => [
     check('runners_kind_check', sql`${t.kind} in ('personal', 'sandbox')`),

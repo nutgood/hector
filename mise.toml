@@ -148,6 +148,14 @@ if ! helm template t deploy/helm/hector --set publicUrl=https://hector.example.c
   echo "sandbox.runtimeClassName must set HECTOR_SANDBOX_RUNTIME_CLASS" >&2
   exit 1
 fi
+if ! helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true | grep -A1 HECTOR_SANDBOX_POOL_VOLUMES | grep -q '"3"'; then
+  echo "the sandbox volume pool must default to 3 volumes" >&2
+  exit 1
+fi
+if ! helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.pool.volumes=0 | grep -A1 HECTOR_SANDBOX_POOL_VOLUMES | grep -q '"0"'; then
+  echo "sandbox.pool.volumes=0 must set HECTOR_SANDBOX_POOL_VOLUMES=0" >&2
+  exit 1
+fi
 if ! helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true | grep -q 'kind: DaemonSet'; then
   echo "the pre-pull DaemonSet must render by default" >&2
   exit 1

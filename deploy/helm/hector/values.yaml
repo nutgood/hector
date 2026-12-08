@@ -86,6 +86,9 @@ sandbox:
   # keeps the sandbox image warm on every node; the pods run no sandbox code and need no runtime class
   prePull:
     enabled: true
+  # pre-formatted workspace volumes kept ready for sandbox binds; 0 disables the pool
+  pool:
+    volumes: 3
   # test-only: origins the sandbox browser may open despite the private-address guard; set only by deploy/kind
   browserTestOrigins: []
   # sandbox egress may reach the internet but never these ranges; add the cluster pod and service CIDRs when they differ

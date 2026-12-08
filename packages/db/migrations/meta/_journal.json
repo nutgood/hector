@@ -260,6 +260,13 @@
       "when": 1796767674672,
       "tag": "0036_provider_auto_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796773205088,
+      "tag": "0037_blushing_stark_industries",
+      "breakpoints": true
     }
   ]
 }

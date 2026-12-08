@@ -29,6 +29,7 @@ import { createBrokerClient } from './runners/broker-client';
 import { createIntegrationPods } from './runners/integration-pods';
 import { createSandboxReaper, REAP_INTERVAL_MS } from './runners/reaper';
 import { createSandboxManager } from './runners/sandbox';
+import { startPoolVolumeLoop, type VolumePool } from './runners/volume-pool';
 import { createWsRuntime, startServer } from './server';
 import { startEgress } from './vault/egress';
 import { createWsFanout } from './ws/fanout';
@@ -65,6 +66,7 @@ async function serve(config: Config): Promise<void> {
   const notifications = createNotifications(appUrl);
   const wsHub = createWsFanout({ hub, notifications, logger });
   await wsHub.start();
+  let volumePool: VolumePool | undefined;
   const deps: Deps = {
     config,
     logger,
@@ -94,12 +96,22 @@ async function serve(config: Config): Promise<void> {
     if (browserTestOrigins.length > 0) {
       logger.warn({ origins: browserTestOrigins }, 'sandbox browser test origins are set');
     }
+    if (config.sandbox.poolVolumes > 0) {
+      volumePool = startPoolVolumeLoop({
+        ...cluster,
+        image: config.sandbox.image,
+        storageClass: config.sandbox.storageClass,
+        target: config.sandbox.poolVolumes,
+      });
+    }
     deps.sandbox = createSandboxManager({
       ...cluster,
       image: config.sandbox.image,
       storageClass: config.sandbox.storageClass,
       serverUrl: config.brokerUrl,
       browserTestOrigins,
+      poolVolumes: config.sandbox.poolVolumes > 0,
+      onVolumeClaimed: () => volumePool?.notify(),
     });
     if (config.egressUrl !== undefined) {
       deps.integrationPods = createIntegrationPods({
@@ -145,6 +157,7 @@ async function serve(config: Config): Promise<void> {
     clearInterval(sweepTimer);
     clearInterval(embeddingTimer);
     clearInterval(refreshTimer);
+    volumePool?.stop();
     providersConfig.stop();
     scheduler.stop();
     void (async () => {

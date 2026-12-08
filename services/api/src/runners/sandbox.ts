@@ -8,17 +8,26 @@ import {
   createSandboxRunner,
   deleteThreadSandboxes,
   findThreadSandbox,
+  findWorkspaceClaim,
   rotateSandboxToken,
   SANDBOX_CAPABILITIES,
   SANDBOX_WORKSPACE,
+  setWorkspaceClaim,
 } from './store';
 
 export const SANDBOX_UID = 10001;
 export const RUNNER_ID_LABEL = 'hector.io/runner-id';
 export const SANDBOX_SELECTOR = `app.kubernetes.io/part-of=hector,${RUNNER_ID_LABEL}`;
+export const POOL_LABEL = 'hector.io/pool';
+export const POOL_VOLUME = 'volume';
+export const POOL_STATE_LABEL = 'hector.io/pool-state';
+export const POOL_READY = 'ready';
+export const POOL_SELECTOR = `app.kubernetes.io/part-of=hector,${POOL_LABEL}=${POOL_VOLUME}`;
+export const POOL_READY_SELECTOR = `${POOL_SELECTOR},${POOL_STATE_LABEL}=${POOL_READY}`;
 const CONFIG_DIR = '/etc/hector';
 const CONFIG_FILE = 'runner.json';
 export const SANDBOX_BROWSER = '/usr/local/bin/chrome-headless-shell';
+export const SANDBOX_STORAGE = '5Gi';
 const FAILED_PHASES = new Set(['Failed', 'Succeeded']);
 
 export interface SandboxSpec {
@@ -45,13 +54,19 @@ export interface SandboxManagerOptions extends SandboxSpec {
   logger: Logger;
   connectTimeoutMs?: number;
   pollMs?: number;
+  poolVolumes?: boolean;
+  onVolumeClaimed?(): void;
 }
 
 export function sandboxName(runnerId: string): string {
   return `sandbox-${runnerId}`;
 }
 
-function labels(runnerId: string): Record<string, string> {
+export function poolVolumeName(): string {
+  return `pool-${crypto.randomUUID()}`;
+}
+
+export function sandboxLabels(runnerId: string): Record<string, string> {
   return {
     'app.kubernetes.io/part-of': 'hector',
     'app.kubernetes.io/component': 'sandbox',
@@ -60,7 +75,7 @@ function labels(runnerId: string): Record<string, string> {
 }
 
 function metadata(spec: Pick<SandboxSpec, 'namespace'>, runnerId: string) {
-  return { name: sandboxName(runnerId), namespace: spec.namespace, labels: labels(runnerId) };
+  return { name: sandboxName(runnerId), namespace: spec.namespace, labels: sandboxLabels(runnerId) };
 }
 
 export function sandboxSecret(spec: SandboxSpec, runnerId: string, token: string): K8sObject {
@@ -75,7 +90,7 @@ export function sandboxSecret(spec: SandboxSpec, runnerId: string, token: string
       ...(spec.browserTestOrigins?.length ? { trustedOrigins: [...spec.browserTestOrigins] } : {}),
     },
   };
-  return runnerConfigSecret(spec, runnerId, labels(runnerId), stringifyRunnerConfig(config));
+  return runnerConfigSecret(spec, runnerId, sandboxLabels(runnerId), stringifyRunnerConfig(config));
 }
 
 export function sandboxPvc(spec: SandboxSpec, runnerId: string): K8sObject {
@@ -85,7 +100,24 @@ export function sandboxPvc(spec: SandboxSpec, runnerId: string): K8sObject {
     metadata: metadata(spec, runnerId),
     spec: {
       accessModes: ['ReadWriteOnce'],
-      resources: { requests: { storage: '5Gi' } },
+      resources: { requests: { storage: SANDBOX_STORAGE } },
+      ...(spec.storageClass === undefined ? {} : { storageClassName: spec.storageClass }),
+    },
+  };
+}
+
+export function poolVolumePvc(spec: Pick<SandboxSpec, 'namespace' | 'storageClass'>, name: string): K8sObject {
+  return {
+    apiVersion: 'v1',
+    kind: 'PersistentVolumeClaim',
+    metadata: {
+      name,
+      namespace: spec.namespace,
+      labels: { 'app.kubernetes.io/part-of': 'hector', [POOL_LABEL]: POOL_VOLUME },
+    },
+    spec: {
+      accessModes: ['ReadWriteOnce'],
+      resources: { requests: { storage: SANDBOX_STORAGE } },
       ...(spec.storageClass === undefined ? {} : { storageClassName: spec.storageClass }),
     },
   };
@@ -98,6 +130,20 @@ export interface RunnerPodShape {
   extraVolumes?: Record<string, unknown>[];
   resources: { requests: Record<string, string>; limits: Record<string, string> };
 }
+
+export const SANDBOX_POD_SECURITY_CONTEXT = {
+  runAsNonRoot: true,
+  runAsUser: SANDBOX_UID,
+  runAsGroup: SANDBOX_UID,
+  fsGroup: SANDBOX_UID,
+  seccompProfile: { type: 'RuntimeDefault' },
+};
+
+export const SANDBOX_CONTAINER_SECURITY_CONTEXT = {
+  allowPrivilegeEscalation: false,
+  readOnlyRootFilesystem: true,
+  capabilities: { drop: ['ALL'] },
+};
 
 export function runnerPod(
   spec: Pick<SandboxSpec, 'namespace' | 'image' | 'runtimeClassName'>,
@@ -115,13 +161,7 @@ export function runnerPod(
       restartPolicy: 'Always',
       terminationGracePeriodSeconds: 10,
       ...(spec.runtimeClassName ? { runtimeClassName: spec.runtimeClassName } : {}),
-      securityContext: {
-        runAsNonRoot: true,
-        runAsUser: SANDBOX_UID,
-        runAsGroup: SANDBOX_UID,
-        fsGroup: SANDBOX_UID,
-        seccompProfile: { type: 'RuntimeDefault' },
-      },
+      securityContext: SANDBOX_POD_SECURITY_CONTEXT,
       containers: [
         {
           name: 'runner',
@@ -130,11 +170,7 @@ export function runnerPod(
           args: ['runner', 'run', '--sandbox', '--config', `${CONFIG_DIR}/${CONFIG_FILE}`],
           workingDir: SANDBOX_WORKSPACE,
           env: [{ name: 'HOME', value: SANDBOX_WORKSPACE }],
-          securityContext: {
-            allowPrivilegeEscalation: false,
-            readOnlyRootFilesystem: true,
-            capabilities: { drop: ['ALL'] },
-          },
+          securityContext: SANDBOX_CONTAINER_SECURITY_CONTEXT,
           resources: shape.resources,
           volumeMounts: [
             { name: 'workspace', mountPath: SANDBOX_WORKSPACE },
@@ -157,12 +193,69 @@ export function runnerPod(
   } satisfies K8sObject;
 }
 
-export function sandboxPod(spec: SandboxSpec, runnerId: string): K8sObject {
+export function sandboxPod(spec: SandboxSpec, runnerId: string, workspaceClaim?: string | null): K8sObject {
   return runnerPod(spec, runnerId, {
-    labels: labels(runnerId),
-    workspace: { persistentVolumeClaim: { claimName: sandboxName(runnerId) } },
+    labels: sandboxLabels(runnerId),
+    workspace: { persistentVolumeClaim: { claimName: workspaceClaim ?? sandboxName(runnerId) } },
     resources: { requests: { cpu: '100m', memory: '256Mi' }, limits: { cpu: '2', memory: '2Gi' } },
   });
+}
+
+export function formatterPod(
+  spec: Pick<SandboxSpec, 'namespace' | 'image' | 'runtimeClassName'>,
+  name: string,
+): K8sObject {
+  return {
+    apiVersion: 'v1',
+    kind: 'Pod',
+    metadata: {
+      name,
+      namespace: spec.namespace,
+      labels: { 'app.kubernetes.io/part-of': 'hector', [POOL_LABEL]: POOL_VOLUME },
+    },
+    spec: {
+      enableServiceLinks: false,
+      automountServiceAccountToken: false,
+      restartPolicy: 'Never',
+      terminationGracePeriodSeconds: 10,
+      ...(spec.runtimeClassName ? { runtimeClassName: spec.runtimeClassName } : {}),
+      securityContext: SANDBOX_POD_SECURITY_CONTEXT,
+      containers: [
+        {
+          name: 'formatter',
+          image: spec.image,
+          imagePullPolicy: 'IfNotPresent',
+          args: ['runner', 'format-workspace'],
+          workingDir: SANDBOX_WORKSPACE,
+          securityContext: SANDBOX_CONTAINER_SECURITY_CONTEXT,
+          resources: { requests: { cpu: '50m', memory: '64Mi' }, limits: { cpu: '1', memory: '256Mi' } },
+          volumeMounts: [{ name: 'workspace', mountPath: SANDBOX_WORKSPACE }],
+        },
+      ],
+      volumes: [{ name: 'workspace', persistentVolumeClaim: { claimName: name } }],
+    },
+  } satisfies K8sObject;
+}
+
+export async function claimPoolVolume(k8s: K8sClient, namespace: string, runnerId: string): Promise<string | null> {
+  const ready = await k8s.list('persistentvolumeclaims', namespace, POOL_READY_SELECTOR);
+  for (const volume of ready) {
+    const resourceVersion = volume.metadata.resourceVersion;
+    const name = volume.metadata.name;
+    if (resourceVersion === undefined) continue;
+    try {
+      await k8s.patch('persistentvolumeclaims', namespace, name, {
+        metadata: {
+          resourceVersion,
+          labels: { ...sandboxLabels(runnerId), [POOL_STATE_LABEL]: null },
+        },
+      });
+      return name;
+    } catch (err) {
+      if (!isK8sConflict(err)) throw err;
+    }
+  }
+  return null;
 }
 
 export function runnerConfigSecret(
@@ -225,14 +318,14 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
   const pollMs = opts.pollMs ?? 1000;
   const inFlight = new Map<string, Promise<void>>();
 
-  async function launch(runnerId: string, token: string): Promise<void> {
+  async function launch(runnerId: string, token: string, workspaceClaim: string | null): Promise<void> {
     const name = sandboxName(runnerId);
     await k8s.delete('secrets', namespace, name);
     await k8s.create('secrets', namespace, sandboxSecret(opts, runnerId, token));
-    if ((await k8s.get('persistentvolumeclaims', namespace, name)) === null) {
+    if (workspaceClaim === null && (await k8s.get('persistentvolumeclaims', namespace, name)) === null) {
       await ignoreConflict(k8s.create('persistentvolumeclaims', namespace, sandboxPvc(opts, runnerId)));
     }
-    await ignoreConflict(k8s.create('pods', namespace, sandboxPod(opts, runnerId)));
+    await ignoreConflict(k8s.create('pods', namespace, sandboxPod(opts, runnerId, workspaceClaim)));
   }
 
   const timing = { timeoutMs: connectTimeoutMs, pollMs };
@@ -252,7 +345,7 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     }
     const token = generateToken('runner');
     if (!(await rotateSandboxToken(db, runnerId, token))) throw new HttpError(404, 'not_found', 'Runner not found');
-    await launch(runnerId, token);
+    await launch(runnerId, token, await findWorkspaceClaim(db, runnerId));
     logger.info({ runnerId }, 'sandbox pod created');
     return true;
   }
@@ -296,9 +389,9 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     await k8s.delete('secrets', namespace, name);
   }
 
-  async function removeResources(runnerId: string): Promise<void> {
+  async function removeResources(runnerId: string, workspaceClaim: string | null): Promise<void> {
     await stopPod(runnerId);
-    await k8s.delete('persistentvolumeclaims', namespace, sandboxName(runnerId));
+    await k8s.delete('persistentvolumeclaims', namespace, workspaceClaim ?? sandboxName(runnerId));
   }
 
   return {
@@ -307,15 +400,28 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
       if (existing !== null) return existing;
       const token = generateToken('runner');
       const runnerId = await createSandboxRunner(db, { ownerId, threadId, token, now: clock.now() });
+      let workspaceClaim: string | null = null;
+      if (opts.poolVolumes === true) {
+        workspaceClaim = await claimPoolVolume(k8s, namespace, runnerId).catch((err: unknown) => {
+          logger.warn({ err, runnerId }, 'sandbox volume pool claim failed; using a fresh volume');
+          return null;
+        });
+        if (workspaceClaim !== null && !(await setWorkspaceClaim(db, runnerId, workspaceClaim))) {
+          await k8s.delete('persistentvolumeclaims', namespace, workspaceClaim);
+          workspaceClaim = null;
+        } else if (workspaceClaim !== null) {
+          opts.onVolumeClaimed?.();
+        }
+      }
       try {
-        await launch(runnerId, token);
+        await launch(runnerId, token, workspaceClaim);
       } catch (err) {
         logger.error({ err, runnerId }, 'sandbox creation failed');
         await deleteThreadSandboxes(db, { ownerId, threadId });
-        await removeResources(runnerId).catch(() => undefined);
+        await removeResources(runnerId, workspaceClaim).catch(() => undefined);
         throw unavailable();
       }
-      logger.info({ runnerId, threadId }, 'sandbox created');
+      logger.info({ runnerId, threadId, poolVolume: workspaceClaim !== null }, 'sandbox created');
       coldStartedAt.set(runnerId, clock.now().getTime());
       return runnerId;
     },
@@ -328,14 +434,14 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
       await pending;
     },
     async destroyForThread({ ownerId, threadId }) {
-      const ids = await deleteThreadSandboxes(db, { ownerId, threadId });
-      for (const runnerId of ids) {
-        coldStartedAt.delete(runnerId);
+      const deleted = await deleteThreadSandboxes(db, { ownerId, threadId });
+      for (const { id, workspaceClaim } of deleted) {
+        coldStartedAt.delete(id);
         try {
-          await removeResources(runnerId);
-          logger.info({ runnerId, threadId }, 'sandbox deleted');
+          await removeResources(id, workspaceClaim);
+          logger.info({ runnerId: id, threadId }, 'sandbox deleted');
         } catch (err) {
-          logger.warn({ err, runnerId }, 'sandbox resources could not be deleted; the reaper will retry');
+          logger.warn({ err, runnerId: id }, 'sandbox resources could not be deleted; the reaper will retry');
         }
       }
     },
