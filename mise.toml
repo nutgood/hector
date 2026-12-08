@@ -54,7 +54,7 @@ depends = ["dev:infra:up"]
 run = "bun test $(find packages services -name '*.itest.ts' -not -path '*/node_modules/*' | sed 's|^|./|')"
 
 [tasks."dev:infra:up"]
-run = "docker compose up -d --wait"
+run = "docker compose up -d --wait --no-recreate"
 
 [tasks."dev:infra:down"]
 run = '''
