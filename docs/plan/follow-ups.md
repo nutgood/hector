@@ -27,4 +27,4 @@
 | V-06 review | M4.5 fixes | kind smoke step 16 (sandbox headless browser) broken since the M3.5 URL guard blocks its `127.0.0.1` page; needs a test-only browser trusted-origin setting for sandbox runners (Helm value off by default). Non-secret `fields` (e.g. usernames) are still redacted from tool results. |
 | V-06 review | later | the Fastmail app-password link is unverified; the `hector-egress.ts`/`hector-mcp.ts` helper copies in catalog entries are kept in sync by hand; pre-migration egress tokens aren't revocable by integration id (expire within 24 h). |
 | P5-01 review | P5-02 | `inbox_items_kind_check` lacks `pursuit`; the scheduler must not claim while `pursuitsPaused`. |
-| P5-01 review | P5-03 | `pursuit_start` must take the parent from the server-side Pursuit context (RLS doesn't check `parent_id` ownership). |
+| P5-03 review | P5-02 | reconcile `queuePursuit` (P5-03's `pursuits/queue.ts`); set `pursuitId`/`itemKind: 'pursuit'` on Pursuit turns; per-day counts `created_at` (a Pursuit stopped while queued still uses the day's budget); count+insert has no lock. |
