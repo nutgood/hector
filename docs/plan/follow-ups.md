@@ -11,3 +11,4 @@
 | I-01 review | B-01 | takeover approvals must post blocker inbox items too (reuse `inbox/approvals.ts`). |
 | M3 fix | later | revoking a runner doesn't drop its socket until the broker's next rpc or 60 s last-seen check; the revoke route could tell the broker to disconnect. `GET /v1/models` through a runner only lists the first matching server's models. |
 | I-02 review | later | stopping the scheduler only clears the timer; a run cut off by pod exit is recovered by the 30-min sweep without a failure item. `splitModelId`/`chainFromSettings` live in `routes/models` but are used by `chat/engine.ts` and `inbox/job-run.ts`. |
+| I-03 review | I-05 | the heartbeat job appears in `GET /jobs` with schedule "heartbeat" and can't be edited there; hide or label it on the Jobs screen. |
