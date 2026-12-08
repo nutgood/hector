@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "jobs_one_heartbeat_per_user" ON "jobs" USING btree ("user_id") WHERE "jobs"."kind" = 'heartbeat';

@@ -1,5 +1,5 @@
 import { HttpError } from '@hector/core';
-import { asc, eq, inboxItems, jobs, type Tx, users } from '@hector/db';
+import { asc, eq, inboxItems, jobs, sql, type Tx, users } from '@hector/db';
 import { type Job, type JobCreate, JobKind, type JobPatch } from '@hector/protocol';
 import { describeSchedule, nextFire, validateSchedule } from './schedule';
 import { notificationSettingsFrom } from './settings';
@@ -8,6 +8,7 @@ type JobRow = typeof jobs.$inferSelect;
 type JobTiming = Pick<JobRow, 'kind' | 'schedule' | 'timezone' | 'everyMinutes' | 'enabled'>;
 
 const MINUTE_MS = 60 * 1000;
+export const HEARTBEAT_TITLE = 'Heartbeat';
 const CRON_ONLY_FIELDS = ['prompt', 'schedule', 'timezone'] as const;
 const WATCH_ONLY_FIELDS = ['url', 'condition', 'everyMinutes'] as const;
 const TIMING_FIELDS = ['schedule', 'timezone', 'enabled', 'everyMinutes'] as const;
@@ -123,9 +124,15 @@ export async function patchJob(tx: Tx, id: string, patch: JobPatch, now: Date): 
     assertSchedule(merged.schedule ?? '', merged.timezone, now);
   }
   const retimed = TIMING_FIELDS.some((field) => patch[field] !== undefined);
+  const retargeted = patch.url !== undefined || patch.condition !== undefined;
   const rows = await tx
     .update(jobs)
-    .set({ ...changes, updatedAt: now, ...(retimed ? { nextRunAt: nextRunFor(merged, now) } : {}) })
+    .set({
+      ...changes,
+      updatedAt: now,
+      ...(retimed ? { nextRunAt: nextRunFor(merged, now) } : {}),
+      ...(retargeted ? { lastHash: null } : {}),
+    })
     .where(eq(jobs.id, id))
     .returning();
   const updated = rows[0];
@@ -155,4 +162,27 @@ export async function postJobConfirmation(tx: Tx, userId: string, job: Job, thre
     threadId,
     priority: 'normal',
   });
+}
+
+export function heartbeatJobValues(userId: string, hours: number, now: Date): typeof jobs.$inferInsert {
+  const timing = {
+    kind: 'heartbeat',
+    schedule: null,
+    timezone: 'UTC',
+    everyMinutes: hours > 0 ? hours * 60 : null,
+    enabled: hours > 0,
+  };
+  return { userId, title: HEARTBEAT_TITLE, silent: true, ...timing, nextRunAt: nextRunFor(timing, now) };
+}
+
+export async function syncHeartbeat(tx: Tx, userId: string, hours: number, now: Date): Promise<void> {
+  const values = heartbeatJobValues(userId, hours, now);
+  await tx
+    .insert(jobs)
+    .values(values)
+    .onConflictDoUpdate({
+      target: jobs.userId,
+      targetWhere: sql`${jobs.kind} = 'heartbeat'`,
+      set: { enabled: values.enabled, everyMinutes: values.everyMinutes, nextRunAt: values.nextRunAt, updatedAt: now },
+    });
 }

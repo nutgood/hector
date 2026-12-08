@@ -1,8 +1,11 @@
 import { and, asc, eq, inArray, isNull, jobs, lt, lte, users } from '@hector/db';
 import { JobKind, Role } from '@hector/protocol';
 import type { Deps } from '../deps';
+import { runHeartbeatJob } from './heartbeat';
 import { runCronJob } from './job-run';
-import { nextRunFor } from './jobs';
+import { heartbeatJobValues, nextRunFor } from './jobs';
+import { notificationSettingsFrom } from './settings';
+import { runWatchJob } from './watch-run';
 
 const STALE_RUN_MS = 30 * 60 * 1000;
 const DEFAULT_INTERVAL_MS = 15 * 1000;
@@ -13,7 +16,7 @@ export type ClaimedJob = typeof jobs.$inferSelect & { role: Role; claimedAt: Dat
 export type JobRunner = (deps: Deps, job: ClaimedJob) => Promise<void>;
 export type JobRunners = Partial<Record<JobKind, JobRunner>>;
 
-export const defaultJobRunners: JobRunners = { cron: runCronJob };
+export const defaultJobRunners: JobRunners = { cron: runCronJob, watch: runWatchJob, heartbeat: runHeartbeatJob };
 
 export interface SchedulerOptions {
   intervalMs?: number;
@@ -33,6 +36,24 @@ export async function sweepStaleJobs(deps: Deps): Promise<number> {
     .where(lt(jobs.runningSince, cutoff))
     .returning({ id: jobs.id });
   return rows.length;
+}
+
+export async function ensureHeartbeatJobs(deps: Deps): Promise<number> {
+  const missing = await deps.db.auth
+    .select({ id: users.id, settings: users.settings })
+    .from(users)
+    .leftJoin(jobs, and(eq(jobs.userId, users.id), eq(jobs.kind, 'heartbeat')))
+    .where(and(eq(users.status, 'active'), isNull(jobs.id)));
+  if (missing.length === 0) return 0;
+  const now = deps.clock.now();
+  const created = await deps.db.auth
+    .insert(jobs)
+    .values(
+      missing.map((user) => heartbeatJobValues(user.id, notificationSettingsFrom(user.settings).heartbeatHours, now)),
+    )
+    .onConflictDoNothing()
+    .returning({ id: jobs.id });
+  return created.length;
 }
 
 export async function claimDueJobs(deps: Deps, kinds: JobKind[], limit: number): Promise<ClaimedJob[]> {
@@ -94,6 +115,7 @@ export function createScheduler(deps: Deps, options: SchedulerOptions = {}): Sch
   return {
     async tick() {
       await sweepStaleJobs(deps);
+      if (runners.heartbeat !== undefined) await ensureHeartbeatJobs(deps);
       const claimed = await claimDueJobs(deps, kinds, concurrency - running);
       running += claimed.length;
       await Promise.all(

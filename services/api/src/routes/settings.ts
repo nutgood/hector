@@ -15,6 +15,7 @@ import { requireAdmin, requireSession } from '../auth/require-session';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
+import { syncHeartbeat } from '../inbox/jobs';
 import { mergeNotificationSettings, notificationSettingsFrom } from '../inbox/settings';
 import { clearEmbeddings } from '../memory/embed-sweep';
 import { defineRoutes } from '../openapi/route-spec';
@@ -206,7 +207,12 @@ export function settingsRoutes(deps: Deps): Hono<AppEnv> {
       const next = { ...current };
       if (body.bypassApprovals !== undefined) next.bypassApprovals = body.bypassApprovals;
       if (body.notifications !== undefined) {
-        next.notifications = mergeNotificationSettings(notificationSettingsFrom(current), body.notifications);
+        const previous = notificationSettingsFrom(current);
+        const notifications = mergeNotificationSettings(previous, body.notifications);
+        next.notifications = notifications;
+        if (notifications.heartbeatHours !== previous.heartbeatHours) {
+          await syncHeartbeat(tx, auth.userId, notifications.heartbeatHours, deps.clock.now());
+        }
       }
       await tx.update(users).set({ settings: next }).where(eq(users.id, auth.userId));
       return next;

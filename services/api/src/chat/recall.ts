@@ -5,7 +5,7 @@ import type { UserContext } from '../http/env';
 import { queryEmbedding } from '../memory/embed-sweep';
 import { getFile, searchMemory } from '../memory/store';
 
-const always: { scope: MemoryScope; path: string }[] = [
+export const alwaysLoadedFiles: { scope: MemoryScope; path: string }[] = [
   { scope: 'personal', path: 'about.md' },
   { scope: 'personal', path: 'preferences.md' },
   { scope: 'household', path: 'about.md' },
@@ -15,12 +15,14 @@ export async function buildSystemPrompt(deps: Deps, auth: UserContext, query: st
   const embedding = await queryEmbedding(deps, query);
   return withUser(deps.db.app, auth, async (tx) => {
     const files = [];
-    for (const loc of always) {
+    for (const loc of alwaysLoadedFiles) {
       const file = await getFile(tx, { ...loc, userId: auth.userId }, deps.clock.now());
       files.push(`[${loc.scope}/${loc.path}]\n${file.content.slice(0, 2000)}`);
     }
     const notes = query.trim() === '' ? [] : await searchMemory(tx, query, 6, embedding);
-    const relevant = notes.filter((note) => !always.some((loc) => loc.scope === note.scope && loc.path === note.path));
+    const relevant = notes.filter(
+      (note) => !alwaysLoadedFiles.some((loc) => loc.scope === note.scope && loc.path === note.path),
+    );
     return [
       'You are Hector, a helpful personal assistant.',
       '# Memory',

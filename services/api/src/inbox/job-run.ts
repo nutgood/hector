@@ -7,12 +7,16 @@ import {
   markTurnCrashed,
   runTurn,
   type TurnOutcome,
+  type TurnTools,
   usableChain,
 } from '../chat/engine';
 import { loadProviderConfigs } from '../chat/providers';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { chainFromSettings } from '../routes/models';
+import { loadToolSettings } from '../settings/instance';
+import { backgroundTools } from '../tools/jobs';
+import { memoryTools } from '../tools/memory';
 import type { BackgroundTurn } from '../tools/registry';
 import type { ClaimedJob } from './scheduler';
 
@@ -51,13 +55,33 @@ async function startJobThread(deps: Deps, user: UserContext, job: ClaimedJob, pr
   });
 }
 
-async function runJobTurn(
+export interface JobTurn {
+  prompt: string;
+  query: string;
+  loadTools(settings: Record<string, unknown>): Promise<TurnTools>;
+}
+
+export interface JobTurnResult {
+  threadId: string;
+  outcome: TurnOutcome | null;
+}
+
+export function jobUser(job: ClaimedJob): UserContext {
+  return { userId: job.userId, role: job.role };
+}
+
+export async function scopedTools(
   deps: Deps,
   user: UserContext,
-  prompt: string,
-  started: JobThread,
-  background: BackgroundTurn,
-): Promise<TurnOutcome> {
+  names: string[],
+  background: BackgroundTurn | null,
+): Promise<TurnTools> {
+  const { toolPolicy } = await loadToolSettings(deps, user);
+  const definitions = [...memoryTools, ...backgroundTools].filter((tool) => names.includes(tool.spec.name));
+  return { definitions, toolPolicy, bypassApprovals: false, background };
+}
+
+async function runJobTurn(deps: Deps, user: UserContext, started: JobThread, turn: JobTurn): Promise<TurnOutcome> {
   const providers = await loadProviderConfigs(deps, user);
   const chain = usableChain(buildChain(null, chainFromSettings(started.settings)), providers);
   const args = { threadId: started.threadId, assistantId: started.assistantId, setTitle: null };
@@ -66,26 +90,36 @@ async function runJobTurn(
     await finalizeTurn(deps, user, args, outcome);
     return outcome;
   }
-  const tools = await loadTurnTools(deps, user, {
-    runner: { runnerId: null, cwd: null },
-    bypassApprovals: started.settings.bypassApprovals === true,
-    background,
-  });
   return runTurn({
     deps,
     auth: user,
     ...args,
     chain,
     providers,
-    history: [{ role: 'user', content: prompt, attachments: [] }],
-    query: prompt,
+    history: [{ role: 'user', content: turn.prompt, attachments: [] }],
+    query: turn.query,
     signal: new AbortController().signal,
     emit: () => undefined,
-    tools,
+    tools: await turn.loadTools(started.settings),
   });
 }
 
-function finalText(outcome: TurnOutcome): string {
+export async function runBackgroundTurn(deps: Deps, job: ClaimedJob, turn: JobTurn): Promise<JobTurnResult> {
+  const user = jobUser(job);
+  const started = await startJobThread(deps, user, job, turn.prompt);
+  try {
+    return { threadId: started.threadId, outcome: await runJobTurn(deps, user, started, turn) };
+  } catch (err) {
+    await markTurnCrashed({ deps, auth: user, threadId: started.threadId, assistantId: started.assistantId, err });
+    return { threadId: started.threadId, outcome: null };
+  }
+}
+
+export async function discardThread(deps: Deps, user: UserContext, threadId: string): Promise<void> {
+  await withUser(deps.db.app, user, (tx) => tx.delete(threads).where(eq(threads.id, threadId)));
+}
+
+export function finalText(outcome: TurnOutcome): string {
   const parts = outcome.parts ?? [];
   let tail = '';
   for (const part of parts) {
@@ -118,15 +152,18 @@ async function postJobResult(
 }
 
 export async function runCronJob(deps: Deps, job: ClaimedJob): Promise<void> {
-  const user: UserContext = { userId: job.userId, role: job.role };
+  const user = jobUser(job);
   const prompt = job.prompt ?? job.title;
-  const started = await startJobThread(deps, user, job, prompt);
   const background: BackgroundTurn = { itemKind: 'job', jobId: job.id, posted: 0 };
-  let outcome: TurnOutcome | null = null;
-  try {
-    outcome = await runJobTurn(deps, user, prompt, started, background);
-  } catch (err) {
-    await markTurnCrashed({ deps, auth: user, threadId: started.threadId, assistantId: started.assistantId, err });
-  }
-  await postJobResult(deps, user, job, started.threadId, outcome);
+  const { threadId, outcome } = await runBackgroundTurn(deps, job, {
+    prompt,
+    query: prompt,
+    loadTools: (settings) =>
+      loadTurnTools(deps, user, {
+        runner: { runnerId: null, cwd: null },
+        bypassApprovals: settings.bypassApprovals === true,
+        background,
+      }),
+  });
+  await postJobResult(deps, user, job, threadId, outcome);
 }

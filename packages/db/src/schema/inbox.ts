@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { devices } from './auth';
@@ -44,6 +45,7 @@ export const jobs = pgTable(
   (t) => [
     index('jobs_user_id_idx').on(t.userId),
     index('jobs_due_idx').on(t.nextRunAt).where(sql`${t.enabled}`),
+    uniqueIndex('jobs_one_heartbeat_per_user').on(t.userId).where(sql`${t.kind} = 'heartbeat'`),
     check('jobs_kind_check', sql`${t.kind} in ('cron', 'watch', 'heartbeat')`),
     check('jobs_every_minutes_check', sql`${t.everyMinutes} is null or ${t.everyMinutes} >= 15`),
   ],
