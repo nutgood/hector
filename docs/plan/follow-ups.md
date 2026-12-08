@@ -12,3 +12,6 @@
 | M3 fix | later | revoking a runner doesn't drop its socket until the broker's next rpc or 60 s last-seen check; the revoke route could tell the broker to disconnect. `GET /v1/models` through a runner only lists the first matching server's models. |
 | I-02 review | later | stopping the scheduler only clears the timer; a run cut off by pod exit is recovered by the 30-min sweep without a failure item. `splitModelId`/`chainFromSettings` live in `routes/models` but are used by `chat/engine.ts` and `inbox/job-run.ts`. |
 | I-03 review | I-05 | the heartbeat job appears in `GET /jobs` with schedule "heartbeat" and can't be edited there; hide or label it on the Jobs screen. |
+| B-01 review | release | the compiled `hector` binary doesn't bundle `@playwright/mcp`; ship it next to the binary (run with `BUN_BE_BUN=1`). No `hector runner browser enable` yet: users set `browser.enabled` in `runner.json`. |
+| B-01 review | B-03 | `browser_take_screenshot` images reach the model as "[image content omitted]"; pass the image through for the tool-row thumbnail. |
+| B-01 review | B-04 | sandbox Chromium may need `--no-sandbox` and a writable tmp on the read-only root fs. |
