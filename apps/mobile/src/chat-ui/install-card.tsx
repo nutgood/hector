@@ -1,9 +1,15 @@
-import type { ApprovalStatus, IntegrationInstallPayload, IntegrationPermissions } from '@hector/protocol';
+import type { ApprovalStatus, IntegrationInstallPayload, IntegrationInstallState } from '@hector/protocol';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
-import { installIntegration, listIntegrations, listIntegrationVersions } from '../integrations-api';
-import { addedText, permissionView, resolvedInstallLabel, summaryDetails } from '../integrations-ui/integration-format';
+import { installIntegration, listIntegrations } from '../integrations-api';
+import {
+  addedNames,
+  payloadPermissions,
+  permissionView,
+  releasePermissions,
+  resolvedInstallLabel,
+} from '../integrations-ui/integration-format';
 import { PermissionList } from '../integrations-ui/permission-list';
 import { Badge, Button, StatusDot, Text, useIsWide, useTheme } from '../ui';
 import { clockTime, errorText } from './format';
@@ -17,27 +23,18 @@ export interface InstallCardProps {
   onSettled: (status: ApprovalStatus) => void;
 }
 
-interface Installed {
-  version: string;
-  permissions: IntegrationPermissions | null;
-}
-
-function useInstalled(name: string): Installed | null {
-  const [installed, setInstalled] = useState<Installed | null>(null);
+function useInstalled(name: string): IntegrationInstallState | null {
+  const [installed, setInstalled] = useState<IntegrationInstallState | null>(null);
   useEffect(() => {
     let live = true;
-    (async () => {
-      const current = (await listIntegrations(api)).find((item) => item.name === name)?.installed ?? null;
-      if (current === null || !live) {
-        return;
-      }
-      setInstalled({ version: current.version, permissions: null });
-      const versions = await listIntegrationVersions(api, name);
-      const match = versions.find((entry) => entry.id === current.versionId);
-      if (live && match !== undefined) {
-        setInstalled({ version: current.version, permissions: match.permissions });
-      }
-    })().catch(() => undefined);
+    listIntegrations(api).then(
+      (items) => {
+        if (live) {
+          setInstalled(items.find((item) => item.name === name && item.source !== 'catalog')?.installed ?? null);
+        }
+      },
+      () => undefined,
+    );
     return () => {
       live = false;
     };
@@ -90,9 +87,8 @@ function PendingInstall({ request, cancelling, onCancel, onSettled }: InstallCar
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const installed = useInstalled(request.name);
-  const details = summaryDetails(request.summary);
-  const view = permissionView(request.permissions, installed?.permissions ?? null, details);
-  const added = addedText(view);
+  const view = permissionView(payloadPermissions(request), installed === null ? null : releasePermissions(installed));
+  const added = addedNames(view);
   const update = installed !== null;
   const busy = installing || cancelling;
   const context = update
@@ -137,9 +133,9 @@ function PendingInstall({ request, cancelling, onCancel, onSettled }: InstallCar
             <Badge label="tier 4" />
           </View>
           <Text variant="heading">{`Install ${request.name} ${request.version}?`}</Text>
-          {details.description.length > 0 ? (
+          {request.description.length > 0 ? (
             <Text variant="small" tone="ink2">
-              {details.description}
+              {request.description}
             </Text>
           ) : null}
           <Text variant="meta" tone={update && request.addsPermissions ? 'accent' : 'ink3'}>

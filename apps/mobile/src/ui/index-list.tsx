@@ -14,6 +14,7 @@ export interface IndexRowProps {
   monoDescription?: boolean;
   monoTitle?: boolean;
   detail?: string;
+  note?: string;
   meta?: string;
   metaWidth?: number;
   leading?: ReactNode;
@@ -33,6 +34,7 @@ export function IndexRow({
   monoDescription = false,
   monoTitle = false,
   detail,
+  note,
   meta,
   metaWidth,
   leading,
@@ -80,6 +82,11 @@ export function IndexRow({
             {detail}
           </Text>
         ) : null}
+        {note !== undefined ? (
+          <Text variant="meta" tone="accent" numberOfLines={2} style={{ marginTop: space.xxs }}>
+            {note}
+          </Text>
+        ) : null}
       </View>
       {meta !== undefined ? (
         <Text
@@ -97,7 +104,7 @@ export function IndexRow({
 
   const rowStyle: StyleProp<ViewStyle> = {
     flexDirection: 'row',
-    alignItems: prominent || detail !== undefined ? 'flex-start' : 'center',
+    alignItems: prominent || detail !== undefined || note !== undefined ? 'flex-start' : 'center',
     gap: space.md,
     minHeight: layout.rowMinHeight,
     paddingHorizontal: inset,

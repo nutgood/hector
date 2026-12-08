@@ -205,12 +205,29 @@ export function describeManifest(manifest: IntegrationManifest): string {
   ].join('\n');
 }
 
+export const IntegrationToolInfo = z.object({ name: z.string(), tier: ToolTier, description: z.string() });
+export type IntegrationToolInfo = z.infer<typeof IntegrationToolInfo>;
+
+export const IntegrationSecretInfo = z.object({ name: z.string(), kind: SecretKind, purpose: z.string() });
+export type IntegrationSecretInfo = z.infer<typeof IntegrationSecretInfo>;
+
+export function toolsOf(manifest: IntegrationManifest): IntegrationToolInfo[] {
+  return manifest.tools.map(({ name, tier, description }) => ({ name, tier, description }));
+}
+
+export function secretsOf(manifest: IntegrationManifest): IntegrationSecretInfo[] {
+  return manifest.secrets.map(({ name, kind, purpose }) => ({ name, kind, purpose }));
+}
+
 export const IntegrationInstallPayload = z.strictObject({
   integrationId: z.uuid(),
   versionId: z.uuid(),
   name: IntegrationName,
   version: IntegrationVersionString,
+  description: z.string(),
   summary: z.string(),
+  tools: z.array(IntegrationToolInfo),
+  secrets: z.array(IntegrationSecretInfo),
   permissions: IntegrationPermissions,
   addsPermissions: z.boolean(),
 });
@@ -219,22 +236,43 @@ export type IntegrationInstallPayload = z.infer<typeof IntegrationInstallPayload
 export const IntegrationSourceKind = z.enum(['own', 'household', 'catalog']);
 export type IntegrationSourceKind = z.infer<typeof IntegrationSourceKind>;
 
-export const IntegrationInstallState = z.object({
-  versionId: z.uuid(),
+export const IntegrationAuthor = z.enum(['user', 'agent', 'catalog']);
+export type IntegrationAuthor = z.infer<typeof IntegrationAuthor>;
+
+const releaseFields = {
   version: z.string(),
-  enabled: z.boolean(),
-});
+  description: z.string(),
+  toolCount: z.number().int().nonnegative(),
+  hosts: z.array(z.string()),
+  tools: z.array(IntegrationToolInfo),
+  secrets: z.array(IntegrationSecretInfo),
+};
+
+export const IntegrationRelease = z.object({ versionId: z.uuid().nullable(), ...releaseFields });
+export type IntegrationRelease = z.infer<typeof IntegrationRelease>;
+
+export const IntegrationInstallState = z.object({ versionId: z.uuid(), ...releaseFields, enabled: z.boolean() });
 export type IntegrationInstallState = z.infer<typeof IntegrationInstallState>;
+
+export function releaseOf(manifest: IntegrationManifest): Omit<IntegrationRelease, 'versionId'> {
+  return {
+    version: manifest.version,
+    description: manifest.description,
+    toolCount: manifest.tools.length,
+    hosts: [...manifest.allowedHosts],
+    tools: toolsOf(manifest),
+    secrets: secretsOf(manifest),
+  };
+}
 
 export const IntegrationListItem = z.object({
   name: IntegrationName,
   source: IntegrationSourceKind,
+  author: IntegrationAuthor,
   ownerId: z.uuid().nullable(),
+  ownerName: z.string().nullable(),
   published: z.boolean(),
-  description: z.string(),
-  latest: z.object({ id: z.uuid().nullable(), version: z.string() }),
-  summary: z.string(),
-  permissions: IntegrationPermissions,
+  latest: IntegrationRelease,
   installed: IntegrationInstallState.nullable(),
 });
 export type IntegrationListItem = z.infer<typeof IntegrationListItem>;

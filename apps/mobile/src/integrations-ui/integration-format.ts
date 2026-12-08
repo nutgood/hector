@@ -2,8 +2,10 @@ import type {
   ApprovalStatus,
   DiffLine,
   IntegrationFileDiff,
+  IntegrationInstallPayload,
+  IntegrationInstallState,
   IntegrationListItem,
-  IntegrationPermissions,
+  IntegrationRelease,
   SecretKind,
 } from '@hector/protocol';
 import { compareVersions } from '@hector/protocol';
@@ -23,48 +25,18 @@ export function tierTag(tier: number): string {
   return `tier ${tier} · ${tierLabel(tier)}`;
 }
 
-export interface SummaryDetails {
-  description: string;
-  tools: Record<string, string>;
-  secrets: Record<string, string>;
+export interface PermissionSource {
+  tools: { name: string; tier: number; description?: string }[];
+  allowedHosts: string[];
+  secrets: { name: string; kind: SecretKind; purpose?: string }[];
 }
 
-const TOOL_LINE = /^- ([a-z0-9][a-z0-9_-]*): [^(]* \(tier \d\)\. ?(.*)$/;
-const SECRET_LINE = /^- ([a-z0-9][a-z0-9_-]*) \([^)]*\): ?(.*)$/;
+export function releasePermissions(release: Pick<IntegrationRelease, 'tools' | 'hosts' | 'secrets'>): PermissionSource {
+  return { tools: release.tools, allowedHosts: release.hosts, secrets: release.secrets };
+}
 
-export function summaryDetails(summary: string): SummaryDetails {
-  const [head = '', ...rest] = summary.split('\n');
-  const colon = head.indexOf(': ');
-  const description = [colon === -1 ? head : head.slice(colon + 2)];
-  const tools: Record<string, string> = {};
-  const secrets: Record<string, string> = {};
-  let section: 'head' | 'tools' | 'hosts' | 'secrets' = 'head';
-  let lastTool: string | null = null;
-  for (const line of rest) {
-    if (section === 'head' && line === 'Tools:') {
-      section = 'tools';
-    } else if (section === 'head') {
-      description.push(line);
-    } else if (line.startsWith('Sends requests only to:')) {
-      section = 'hosts';
-    } else if (line === 'Uses your secrets:') {
-      section = 'secrets';
-    } else if (section === 'tools') {
-      const match = TOOL_LINE.exec(line);
-      if (match?.[1] !== undefined) {
-        lastTool = match[1];
-        tools[lastTool] = match[2] ?? '';
-      } else if (lastTool !== null) {
-        tools[lastTool] = `${tools[lastTool] ?? ''}\n${line}`;
-      }
-    } else if (section === 'secrets') {
-      const match = SECRET_LINE.exec(line);
-      if (match?.[1] !== undefined) {
-        secrets[match[1]] = match[2] ?? '';
-      }
-    }
-  }
-  return { description: description.join('\n').trim(), tools, secrets };
+export function payloadPermissions(payload: IntegrationInstallPayload): PermissionSource {
+  return { tools: payload.tools, allowedHosts: payload.permissions.allowedHosts, secrets: payload.secrets };
 }
 
 export type ToolChange = 'new' | 'raised' | null;
@@ -96,11 +68,7 @@ export interface PermissionView {
   removed: { tools: string[]; hosts: string[]; secrets: string[] };
 }
 
-export function permissionView(
-  next: IntegrationPermissions,
-  installed: IntegrationPermissions | null,
-  details: SummaryDetails | null = null,
-): PermissionView {
+export function permissionView(next: PermissionSource, installed: PermissionSource | null): PermissionView {
   const tiers = new Map(installed?.tools.map((tool) => [tool.name, tool.tier]) ?? []);
   const hosts = new Set(installed?.allowedHosts ?? []);
   const secretKinds = new Map(installed?.secrets.map((secret) => [secret.name, secret.kind]) ?? []);
@@ -117,7 +85,7 @@ export function permissionView(
         tier: tool.tier,
         change,
         fromTier: change === 'raised' ? (before ?? null) : null,
-        description: details?.tools[tool.name] ?? null,
+        description: tool.description ?? null,
       };
     }),
     hosts: next.allowedHosts.map((host) => ({ host, isNew: compare && !hosts.has(host) })),
@@ -125,7 +93,7 @@ export function permissionView(
       name: secret.name,
       kind: secret.kind,
       isNew: compare && secretKinds.get(secret.name) !== secret.kind,
-      purpose: details?.secrets[secret.name] ?? null,
+      purpose: secret.purpose ?? null,
     })),
     removed: {
       tools: installed?.tools.map((tool) => tool.name).filter((name) => !nextTools.has(name)) ?? [],
@@ -154,8 +122,72 @@ export function toolsCount(count: number): string {
   return `${count} ${count === 1 ? 'tool' : 'tools'}`;
 }
 
-export function permissionLine(permissions: IntegrationPermissions): string {
-  return [toolsCount(permissions.tools.length), ...permissions.allowedHosts].join(' · ');
+export function onlyAdded(view: PermissionView): PermissionView {
+  return {
+    tools: view.tools.filter((tool) => tool.change !== null),
+    hosts: view.hosts.filter((host) => host.isNew),
+    secrets: view.secrets.filter((secret) => secret.isNew),
+    removed: view.removed,
+  };
+}
+
+export function hasChanges(view: PermissionView): boolean {
+  const { tools, hosts, secrets, removed } = onlyAdded(view);
+  return [tools, hosts, secrets, removed.tools, removed.hosts, removed.secrets].some((list) => list.length > 0);
+}
+
+const MAX_NAMED_ADDITIONS = 2;
+
+export function addedNames(view: PermissionView): string | null {
+  const names = [
+    ...view.tools.filter((tool) => tool.change === 'new').map((tool) => tool.name),
+    ...view.tools.filter((tool) => tool.change === 'raised').map((tool) => `${tool.name} → tier ${tool.tier}`),
+    ...view.hosts.filter((host) => host.isNew).map((host) => host.host),
+    ...view.secrets.filter((secret) => secret.isNew).map((secret) => secret.name),
+  ];
+  if (names.length === 0) return null;
+  return names.length <= MAX_NAMED_ADDITIONS ? `adds ${names.join(', ')}` : addedText(view);
+}
+
+export function updateSummary(view: PermissionView): string {
+  if (!hasChanges(view)) return 'Code changes only · same permissions';
+  const added = addedNames(view);
+  return added === null ? 'Removes permissions' : `A${added.slice(1)}`;
+}
+
+export function releaseLine(release: { toolCount: number; hosts: string[] }): string {
+  return [toolsCount(release.toolCount), ...release.hosts].join(' · ');
+}
+
+export function authorText(item: IntegrationListItem): string {
+  return versionAuthor(item.author, item);
+}
+
+export function versionAuthor(author: IntegrationListItem['author'], item: IntegrationListItem): string {
+  if (author === 'catalog') return 'bundled';
+  if (item.source === 'household') return `by ${item.ownerName ?? 'a former member'}`;
+  return author === 'agent' ? 'by Hector' : 'by you';
+}
+
+export function shownRelease(item: IntegrationListItem): IntegrationRelease | IntegrationInstallState {
+  return item.installed ?? item.latest;
+}
+
+export function updateView(item: IntegrationListItem): PermissionView | null {
+  if (item.installed === null || !hasUpdate(item)) return null;
+  return permissionView(releasePermissions(item.latest), releasePermissions(item.installed));
+}
+
+export function updateText(item: IntegrationListItem): string | null {
+  const view = updateView(item);
+  if (view === null) return null;
+  return `${item.latest.version} available · ${addedNames(view) ?? 'same permissions'}`;
+}
+
+export function rowDetail(item: IntegrationListItem): string {
+  const release = shownRelease(item);
+  const disabled = item.installed !== null && !item.installed.enabled ? ['disabled'] : [];
+  return [release.version, authorText(item), ...disabled, releaseLine(release)].join(' · ');
 }
 
 export interface IntegrationGroups {

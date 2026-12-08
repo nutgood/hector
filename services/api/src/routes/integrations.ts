@@ -7,12 +7,12 @@ import {
   IntegrationDiffQuery,
   IntegrationList,
   type IntegrationListItem,
-  type IntegrationManifest,
   IntegrationNameParam,
   IntegrationResponse,
   IntegrationVersionList,
   IntegrationVersionParam,
   permissionsOf,
+  releaseOf,
   UpdateIntegrationRequest,
 } from '@hector/protocol';
 import { type Context, Hono } from 'hono';
@@ -32,6 +32,7 @@ import {
   listInstalls,
   listVersions,
   listVisibleIntegrations,
+  ownerNames,
   setInstallEnabled,
   setPublished,
 } from '../integrations/store';
@@ -115,16 +116,9 @@ function notFound(): HttpError {
   return new HttpError(404, 'not_found', 'Integration not found');
 }
 
-function describe(manifest: IntegrationManifest) {
-  return {
-    description: manifest.description,
-    summary: describeManifest(manifest),
-    permissions: permissionsOf(manifest),
-  };
-}
-
 async function listItems(deps: Deps, auth: UserContext, tx: Tx): Promise<IntegrationListItem[]> {
   const installs = new Map((await listInstalls(tx, auth.userId)).map((row) => [row.integration.id, row]));
+  const names = await ownerNames(tx);
   const items: IntegrationListItem[] = [];
   for (const integration of await listVisibleIntegrations(tx)) {
     const latest = (await listVersions(tx, integration.id))[0];
@@ -133,14 +127,15 @@ async function listItems(deps: Deps, auth: UserContext, tx: Tx): Promise<Integra
     items.push({
       name: integration.name,
       source: integration.ownerId === auth.userId ? 'own' : 'household',
+      author: (install?.version ?? latest).createdBy,
       ownerId: integration.ownerId,
+      ownerName: names.get(integration.ownerId) ?? null,
       published: integration.published,
-      latest: { id: latest.id, version: latest.version },
-      ...describe(latest.manifest),
+      latest: { versionId: latest.id, ...releaseOf(latest.manifest) },
       installed:
         install === undefined
           ? null
-          : { versionId: install.version.id, version: install.version.version, enabled: install.enabled },
+          : { versionId: install.version.id, ...releaseOf(install.version.manifest), enabled: install.enabled },
     });
   }
   const visible = new Set(items.map((item) => item.name));
@@ -149,10 +144,11 @@ async function listItems(deps: Deps, auth: UserContext, tx: Tx): Promise<Integra
     items.push({
       name: manifest.name,
       source: 'catalog',
+      author: 'catalog',
       ownerId: null,
+      ownerName: null,
       published: false,
-      latest: { id: null, version: manifest.version },
-      ...describe(manifest),
+      latest: { versionId: null, ...releaseOf(manifest) },
       installed: null,
     });
   }

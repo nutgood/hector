@@ -3,43 +3,26 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { api } from '../app-context';
 import { errorText, ordinal } from '../chat-ui/format';
-import { listIntegrations, listIntegrationVersions, updateIntegration } from '../integrations-api';
+import { listIntegrations, updateIntegration } from '../integrations-api';
 import { SettingsPage } from '../settings-ui/settings-page';
 import { Ellipsis, EmptyState, Index, IndexRow, Section, Switch, Text, useIsWide, useTheme, useToast } from '../ui';
-import { groupIntegrations, hasUpdate, permissionLine } from './integration-format';
-
-type Authors = Record<string, 'user' | 'agent'>;
-
-function authorText(item: IntegrationListItem, authors: Authors): string {
-  if (item.source === 'catalog') {
-    return 'catalog';
-  }
-  const author = authors[item.name];
-  return author === undefined ? item.source : `by ${author}`;
-}
-
-function rowDetail(item: IntegrationListItem, authors: Authors): string {
-  const version = item.installed?.version ?? item.latest.version;
-  const update = hasUpdate(item) ? [`${item.latest.version} available`] : [];
-  const state = item.installed !== null && !item.installed.enabled ? ['disabled'] : [];
-  return [version, ...update, authorText(item, authors), ...state, permissionLine(item.permissions)].join(' · ');
-}
+import { groupIntegrations, rowDetail, shownRelease, updateText } from './integration-format';
 
 function IntegrationRow({
   item,
   index,
-  authors,
   onOpen,
   onToggle,
 }: {
   item: IntegrationListItem;
   index: number;
-  authors: Authors;
   onOpen: () => void;
   onToggle: (enabled: boolean) => void;
 }) {
   const wide = useIsWide();
   const installed = item.installed;
+  const release = shownRelease(item);
+  const update = updateText(item);
   const trailing =
     installed === null ? (
       <Text variant="meta" tone="ink2">
@@ -58,11 +41,12 @@ function IntegrationRow({
       title={item.name}
       monoTitle
       titleTone={installed !== null && !installed.enabled ? 'ink3' : 'ink'}
-      description={item.description}
-      detail={rowDetail(item, authors)}
+      description={release.description}
+      detail={rowDetail(item)}
+      note={update ?? undefined}
       trailing={trailing}
       onPress={onOpen}
-      accessibilityLabel={`${item.name}, ${item.description}`}
+      accessibilityLabel={[item.name, release.description, update].filter(Boolean).join(', ')}
     />
   );
 }
@@ -80,7 +64,6 @@ export function IntegrationsScreen() {
   const router = useRouter();
   const toast = useToast();
   const [items, setItems] = useState<IntegrationListItem[] | null>(null);
-  const [authors, setAuthors] = useState<Authors>({});
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
@@ -88,21 +71,6 @@ export function IntegrationsScreen() {
       const next = await listIntegrations(api);
       setItems(next);
       setError(null);
-      const named = await Promise.all(
-        next
-          .filter((item) => item.source !== 'catalog')
-          .map((item) =>
-            listIntegrationVersions(api, item.name).then(
-              (versions) => [item.name, versions[0]?.createdBy] as const,
-              () => [item.name, undefined] as const,
-            ),
-          ),
-      );
-      setAuthors(
-        Object.fromEntries(
-          named.filter((entry): entry is readonly [string, 'user' | 'agent'] => entry[1] !== undefined),
-        ),
-      );
     } catch (cause) {
       setError(errorText(cause));
       setItems((current) => current ?? []);
@@ -200,7 +168,6 @@ export function IntegrationsScreen() {
                     key={`${item.source}-${item.name}`}
                     item={item}
                     index={index}
-                    authors={authors}
                     onOpen={() => open(item)}
                     onToggle={(enabled) => void toggle(item, enabled)}
                   />

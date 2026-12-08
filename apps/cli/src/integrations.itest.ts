@@ -308,7 +308,7 @@ beforeAll(async () => {
   });
   app = testApp(ctx, { peer: '203.0.113.90' });
 
-  const ownerId = await seedUser(tdb.auth, { role: 'admin' });
+  const ownerId = await seedUser(tdb.auth, { role: 'admin', displayName: 'Robin' });
   owner = { userId: ownerId, access: (await seedSession(tdb.auth, { userId: ownerId, now: clock.now() })).accessToken };
   const memberId = await seedUser(tdb.auth, { role: 'member' });
   member = {
@@ -392,6 +392,10 @@ test(
     });
     const payload = z.object({ versionId: z.uuid(), summary: z.string() }).parse(ask.payload);
     expect(payload.summary).toContain(`Sends requests only to: ${TARGET_HOST}.`);
+    expect(ask.payload).toMatchObject({
+      tools: [{ name: 'get', tier: 1, description: expect.any(String) }],
+      secrets: [{ name: 'echo-http-token', kind: 'api_key', purpose: expect.any(String) }],
+    });
     const generic = await request(owner, `/api/v1/approvals/${String(ask.approvalId)}`, {
       method: 'POST',
       body: { decision: 'approve' },
@@ -494,6 +498,13 @@ test(
       await request(owner, '/api/v1/integrations/echo-http/versions'),
     );
     expect(versions.items.map((item) => item.version)).toEqual(['1.1.0', '1.0.1', '1.0.0']);
+    const list = await json<{ items: Record<string, unknown>[] }>(await request(owner, '/api/v1/integrations'));
+    expect(list.items.find((item) => item.name === 'echo-http' && item.source === 'own')).toMatchObject({
+      author: 'agent',
+      ownerName: 'Robin',
+      installed: { version: '1.0.0', toolCount: 1, hosts: [TARGET_HOST], enabled: true },
+      latest: { version: '1.1.0', toolCount: 1, hosts: [TARGET_HOST, 'example.org'] },
+    });
     const [wider, , first] = versions.items;
     const diff = await json<{ files: { path: string; status: string; lines: { op: string; text: string }[] }[] }>(
       await request(owner, `/api/v1/integrations/echo-http/versions/${wider?.id}/diff?from=${first?.id}`),
@@ -540,6 +551,11 @@ test(
       await request(member, '/api/v1/integrations'),
     );
     expect(list.items.filter((item) => item.name === 'echo-http').map((item) => item.source)).toEqual(['catalog']);
+    expect(list.items.find((item) => item.name === 'echo-http')).toMatchObject({
+      author: 'catalog',
+      ownerName: null,
+      latest: { versionId: null },
+    });
     const rows = await withUser(tdb.app, { userId: member.userId, role: 'member' }, (tx) =>
       tx.select({ id: integrations.id }).from(integrations),
     );
@@ -556,6 +572,10 @@ test(
       await request(member, '/api/v1/integrations'),
     );
     expect(list.items.filter((item) => item.name === 'echo-http').map((item) => item.source)).toEqual(['household']);
+    expect(list.items.find((item) => item.name === 'echo-http')).toMatchObject({
+      ownerName: 'Robin',
+      installed: null,
+    });
 
     const install = await turn(member, [toolCall('mi', 'integration_install', { name: 'echo-http' })]);
     const ask = await install.stream.until('approval-request');

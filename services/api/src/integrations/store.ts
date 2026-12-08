@@ -231,3 +231,13 @@ export async function reportedToolSchemas(tx: Tx, userId: string): Promise<Map<s
   }
   return schemas;
 }
+
+export async function ownerNames(tx: Tx): Promise<Map<string, string>> {
+  const rows = await tx
+    .selectDistinct({
+      id: integrations.ownerId,
+      name: sql<string | null>`hector_display_name(${integrations.ownerId})`,
+    })
+    .from(integrations);
+  return new Map(rows.flatMap((row) => (row.name === null ? [] : [[row.id, row.name] as const])));
+}

@@ -30,14 +30,21 @@ import {
 } from '../ui';
 import { FileDiff } from './diff-view';
 import {
-  addedText,
+  addedNames,
+  authorText,
   diffStats,
+  hasChanges,
+  onlyAdded,
   permissionView,
-  summaryDetails,
+  releasePermissions,
+  shownRelease,
   toolsCount,
   uninstallCopy,
+  updateSummary,
+  updateView,
   versionAction,
   versionActionLabel,
+  versionAuthor,
 } from './integration-format';
 import { PermissionList } from './permission-list';
 
@@ -56,7 +63,7 @@ function versionChange(version: IntegrationVersion, previous: IntegrationVersion
   if (previous === undefined) {
     return 'first version';
   }
-  return addedText(permissionView(version.permissions, previous.permissions)) ?? 'code only · same permissions';
+  return addedNames(permissionView(version.permissions, previous.permissions)) ?? 'code only · same permissions';
 }
 
 function Breadcrumb({ source, onBack }: { source: string; onBack: () => void }) {
@@ -227,7 +234,7 @@ export function IntegrationScreen({ name }: { name: string }) {
     const target = version?.version ?? item.latest.version;
     const rollback = version !== null && versionAction(version.version, version.id, item) === 'rollback';
     void run('install', async () => {
-      await installIntegration(api, item.name, version?.id ?? item.latest.id ?? undefined);
+      await installIntegration(api, item.name, version?.id ?? item.latest.versionId ?? undefined);
       return rollback ? `rolled back · ${item.name} to ${target}` : `installed · ${item.name} ${target}`;
     });
   }
@@ -295,20 +302,15 @@ export function IntegrationScreen({ name }: { name: string }) {
 
   const installed = item.installed;
   const own = item.source === 'own';
-  const installedVersion = versions?.find((version) => version.id === installed?.versionId);
-  const latestVersion = versions?.[0];
-  const shown = installedVersion ?? latestVersion;
-  const permissions = shown?.permissions ?? item.permissions;
-  const summary = shown?.summary ?? item.summary;
-  const shownVersion = shown?.version ?? item.latest.version;
-  const author = latestVersion === undefined ? null : `by ${latestVersion.createdBy}`;
+  const shown = shownRelease(item);
+  const update = updateView(item);
   const selected = versions?.find((version) => version.id === selectedId) ?? null;
   const copy = uninstallCopy(item, versions === null ? null : versions.length);
   const canRemove = installed !== null || own;
   const meta = [
     SOURCE_LABELS[item.source],
+    item.source === 'catalog' ? null : authorText(item),
     installed === null ? 'not installed' : `${installed.version} installed`,
-    author,
     item.published && own ? 'published' : null,
   ]
     .filter((part): part is string => part !== null)
@@ -324,7 +326,7 @@ export function IntegrationScreen({ name }: { name: string }) {
     <SettingsPage
       title={item.name}
       eyebrow={<Breadcrumb source={SOURCE_LABELS[item.source]} onBack={back} />}
-      lede={item.description}
+      lede={shown.description}
       backLabel="integrations"
       onBack={back}
       action={
@@ -365,7 +367,7 @@ export function IntegrationScreen({ name }: { name: string }) {
                 title="Enabled"
                 description={
                   installed.enabled
-                    ? `Hector can call its ${toolsCount(permissions.tools.length)}`
+                    ? `Hector can call its ${toolsCount(installed.toolCount)}`
                     : 'Its tools are hidden from Hector'
                 }
                 trailing={
@@ -376,6 +378,13 @@ export function IntegrationScreen({ name }: { name: string }) {
                     accessibilityLabel={`Enable ${item.name}`}
                   />
                 }
+              />
+            ) : null}
+            {update !== null ? (
+              <IndexRow
+                title={`${item.latest.version} available`}
+                description={`${updateSummary(update)} · review below`}
+                trailing={<Badge label="update" tone="accent" />}
               />
             ) : null}
             {own ? (
@@ -398,10 +407,35 @@ export function IntegrationScreen({ name }: { name: string }) {
 
       <Section ordinal={next()} label="Permissions">
         <Text variant="meta" tone="ink2">
-          {`${shownVersion}${installedVersion !== undefined ? ' · the installed version' : ' · latest version'}`}
+          {`${shown.version} · ${installed === null ? 'latest version' : 'installed version'}`}
         </Text>
-        <PermissionList view={permissionView(permissions, null, summaryDetails(summary))} />
+        <PermissionList view={permissionView(releasePermissions(shown), null)} />
       </Section>
+
+      {update !== null && installed !== null ? (
+        <Section ordinal={next()} label={`Available in ${item.latest.version}`}>
+          <View style={{ gap: space.xs }}>
+            {item.latest.description !== installed.description ? (
+              <Text variant="body" tone="ink2">
+                {item.latest.description}
+              </Text>
+            ) : null}
+            <Text variant="meta" tone={addedNames(update) !== null ? 'accent' : 'ink3'}>
+              {addedNames(update) !== null ? 'new access · not active until you update' : updateSummary(update)}
+            </Text>
+          </View>
+          {hasChanges(update) ? <PermissionList view={onlyAdded(update)} changesOnly /> : null}
+          <View style={styles.start}>
+            <Button
+              label={`Update to ${item.latest.version}`}
+              arrow
+              loading={busy === 'install'}
+              disabled={busy !== null}
+              onPress={() => install(null)}
+            />
+          </View>
+        </Section>
+      ) : null}
 
       {versions !== null && versions.length > 0 ? (
         <Section ordinal={next()} label="Versions">
@@ -411,7 +445,7 @@ export function IntegrationScreen({ name }: { name: string }) {
                 key={version.id}
                 title={version.version}
                 monoTitle
-                description={`by ${version.createdBy} · ${dateTime(version.createdAt)}`}
+                description={`${versionAuthor(version.createdBy, item)} · ${dateTime(version.createdAt)}`}
                 monoDescription
                 detail={versionChange(version, versions[index + 1])}
                 selected={version.id === selectedId}

@@ -1,5 +1,12 @@
 import { and, approvals, eq, gt, inboxItems, sql, type Tx, withUser } from '@hector/db';
-import { addsPermissions, describeManifest, type IntegrationInstallPayload, permissionsOf } from '@hector/protocol';
+import {
+  addsPermissions,
+  describeManifest,
+  type IntegrationInstallPayload,
+  permissionsOf,
+  secretsOf,
+  toolsOf,
+} from '@hector/protocol';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { archiveApprovalBlockers } from '../inbox/approvals';
@@ -66,7 +73,10 @@ export function installPayload(target: IntegrationTarget, installed: InstallRow 
     versionId: target.version.id,
     name: target.integration.name,
     version: target.version.version,
+    description: manifest.description,
     summary: describeManifest(manifest),
+    tools: toolsOf(manifest),
+    secrets: secretsOf(manifest),
     permissions,
     addsPermissions: addsPermissions(
       installed === null ? null : permissionsOf(installed.version.manifest),

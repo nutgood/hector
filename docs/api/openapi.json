@@ -2180,8 +2180,65 @@
                                         "maxLength": 64,
                                         "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
                                       },
+                                      "description": {
+                                        "type": "string"
+                                      },
                                       "summary": {
                                         "type": "string"
+                                      },
+                                      "tools": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "tier": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 4
+                                            },
+                                            "description": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "tier",
+                                            "description"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "secrets": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "password",
+                                                "api_key",
+                                                "fields",
+                                                "oauth"
+                                              ]
+                                            },
+                                            "purpose": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "kind",
+                                            "purpose"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       },
                                       "permissions": {
                                         "type": "object",
@@ -2255,7 +2312,10 @@
                                       "versionId",
                                       "name",
                                       "version",
+                                      "description",
                                       "summary",
+                                      "tools",
+                                      "secrets",
                                       "permissions",
                                       "addsPermissions"
                                     ],
@@ -2600,8 +2660,65 @@
                                       "maxLength": 64,
                                       "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
                                     },
+                                    "description": {
+                                      "type": "string"
+                                    },
                                     "summary": {
                                       "type": "string"
+                                    },
+                                    "tools": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "tier": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 4
+                                          },
+                                          "description": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "tier",
+                                          "description"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "secrets": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "password",
+                                              "api_key",
+                                              "fields",
+                                              "oauth"
+                                            ]
+                                          },
+                                          "purpose": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "kind",
+                                          "purpose"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     },
                                     "permissions": {
                                       "type": "object",
@@ -2675,7 +2792,10 @@
                                     "versionId",
                                     "name",
                                     "version",
+                                    "description",
                                     "summary",
+                                    "tools",
+                                    "secrets",
                                     "permissions",
                                     "addsPermissions"
                                   ],
@@ -5084,6 +5204,14 @@
                               "catalog"
                             ]
                           },
+                          "author": {
+                            "type": "string",
+                            "enum": [
+                              "user",
+                              "agent",
+                              "catalog"
+                            ]
+                          },
                           "ownerId": {
                             "anyOf": [
                               {
@@ -5096,16 +5224,19 @@
                               }
                             ]
                           },
+                          "ownerName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "published": {
                             "type": "boolean"
-                          },
-                          "description": {
-                            "type": "string"
                           },
                           "latest": {
                             "type": "object",
                             "properties": {
-                              "id": {
+                              "versionId": {
                                 "anyOf": [
                                   {
                                     "type": "string",
@@ -5119,20 +5250,21 @@
                               },
                               "version": {
                                 "type": "string"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "version"
-                            ],
-                            "additionalProperties": false
-                          },
-                          "summary": {
-                            "type": "string"
-                          },
-                          "permissions": {
-                            "type": "object",
-                            "properties": {
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "toolCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "hosts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
                               "tools": {
                                 "type": "array",
                                 "items": {
@@ -5145,19 +5277,17 @@
                                       "type": "integer",
                                       "minimum": 1,
                                       "maximum": 4
+                                    },
+                                    "description": {
+                                      "type": "string"
                                     }
                                   },
                                   "required": [
                                     "name",
-                                    "tier"
+                                    "tier",
+                                    "description"
                                   ],
                                   "additionalProperties": false
-                                }
-                              },
-                              "allowedHosts": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
                                 }
                               },
                               "secrets": {
@@ -5176,19 +5306,27 @@
                                         "fields",
                                         "oauth"
                                       ]
+                                    },
+                                    "purpose": {
+                                      "type": "string"
                                     }
                                   },
                                   "required": [
                                     "name",
-                                    "kind"
+                                    "kind",
+                                    "purpose"
                                   ],
                                   "additionalProperties": false
                                 }
                               }
                             },
                             "required": [
+                              "versionId",
+                              "version",
+                              "description",
+                              "toolCount",
+                              "hosts",
                               "tools",
-                              "allowedHosts",
                               "secrets"
                             ],
                             "additionalProperties": false
@@ -5206,6 +5344,74 @@
                                   "version": {
                                     "type": "string"
                                   },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "toolCount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "hosts": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "tools": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "tier": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 4
+                                        },
+                                        "description": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "tier",
+                                        "description"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "secrets": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "password",
+                                            "api_key",
+                                            "fields",
+                                            "oauth"
+                                          ]
+                                        },
+                                        "purpose": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "kind",
+                                        "purpose"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
                                   "enabled": {
                                     "type": "boolean"
                                   }
@@ -5213,6 +5419,11 @@
                                 "required": [
                                   "versionId",
                                   "version",
+                                  "description",
+                                  "toolCount",
+                                  "hosts",
+                                  "tools",
+                                  "secrets",
                                   "enabled"
                                 ],
                                 "additionalProperties": false
@@ -5226,12 +5437,11 @@
                         "required": [
                           "name",
                           "source",
+                          "author",
                           "ownerId",
+                          "ownerName",
                           "published",
-                          "description",
                           "latest",
-                          "summary",
-                          "permissions",
                           "installed"
                         ],
                         "additionalProperties": false
@@ -5327,6 +5537,14 @@
                             "catalog"
                           ]
                         },
+                        "author": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "agent",
+                            "catalog"
+                          ]
+                        },
                         "ownerId": {
                           "anyOf": [
                             {
@@ -5339,16 +5557,19 @@
                             }
                           ]
                         },
+                        "ownerName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "published": {
                           "type": "boolean"
-                        },
-                        "description": {
-                          "type": "string"
                         },
                         "latest": {
                           "type": "object",
                           "properties": {
-                            "id": {
+                            "versionId": {
                               "anyOf": [
                                 {
                                   "type": "string",
@@ -5362,20 +5583,21 @@
                             },
                             "version": {
                               "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "version"
-                          ],
-                          "additionalProperties": false
-                        },
-                        "summary": {
-                          "type": "string"
-                        },
-                        "permissions": {
-                          "type": "object",
-                          "properties": {
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "toolCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "hosts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "tools": {
                               "type": "array",
                               "items": {
@@ -5388,19 +5610,17 @@
                                     "type": "integer",
                                     "minimum": 1,
                                     "maximum": 4
+                                  },
+                                  "description": {
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "name",
-                                  "tier"
+                                  "tier",
+                                  "description"
                                 ],
                                 "additionalProperties": false
-                              }
-                            },
-                            "allowedHosts": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
                               }
                             },
                             "secrets": {
@@ -5419,19 +5639,27 @@
                                       "fields",
                                       "oauth"
                                     ]
+                                  },
+                                  "purpose": {
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "name",
-                                  "kind"
+                                  "kind",
+                                  "purpose"
                                 ],
                                 "additionalProperties": false
                               }
                             }
                           },
                           "required": [
+                            "versionId",
+                            "version",
+                            "description",
+                            "toolCount",
+                            "hosts",
                             "tools",
-                            "allowedHosts",
                             "secrets"
                           ],
                           "additionalProperties": false
@@ -5449,6 +5677,74 @@
                                 "version": {
                                   "type": "string"
                                 },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "toolCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "hosts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "tier": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 4
+                                      },
+                                      "description": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "tier",
+                                      "description"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "secrets": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "password",
+                                          "api_key",
+                                          "fields",
+                                          "oauth"
+                                        ]
+                                      },
+                                      "purpose": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "kind",
+                                      "purpose"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "enabled": {
                                   "type": "boolean"
                                 }
@@ -5456,6 +5752,11 @@
                               "required": [
                                 "versionId",
                                 "version",
+                                "description",
+                                "toolCount",
+                                "hosts",
+                                "tools",
+                                "secrets",
                                 "enabled"
                               ],
                               "additionalProperties": false
@@ -5469,12 +5770,11 @@
                       "required": [
                         "name",
                         "source",
+                        "author",
                         "ownerId",
+                        "ownerName",
                         "published",
-                        "description",
                         "latest",
-                        "summary",
-                        "permissions",
                         "installed"
                       ],
                       "additionalProperties": false
@@ -5659,6 +5959,14 @@
                             "catalog"
                           ]
                         },
+                        "author": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "agent",
+                            "catalog"
+                          ]
+                        },
                         "ownerId": {
                           "anyOf": [
                             {
@@ -5671,16 +5979,19 @@
                             }
                           ]
                         },
+                        "ownerName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "published": {
                           "type": "boolean"
-                        },
-                        "description": {
-                          "type": "string"
                         },
                         "latest": {
                           "type": "object",
                           "properties": {
-                            "id": {
+                            "versionId": {
                               "anyOf": [
                                 {
                                   "type": "string",
@@ -5694,20 +6005,21 @@
                             },
                             "version": {
                               "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "version"
-                          ],
-                          "additionalProperties": false
-                        },
-                        "summary": {
-                          "type": "string"
-                        },
-                        "permissions": {
-                          "type": "object",
-                          "properties": {
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "toolCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "hosts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "tools": {
                               "type": "array",
                               "items": {
@@ -5720,19 +6032,17 @@
                                     "type": "integer",
                                     "minimum": 1,
                                     "maximum": 4
+                                  },
+                                  "description": {
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "name",
-                                  "tier"
+                                  "tier",
+                                  "description"
                                 ],
                                 "additionalProperties": false
-                              }
-                            },
-                            "allowedHosts": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
                               }
                             },
                             "secrets": {
@@ -5751,19 +6061,27 @@
                                       "fields",
                                       "oauth"
                                     ]
+                                  },
+                                  "purpose": {
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "name",
-                                  "kind"
+                                  "kind",
+                                  "purpose"
                                 ],
                                 "additionalProperties": false
                               }
                             }
                           },
                           "required": [
+                            "versionId",
+                            "version",
+                            "description",
+                            "toolCount",
+                            "hosts",
                             "tools",
-                            "allowedHosts",
                             "secrets"
                           ],
                           "additionalProperties": false
@@ -5781,6 +6099,74 @@
                                 "version": {
                                   "type": "string"
                                 },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "toolCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "hosts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "tier": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 4
+                                      },
+                                      "description": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "tier",
+                                      "description"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "secrets": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "password",
+                                          "api_key",
+                                          "fields",
+                                          "oauth"
+                                        ]
+                                      },
+                                      "purpose": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "kind",
+                                      "purpose"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "enabled": {
                                   "type": "boolean"
                                 }
@@ -5788,6 +6174,11 @@
                               "required": [
                                 "versionId",
                                 "version",
+                                "description",
+                                "toolCount",
+                                "hosts",
+                                "tools",
+                                "secrets",
                                 "enabled"
                               ],
                               "additionalProperties": false
@@ -5801,12 +6192,11 @@
                       "required": [
                         "name",
                         "source",
+                        "author",
                         "ownerId",
+                        "ownerName",
                         "published",
-                        "description",
                         "latest",
-                        "summary",
-                        "permissions",
                         "installed"
                       ],
                       "additionalProperties": false
@@ -12619,8 +13009,65 @@
                                       "maxLength": 64,
                                       "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
                                     },
+                                    "description": {
+                                      "type": "string"
+                                    },
                                     "summary": {
                                       "type": "string"
+                                    },
+                                    "tools": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "tier": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 4
+                                          },
+                                          "description": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "tier",
+                                          "description"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "secrets": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "password",
+                                              "api_key",
+                                              "fields",
+                                              "oauth"
+                                            ]
+                                          },
+                                          "purpose": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "kind",
+                                          "purpose"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     },
                                     "permissions": {
                                       "type": "object",
@@ -12694,7 +13141,10 @@
                                     "versionId",
                                     "name",
                                     "version",
+                                    "description",
                                     "summary",
+                                    "tools",
+                                    "secrets",
                                     "permissions",
                                     "addsPermissions"
                                   ],

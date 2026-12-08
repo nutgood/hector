@@ -76,61 +76,68 @@ function Rows({ children }: { children: ReactNode[] }) {
   );
 }
 
-export function PermissionList({ view }: { view: PermissionView }) {
+export function PermissionList({ view, changesOnly = false }: { view: PermissionView; changesOnly?: boolean }) {
   const { space } = useTheme();
   const removed = [...view.removed.tools, ...view.removed.hosts, ...view.removed.secrets];
+  const show = (count: number) => !changesOnly || count > 0;
   return (
     <View style={{ gap: space.lg }}>
-      <Group label="Tools">
-        <Rows>
-          {view.tools.map((tool) => (
-            <ToolLine key={tool.name} tool={tool} />
-          ))}
-        </Rows>
-      </Group>
-      <Group label="Sends requests only to">
-        <Rows>
-          {view.hosts.map((host) => (
-            <Marked key={host.host} marked={host.isNew}>
-              <View style={[styles.row, { gap: space.sm }]}>
-                <Text variant="mono" selectable numberOfLines={1} style={styles.shrink}>
-                  {host.host}
-                </Text>
-                {host.isNew ? <Badge label="new" tone="accent" /> : null}
-              </View>
-            </Marked>
-          ))}
-        </Rows>
-      </Group>
-      <Group label="Uses your secrets">
-        {view.secrets.length === 0 ? (
-          <Text variant="meta" tone="ink3">
-            none
-          </Text>
-        ) : (
+      {show(view.tools.length) ? (
+        <Group label="Tools">
           <Rows>
-            {view.secrets.map((secret) => (
-              <Marked key={secret.name} marked={secret.isNew}>
-                <View style={[styles.row, { gap: space.sm, paddingRight: space.md }]}>
+            {view.tools.map((tool) => (
+              <ToolLine key={tool.name} tool={tool} />
+            ))}
+          </Rows>
+        </Group>
+      ) : null}
+      {show(view.hosts.length) ? (
+        <Group label="Sends requests only to">
+          <Rows>
+            {view.hosts.map((host) => (
+              <Marked key={host.host} marked={host.isNew}>
+                <View style={[styles.row, { gap: space.sm }]}>
                   <Text variant="mono" selectable numberOfLines={1} style={styles.shrink}>
-                    {secretHandle(secret.name)}
+                    {host.host}
                   </Text>
-                  {secret.isNew ? <Badge label="new" tone="accent" /> : null}
-                  <View style={styles.flex} />
-                  <Text variant="meta" tone="ink3">
-                    {secretKindLabel(secret.kind)}
-                  </Text>
+                  {host.isNew ? <Badge label="new" tone="accent" /> : null}
                 </View>
-                {secret.purpose !== null && secret.purpose.length > 0 ? (
-                  <Text variant="small" tone="ink2" style={{ paddingRight: space.md }}>
-                    {secret.purpose}
-                  </Text>
-                ) : null}
               </Marked>
             ))}
           </Rows>
-        )}
-      </Group>
+        </Group>
+      ) : null}
+      {show(view.secrets.length) ? (
+        <Group label="Uses your secrets">
+          {view.secrets.length === 0 ? (
+            <Text variant="meta" tone="ink3">
+              none
+            </Text>
+          ) : (
+            <Rows>
+              {view.secrets.map((secret) => (
+                <Marked key={secret.name} marked={secret.isNew}>
+                  <View style={[styles.row, { gap: space.sm, paddingRight: space.md }]}>
+                    <Text variant="mono" selectable numberOfLines={1} style={styles.shrink}>
+                      {secretHandle(secret.name)}
+                    </Text>
+                    {secret.isNew ? <Badge label="new" tone="accent" /> : null}
+                    <View style={styles.flex} />
+                    <Text variant="meta" tone="ink3">
+                      {secretKindLabel(secret.kind)}
+                    </Text>
+                  </View>
+                  {secret.purpose !== null && secret.purpose.length > 0 ? (
+                    <Text variant="small" tone="ink2" style={{ paddingRight: space.md }}>
+                      {secret.purpose}
+                    </Text>
+                  ) : null}
+                </Marked>
+              ))}
+            </Rows>
+          )}
+        </Group>
+      ) : null}
       {removed.length > 0 ? (
         <Text variant="meta" tone="ink3">
           {`no longer uses ${removed.join(' · ')}`}

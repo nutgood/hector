@@ -28,16 +28,24 @@ const permissions = {
   secrets: [{ name: 'fastmail-caldav', kind: 'password' as const }],
 };
 
+const release = {
+  version: '0.2.0',
+  description: 'Reads your Fastmail calendar over CalDAV.',
+  toolCount: 1,
+  hosts: ['caldav.fastmail.com'],
+  tools: [{ name: 'list_events', tier: 1, description: 'List events between two dates.' }],
+  secrets: [{ name: 'fastmail-caldav', kind: 'password' as const, purpose: 'Fastmail app password' }],
+};
+
 const item: IntegrationListItem = {
   name: 'fastmail-calendar',
   source: 'own',
+  author: 'agent',
   ownerId: integrationId,
+  ownerName: 'Leca',
   published: false,
-  description: 'Reads your Fastmail calendar over CalDAV.',
-  latest: { id: versionId, version: '0.2.0' },
-  summary: 'fastmail-calendar 0.2.0: Reads your Fastmail calendar over CalDAV.',
-  permissions,
-  installed: { versionId, version: '0.2.0', enabled: true },
+  latest: { versionId, ...release },
+  installed: { versionId, ...release, enabled: true },
 };
 
 function version(id: string, value: string): IntegrationVersion {
@@ -147,12 +155,17 @@ test('installRequestOf reads only well-formed install approvals', () => {
     versionId,
     name: 'fastmail-calendar',
     version: '0.2.0',
+    description: release.description,
     summary: 'fastmail-calendar 0.2.0: Reads your calendar.',
+    tools: release.tools,
+    secrets: release.secrets,
     permissions,
     addsPermissions: true,
   };
   expect(installRequestOf({ kind: 'install', payload })).toEqual(payload);
   expect(installRequestOf({ kind: 'secret', payload })).toBeNull();
   expect(installRequestOf({ kind: 'install', payload: { ...payload, versionId: 'nope' } })).toBeNull();
+  const { tools: _tools, ...withoutTools } = payload;
+  expect(installRequestOf({ kind: 'install', payload: withoutTools })).toBeNull();
   expect(installRequestOf({ kind: 'install', payload: null })).toBeNull();
 });

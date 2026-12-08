@@ -1,22 +1,35 @@
 import { expect, test } from 'bun:test';
-import type { IntegrationListItem, IntegrationManifest, IntegrationPermissions } from '@hector/protocol';
-import { describeManifest, permissionsOf } from '@hector/protocol';
+import type {
+  IntegrationInstallState,
+  IntegrationListItem,
+  IntegrationManifest,
+  IntegrationPermissions,
+} from '@hector/protocol';
+import { permissionsOf, releaseOf } from '@hector/protocol';
 import {
+  addedNames,
   addedText,
+  authorText,
   diffRows,
   diffStats,
   groupIntegrations,
+  hasChanges,
   hasUpdate,
-  permissionLine,
+  onlyAdded,
   permissionView,
+  releaseLine,
+  releasePermissions,
   resolvedInstallLabel,
-  summaryDetails,
+  rowDetail,
   tierLabel,
   tierTag,
   uninstallCopy,
+  updateSummary,
+  updateText,
   type VersionAction,
   versionAction,
   versionActionLabel,
+  versionAuthor,
 } from './integration-format';
 
 const manifest: IntegrationManifest = {
@@ -44,38 +57,33 @@ const installed: IntegrationPermissions = {
   secrets: [],
 };
 
+const latestId = '7c2f0a3b-4d5e-4f60-9b7c-8d9e0f1a2b3c';
+
+const firstManifest: IntegrationManifest = {
+  ...manifest,
+  version: '0.1.0',
+  description: 'Reads events from your Fastmail calendar over CalDAV.',
+  tools: manifest.tools.slice(0, 1),
+};
+
 const item: IntegrationListItem = {
   name: 'fastmail-calendar',
   source: 'own',
+  author: 'agent',
   ownerId: '6b1e9f2a-3c4d-4e5f-8a6b-7c8d9e0f1a2b',
+  ownerName: 'Leca',
   published: false,
-  description: manifest.description,
-  latest: { id: '7c2f0a3b-4d5e-4f60-9b7c-8d9e0f1a2b3c', version: '0.2.0' },
-  summary: describeManifest(manifest),
-  permissions: permissionsOf(manifest),
+  latest: { versionId: latestId, ...releaseOf(manifest) },
   installed: null,
 };
+
+function installedAt(version: string, enabled = true, from: IntegrationManifest = manifest): IntegrationInstallState {
+  return { versionId: `id-${version}`, ...releaseOf({ ...from, version }), enabled };
+}
 
 test('tier labels follow the spec tiers', () => {
   expect([1, 2, 3, 4, 9].map(tierLabel)).toEqual(['read', 'write', 'external', 'shell/secrets', 'unknown']);
   expect(tierTag(3)).toBe('tier 3 · external');
-});
-
-test('summaryDetails reads back what describeManifest wrote', () => {
-  expect(summaryDetails(describeManifest(manifest))).toEqual({
-    description: manifest.description,
-    tools: {
-      list_events: 'List events between two dates.',
-      create_event: 'Create an event: title, start (time) and end.',
-    },
-    secrets: { 'fastmail-caldav': 'Fastmail app password (calendar only)' },
-  });
-});
-
-test('summaryDetails tolerates a manifest without secrets and a free-form summary', () => {
-  const plain = describeManifest({ ...manifest, secrets: [] });
-  expect(summaryDetails(plain).secrets).toEqual({});
-  expect(summaryDetails('Just a sentence.')).toEqual({ description: 'Just a sentence.', tools: {}, secrets: {} });
 });
 
 test('permissionView marks nothing on a first install', () => {
@@ -97,7 +105,14 @@ test('permissionView marks new and raised permissions against the installed vers
     allowedHosts: ['caldav.fastmail.com', 'api.fastmail.com'],
     secrets: [{ name: 'fastmail-caldav', kind: 'password' }],
   };
-  const view = permissionView(next, installed, summaryDetails(describeManifest(manifest)));
+  const described = {
+    ...next,
+    tools: next.tools.map((tool) => ({
+      ...tool,
+      description: manifest.tools.find((entry) => entry.name === tool.name)?.description,
+    })),
+  };
+  const view = permissionView(described, installed);
   expect(view.tools).toEqual([
     { name: 'list_events', tier: 1, change: null, fromTier: null, description: 'List events between two dates.' },
     {
@@ -118,17 +133,80 @@ test('permissionView marks new and raised permissions against the installed vers
   expect(addedText(view)).toBe('adds 1 tool · 1 higher tier · 1 host · 1 secret');
 });
 
-test('permissionLine lists tool count and hosts', () => {
-  expect(permissionLine(permissionsOf(manifest))).toBe('2 tools · caldav.fastmail.com');
-  expect(permissionLine({ tools: [{ name: 'a', tier: 1 }], allowedHosts: [], secrets: [] })).toBe('1 tool');
+test('releaseLine lists tool count and hosts', () => {
+  expect(releaseLine(releaseOf(manifest))).toBe('2 tools · caldav.fastmail.com');
+  expect(releaseLine({ toolCount: 1, hosts: [] })).toBe('1 tool');
+});
+
+test('releasePermissions keeps tool descriptions and secret purposes', () => {
+  const view = permissionView(releasePermissions(item.latest), null);
+  expect(view.tools.map((tool) => tool.description)).toEqual([
+    'List events between two dates.',
+    'Create an event: title, start (time) and end.',
+  ]);
+  expect(view.secrets[0]?.purpose).toBe('Fastmail app password (calendar only)');
+});
+
+const authorCases: Record<string, [Partial<IntegrationListItem>, string]> = {
+  'own, written by the agent': [{}, 'by Hector'],
+  'own, written by the user': [{ author: 'user' }, 'by you'],
+  'household names the publisher': [{ source: 'household', ownerName: 'Sam', author: 'user' }, 'by Sam'],
+  'household without a publisher name': [{ source: 'household', ownerName: null }, 'by a former member'],
+  'catalog is bundled': [{ source: 'catalog', author: 'catalog', ownerName: null }, 'bundled'],
+};
+for (const [name, [change, want]] of Object.entries(authorCases)) {
+  test(`authorText: ${name}`, () => {
+    expect(authorText({ ...item, ...change })).toBe(want);
+  });
+}
+
+test('rowDetail describes the installed version, not the latest one', () => {
+  const installed = { ...item, installed: installedAt('0.1.0', true, firstManifest) };
+  expect(rowDetail(installed)).toBe('0.1.0 · by Hector · 1 tool · caldav.fastmail.com');
+  expect(rowDetail({ ...installed, installed: installedAt('0.1.0', false, firstManifest) })).toBe(
+    '0.1.0 · by Hector · disabled · 1 tool · caldav.fastmail.com',
+  );
+  expect(rowDetail(item)).toBe('0.2.0 · by Hector · 2 tools · caldav.fastmail.com');
+});
+
+test('updateText names what an update adds, or counts it when there is a lot', () => {
+  expect(updateText(item)).toBeNull();
+  expect(updateText({ ...item, installed: installedAt('0.2.0') })).toBeNull();
+  expect(updateText({ ...item, installed: installedAt('0.1.0', true, firstManifest) })).toBe(
+    '0.2.0 available · adds create_event',
+  );
+  expect(updateText({ ...item, installed: installedAt('0.1.0') })).toBe('0.2.0 available · same permissions');
+  const bare: IntegrationManifest = { ...firstManifest, allowedHosts: ['example.com'], secrets: [] };
+  expect(updateText({ ...item, installed: installedAt('0.1.0', true, bare) })).toBe(
+    '0.2.0 available · adds 1 tool · 1 host · 1 secret',
+  );
+});
+
+test('addedNames lists raised tiers, hosts and secrets by name', () => {
+  const view = permissionView(
+    { tools: [{ name: 'list_events', tier: 2 }], allowedHosts: ['a.example'], secrets: [] },
+    { tools: [{ name: 'list_events', tier: 1 }], allowedHosts: [], secrets: [] },
+  );
+  expect(addedNames(view)).toBe('adds list_events → tier 2, a.example');
+  expect(addedNames(permissionView(permissionsOf(manifest), permissionsOf(manifest)))).toBeNull();
+});
+
+test('onlyAdded keeps the new and raised permissions and hasChanges spots removals', () => {
+  const view = permissionView(releasePermissions(item.latest), releasePermissions(releaseOf(firstManifest)));
+  expect(onlyAdded(view)).toEqual({
+    tools: [expect.objectContaining({ name: 'create_event', change: 'new' })],
+    hosts: [],
+    secrets: [],
+    removed: { tools: [], hosts: [], secrets: [] },
+  });
+  expect(hasChanges(view)).toBe(true);
+  expect(hasChanges(permissionView(permissionsOf(manifest), permissionsOf(manifest)))).toBe(false);
+  const shrunk = permissionView(permissionsOf(firstManifest), permissionsOf(manifest));
+  expect(hasChanges(shrunk)).toBe(true);
 });
 
 test('groupIntegrations splits installed, drafts, household and catalog, sorted by name', () => {
-  const installedItem = {
-    ...item,
-    name: 'b',
-    installed: { versionId: item.latest.id ?? '', version: '0.2.0', enabled: true },
-  };
+  const installedItem = { ...item, name: 'b', installed: installedAt('0.2.0') };
   const draft = { ...item, name: 'a' };
   const household = { ...item, name: 'c', source: 'household' as const };
   const householdInstalled = { ...installedItem, name: 'a2', source: 'household' as const };
@@ -150,8 +228,7 @@ const versionCases: Record<string, { installed: string | null; version: string; 
 
 for (const [name, tc] of Object.entries(versionCases)) {
   test(`versionAction: ${name}`, () => {
-    const state =
-      tc.installed === null ? null : { versionId: `id-${tc.installed}`, version: tc.installed, enabled: true };
+    const state = tc.installed === null ? null : installedAt(tc.installed);
     expect(versionAction(tc.version, `id-${tc.version}`, { ...item, installed: state })).toBe(tc.want);
   });
 }
@@ -159,8 +236,8 @@ for (const [name, tc] of Object.entries(versionCases)) {
 test('versionActionLabel and hasUpdate', () => {
   expect(versionActionLabel('rollback', '0.1.0')).toBe('Roll back to 0.1.0');
   expect(versionActionLabel('update', '0.3.0')).toBe('Install 0.3.0');
-  expect(hasUpdate({ ...item, installed: { versionId: 'x', version: '0.1.0', enabled: true } })).toBe(true);
-  expect(hasUpdate({ ...item, installed: { versionId: 'x', version: '0.2.0', enabled: true } })).toBe(false);
+  expect(hasUpdate({ ...item, installed: installedAt('0.1.0') })).toBe(true);
+  expect(hasUpdate({ ...item, installed: installedAt('0.2.0') })).toBe(false);
   expect(hasUpdate(item)).toBe(false);
 });
 
@@ -240,4 +317,17 @@ test('diffRows keeps a new file whole and diffStats counts changes', () => {
       },
     ]),
   ).toEqual({ added: 2, removed: 1 });
+});
+
+test('updateSummary reads as a sentence for the status row', () => {
+  const first = releasePermissions(releaseOf(firstManifest));
+  expect(updateSummary(permissionView(releasePermissions(item.latest), first))).toBe('Adds create_event');
+  expect(updateSummary(permissionView(first, first))).toBe('Code changes only · same permissions');
+  expect(updateSummary(permissionView(first, releasePermissions(item.latest)))).toBe('Removes permissions');
+});
+
+test('versionAuthor names Hector, you or the household publisher', () => {
+  expect(versionAuthor('agent', item)).toBe('by Hector');
+  expect(versionAuthor('user', item)).toBe('by you');
+  expect(versionAuthor('agent', { ...item, source: 'household', ownerName: 'Sam' })).toBe('by Sam');
 });

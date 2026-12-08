@@ -4,12 +4,17 @@ import {
   compareVersions,
   describeManifest,
   IntegrationFiles,
+  IntegrationInstallPayload,
+  IntegrationListItem,
   type IntegrationManifest,
   type IntegrationPermissions,
   IntegrationSource,
   isIntegrationFilePath,
   IntegrationManifest as ManifestSchema,
   permissionsOf,
+  releaseOf,
+  secretsOf,
+  toolsOf,
 } from './integrations';
 
 const base: IntegrationManifest = {
@@ -182,5 +187,76 @@ describe('compareVersions', () => {
     const shuffled = [...ordered].reverse();
     expect(shuffled.sort(compareVersions)).toEqual(ordered);
     expect(compareVersions('1.0.0', '1.0.0')).toBe(0);
+  });
+});
+
+describe('structured manifest details', () => {
+  test('toolsOf and secretsOf keep descriptions and purposes but drop fields and oauth', () => {
+    expect(toolsOf(base)).toEqual(base.tools);
+    const oauth: IntegrationManifest = {
+      ...base,
+      secrets: [
+        {
+          name: 'google',
+          kind: 'oauth',
+          purpose: 'Calendar access',
+          oauth: {
+            authorizeUrl: 'https://accounts.google.com/o/oauth2/auth',
+            tokenUrl: 'https://oauth2.googleapis.com/token',
+            scopes: ['calendar'],
+            clientId: 'client',
+          },
+        },
+      ],
+    };
+    expect(secretsOf(oauth)).toEqual([{ name: 'google', kind: 'oauth', purpose: 'Calendar access' }]);
+  });
+
+  test('releaseOf summarises a version for the integration list', () => {
+    expect(releaseOf(base)).toEqual({
+      version: '1.2.0',
+      description: base.description,
+      toolCount: 2,
+      hosts: ['caldav.fastmail.com'],
+      tools: toolsOf(base),
+      secrets: [{ name: 'fastmail', kind: 'password', purpose: 'Fastmail app password for CalDAV' }],
+    });
+  });
+
+  const versionId = '7c2f0a3b-4d5e-4f60-9b7c-8d9e0f1a2b3c';
+
+  test('a list item carries the installed version apart from the latest one', () => {
+    const older = { ...base, version: '1.1.0', tools: base.tools.slice(0, 1) };
+    const item = IntegrationListItem.parse({
+      name: base.name,
+      source: 'household',
+      author: 'agent',
+      ownerId: versionId,
+      ownerName: 'Sam',
+      published: true,
+      latest: { versionId, ...releaseOf(base) },
+      installed: { versionId, ...releaseOf(older), enabled: true },
+    });
+    expect(item.installed?.toolCount).toBe(1);
+    expect(item.latest.toolCount).toBe(2);
+    expect(IntegrationListItem.safeParse({ ...item, author: 'someone' }).success).toBe(false);
+  });
+
+  test('the install payload requires structured tools and secrets', () => {
+    const payload = {
+      integrationId: versionId,
+      versionId,
+      name: base.name,
+      version: base.version,
+      description: base.description,
+      summary: describeManifest(base),
+      tools: toolsOf(base),
+      secrets: secretsOf(base),
+      permissions: permissionsOf(base),
+      addsPermissions: true,
+    };
+    expect(IntegrationInstallPayload.parse(payload)).toEqual(payload);
+    const { secrets: _secrets, ...withoutSecrets } = payload;
+    expect(IntegrationInstallPayload.safeParse(withoutSecrets).success).toBe(false);
   });
 });
