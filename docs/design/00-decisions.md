@@ -46,4 +46,10 @@ Binding for implementation tasks unless a later entry supersedes it. Decisions t
 | D39 | Browser results taint the turn. Reads are tier 1; interactions are tier 2, because they act inside the dedicated profile. | Personal runners ask unless bypassed; sandbox runners run freely. Tier 3–4 tools still face the taint guard. |
 | D40 | Live view uses a CDP screencast: JPEG, 2 fps, at most 1280 px wide, sent over a streaming broker RPC to the user's WebSocket. Input goes back the same way. Owner only. | |
 | D41 | Takeover is a blocker approval of kind `takeover`. Pressing "Done" in the live view resolves it and the agent continues. | Reuses D32. |
+| D42 | **M4:** the scheduler runs in every API pod. It claims due jobs with `SKIP LOCKED` every 15 s, computes the next fire with croner in the job's IANA timezone, and runs each job as a background agent turn in its own thread. Missed fires collapse into one run. | No leader election or extra Deployment. Spec: `11-inbox.md`. |
+| D43 | Job kinds: `cron` (a prompt on a schedule), `watch` (fetch through the SSRF guard, hash the text, and ask the model about the condition only when the hash changed) and `heartbeat` (per user, every N hours, posts 0–3 items). | |
+| D44 | `inbox_items` holds job results, watches, heartbeat items, approvals and digests, with a priority of blocker, timely or normal. | |
+| D45 | Push through Expo (native) and Web Push with VAPID (web), content-free ("Needs you" / "New in your inbox"). Push targets are tied to devices and pruned when a delivery comes back gone. | SPEC §10.1. |
+| D46 | `decideDelivery` is a pure function. Blockers push immediately except during quiet hours. Timely items push within a daily budget, otherwise digest. Normal items always digest. | SPEC §8. |
+| D47 | Digests are deterministic markdown built at the user's digest times. 👍/👎 append `More like:` / `Less like:` lines to `preferences.md`. | |
 
