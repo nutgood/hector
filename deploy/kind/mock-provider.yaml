@@ -39,16 +39,36 @@ data:
     const FASTMAIL_EVENTS_STEPS = [
       { name: 'fastmail-calendar__events_list', arguments: { from: '2026-01-01', to: '2028-01-01' } },
     ];
+    const HEARTBEAT_MODEL = 'mock-heartbeat';
+    const PURSUIT_MODEL = 'mock-pursuit';
+    const HEARTBEAT_STEPS = [
+      {
+        name: 'pursuit_start',
+        arguments: {
+          title: 'Smoke notes',
+          goal: 'Write a short notes file in your workspace and attach it.',
+          why: 'the kind smoke wants a Pursuit',
+        },
+      },
+    ];
+    const PURSUIT_STEPS = [
+      { name: 'shell_run', arguments: { command: "echo 'smoke pursuit notes' > notes.md" } },
+      { name: 'pursuit_attach', arguments: { path: 'notes.md' } },
+    ];
     const STEPS: Record<string, ToolCall[]> = {
       [BROWSER_MODEL]: BROWSER_STEPS,
       [FASTMAIL_SETUP_MODEL]: FASTMAIL_SETUP_STEPS,
       [FASTMAIL_EVENTS_MODEL]: FASTMAIL_EVENTS_STEPS,
+      [HEARTBEAT_MODEL]: HEARTBEAT_STEPS,
+      [PURSUIT_MODEL]: PURSUIT_STEPS,
     };
     const REPLIES: Record<string, string[]> = {
       [SHELL_MODEL]: ['shell ran'],
       [BROWSER_MODEL]: ['browser done'],
       [FASTMAIL_SETUP_MODEL]: ['fastmail connected'],
       [FASTMAIL_EVENTS_MODEL]: ['events listed'],
+      [HEARTBEAT_MODEL]: ['heartbeat done'],
+      [PURSUIT_MODEL]: ['Wrote notes.md in the sandbox\n', 'It holds one line of smoke notes.'],
     };
 
     type ToolCall = { name: string; arguments: Record<string, unknown> };

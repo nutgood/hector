@@ -4,9 +4,11 @@ import {
   AuditEvent,
   CreateInviteResponse,
   ErrorBody,
+  InboxPage,
   InviteOptionsResponse,
   InviteToken,
   InviteVerifyResponse,
+  JobList,
   LoginOptionsResponse,
   LoginVerifyResponse,
   MeResponse,
@@ -14,6 +16,8 @@ import {
   type Provider,
   ProviderList,
   ProviderResponse,
+  PursuitDetail,
+  PursuitList,
   page,
   RefreshResponse,
   RunnerList,
@@ -22,6 +26,7 @@ import {
   ThreadResponse,
   type User,
   UserList,
+  UserSettings,
 } from '../packages/protocol/src/index';
 import { SoftAuthenticator } from '../packages/testkit/src/index';
 
@@ -674,6 +679,78 @@ function serveSandboxPage(pod: string): void {
   }
 }
 
+const PURSUIT_WHY = 'the kind smoke wants a Pursuit';
+const PURSUIT_DID = 'Wrote notes.md in the sandbox';
+const PURSUIT_FILE = 'notes.md';
+const PURSUIT_FILE_TEXT = 'smoke pursuit notes\n';
+const PURSUIT_TIMEOUT_MS = 120_000;
+
+function sandboxPodExists(runnerId: string): boolean {
+  const result = kubectl([
+    '-n',
+    SANDBOX_NAMESPACE,
+    'get',
+    'pod',
+    '-l',
+    `hector.io/runner-id=${runnerId}`,
+    '-o',
+    'name',
+  ]);
+  if (result.code !== 0) fail(`kubectl get pod failed: ${result.stderr.trim()}`);
+  return result.stdout.trim() !== '';
+}
+
+async function triggerHeartbeat(bearer: string): Promise<void> {
+  const jobsPath = '/api/v1/jobs';
+  const listed = await api('GET', jobsPath, { bearer });
+  expectStatus(listed, 'GET', jobsPath, 200);
+  const heartbeat = parseBody(`GET ${jobsPath}`, listed, JobList).jobs.find((job) => job.kind === 'heartbeat');
+  if (heartbeat === undefined || !heartbeat.enabled) fail(`no enabled heartbeat job: ${listed.text}`);
+  const runPath = `${jobsPath}/${heartbeat.id}/run`;
+  expectStatus(await api('POST', runPath, { bearer }), 'POST', runPath, 204);
+}
+
+async function awaitQueuedPursuit(bearer: string, deadline: number): Promise<string> {
+  const path = '/api/v1/pursuits';
+  for (;;) {
+    const reply = await api('GET', path, { bearer });
+    expectStatus(reply, 'GET', path, 200);
+    const pursuit = parseBody(`GET ${path}`, reply, PursuitList).pursuits[0];
+    if (pursuit !== undefined) return pursuit.id;
+    if (Date.now() > deadline) fail('the heartbeat never queued a Pursuit');
+    await Bun.sleep(1000);
+  }
+}
+
+interface FinishedPursuit {
+  detail: PursuitDetail;
+  podSeen: boolean;
+}
+
+async function awaitPursuitDone(bearer: string, pursuitId: string, deadline: number): Promise<FinishedPursuit> {
+  const path = `/api/v1/pursuits/${pursuitId}`;
+  let podSeen = false;
+  for (;;) {
+    const reply = await api('GET', path, { bearer });
+    expectStatus(reply, 'GET', path, 200);
+    const detail = parseBody(`GET ${path}`, reply, PursuitDetail);
+    const { status, runnerId } = detail.pursuit;
+    if (status === 'done') return { detail, podSeen };
+    if (status === 'failed' || status === 'stopped') fail(`the Pursuit ended ${status}: ${reply.text}`);
+    if (runnerId !== null && !podSeen) podSeen = sandboxPodExists(runnerId);
+    if (Date.now() > deadline) fail(`the Pursuit did not finish in ${PURSUIT_TIMEOUT_MS}ms: ${reply.text}`);
+    await Bun.sleep(500);
+  }
+}
+
+async function awaitPodGone(runnerId: string): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  while (sandboxPodExists(runnerId)) {
+    if (Date.now() > deadline) fail(`the Pursuit sandbox pod for ${runnerId} survived the run`);
+    await Bun.sleep(1000);
+  }
+}
+
 let currentStep = { n: 0, name: 'setup' };
 
 async function step(n: number, name: string, fn: () => Promise<void>): Promise<void> {
@@ -1179,6 +1256,84 @@ async function runAll(): Promise<void> {
       );
     },
   );
+
+  await step(18, 'a heartbeat queues a Pursuit that runs in a sandbox pod and posts its deliverable', async () => {
+    const heartbeatRef = await ensureMockModel(adminAccess, 'mock-heartbeat');
+    const pursuitRef = await ensureMockModel(adminAccess, 'mock-pursuit');
+    const chainPath = '/api/v1/me/model-chain';
+    const settingsPath = '/api/v1/me/settings';
+    expectStatus(
+      await api('PUT', chainPath, { bearer: adminAccess, body: { chain: [heartbeatRef] } }),
+      'PUT',
+      chainPath,
+      200,
+    );
+    const configured = await api('PUT', settingsPath, {
+      bearer: adminAccess,
+      body: {
+        notifications: { heartbeatHours: 24 },
+        pursuits: { enabled: true, pursuitRunner: 'sandbox', pursuitModel: [pursuitRef] },
+      },
+    });
+    expectStatus(configured, 'PUT', settingsPath, 200);
+    if (parseBody(`PUT ${settingsPath}`, configured, UserSettings).pursuits.pursuitModel?.[0] !== pursuitRef) {
+      fail(`pursuitModel was not saved: ${configured.text}`);
+    }
+
+    const deadline = Date.now() + PURSUIT_TIMEOUT_MS;
+    await triggerHeartbeat(adminAccess);
+    const pursuitId = await awaitQueuedPursuit(adminAccess, deadline);
+    const { detail, podSeen } = await awaitPursuitDone(adminAccess, pursuitId, deadline);
+    const { pursuit, deliverable } = detail;
+    const runnerId = requireString(pursuit.runnerId ?? undefined, 'Pursuit runner id');
+    const threadId = requireString(pursuit.threadId ?? undefined, 'Pursuit thread id');
+    if (!podSeen) fail(`no sandbox pod was seen for the Pursuit runner ${runnerId}`);
+    await awaitPodGone(runnerId);
+
+    const threadPath = `/api/v1/threads/${threadId}`;
+    const threadReply = await api('GET', threadPath, { bearer: adminAccess });
+    expectStatus(threadReply, 'GET', threadPath, 200);
+    const thread = parseBody(`GET ${threadPath}`, threadReply, ThreadDetail);
+    if (thread.thread.runnerId !== runnerId) {
+      fail(`the Pursuit thread is bound to ${thread.thread.runnerId}, expected ${runnerId}`);
+    }
+    const attachment = lastAssistant(thread.messages).attachments.find((item) => item.name === PURSUIT_FILE);
+    if (attachment === undefined) fail(`the Pursuit reply has no ${PURSUIT_FILE} attachment: ${threadReply.text}`);
+    const filePath = `/api/v1/attachments/${attachment.id}`;
+    const file = await api('GET', filePath, { bearer: adminAccess });
+    expectStatus(file, 'GET', filePath, 200);
+    if (file.text !== PURSUIT_FILE_TEXT) {
+      fail(`${PURSUIT_FILE} holds ${JSON.stringify(file.text)}, expected ${JSON.stringify(PURSUIT_FILE_TEXT)}`);
+    }
+
+    const itemId = requireString(deliverable?.id, 'Pursuit deliverable id');
+    const inboxPath = '/api/v1/inbox?limit=100';
+    const inboxReply = await api('GET', inboxPath, { bearer: adminAccess });
+    expectStatus(inboxReply, 'GET', inboxPath, 200);
+    const item = parseBody(`GET ${inboxPath}`, inboxReply, InboxPage).items.find((entry) => entry.id === itemId);
+    if (item?.kind !== 'pursuit' || item.threadId !== threadId) {
+      fail(`the deliverable ${itemId} is not a pursuit item for ${threadId}: ${JSON.stringify(item)}`);
+    }
+    const headline = `**Noticed** ${PURSUIT_WHY} → **did** ${PURSUIT_DID} → **here it is**`;
+    if (!item.body.startsWith(headline) || !item.body.includes(`**Attachments**\n- ${PURSUIT_FILE}`)) {
+      fail(`the deliverable body is ${JSON.stringify(item.body)}`);
+    }
+    console.log(`  Pursuit ${pursuitId} ran on sandbox ${runnerId} and delivered ${PURSUIT_FILE}`);
+
+    await deleteSandboxThread(adminAccess, { threadId, threadPath, runnerId, pod: `sandbox-${runnerId}` });
+
+    expectStatus(
+      await api('PUT', chainPath, { bearer: adminAccess, body: { chain: [mockModelRef] } }),
+      'PUT',
+      chainPath,
+      200,
+    );
+    const disabled = await api('PUT', settingsPath, {
+      bearer: adminAccess,
+      body: { notifications: { heartbeatHours: 0 } },
+    });
+    expectStatus(disabled, 'PUT', settingsPath, 200);
+  });
 }
 
 try {
