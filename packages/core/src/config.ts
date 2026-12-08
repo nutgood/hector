@@ -27,6 +27,7 @@ export interface Config {
   secretKey: string | undefined;
   webDir: string | undefined;
   integrationsDir: string | undefined;
+  providersFile: string | undefined;
   maxToolSteps: number;
   internalToken: string | undefined;
   brokerUrl: string | undefined;
@@ -179,6 +180,7 @@ const envSchema = z
     HECTOR_MIGRATIONS_DIR: z.string().optional(),
     HECTOR_WEB_DIR: z.string().optional(),
     HECTOR_INTEGRATIONS_DIR: z.string().optional(),
+    HECTOR_PROVIDERS_FILE: z.string().optional(),
     HECTOR_INTERNAL_TOKEN: z.string().min(32, { error: 'must be at least 32 characters' }).optional(),
     HECTOR_BROKER_URL: z.string().refine(isBareOrigin, { error: originIssue }).optional(),
     HECTOR_BROKER_PORT: integerVar(1, 65535, '8081'),
@@ -299,6 +301,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     secretKey: raw.HECTOR_SECRET_KEY,
     webDir: raw.HECTOR_WEB_DIR,
     integrationsDir: raw.HECTOR_INTEGRATIONS_DIR,
+    providersFile: raw.HECTOR_PROVIDERS_FILE,
     maxToolSteps: Number(raw.HECTOR_MAX_TOOL_STEPS),
     internalToken: raw.HECTOR_INTERNAL_TOKEN,
     brokerUrl: raw.HECTOR_BROKER_URL === undefined ? undefined : new URL(raw.HECTOR_BROKER_URL).origin,

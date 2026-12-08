@@ -46,6 +46,7 @@ test('minimal production config applies every default', () => {
     secretKey: undefined,
     webDir: undefined,
     integrationsDir: undefined,
+    providersFile: undefined,
     maxToolSteps: 25,
     internalToken: undefined,
     brokerUrl: undefined,
@@ -98,6 +99,7 @@ test('every value can be overridden', () => {
     HECTOR_SANDBOX_BROWSER_TEST_ORIGINS: 'http://127.0.0.1:8099',
     HECTOR_SANDBOX_STORAGE_CLASS: 'fast',
     HECTOR_INTEGRATIONS_DIR: './integrations',
+    HECTOR_PROVIDERS_FILE: '/etc/hector/providers/providers.json',
   });
   expect(config).toEqual({
     env: 'development',
@@ -124,6 +126,7 @@ test('every value can be overridden', () => {
     secretKey,
     webDir: './web',
     integrationsDir: './integrations',
+    providersFile: '/etc/hector/providers/providers.json',
     maxToolSteps: 200,
     internalToken,
     brokerUrl: 'http://hector-broker:8081',
@@ -333,12 +336,14 @@ test('an empty string for an optional var counts as unset', () => {
     HECTOR_LOG_LEVEL: '',
     HECTOR_MIGRATIONS_DIR: '',
     HECTOR_SECRET_KEY: '',
+    HECTOR_PROVIDERS_FILE: '',
   });
   expect(config.databaseUrlApp).toBeUndefined();
   expect(config.trustedProxies).toEqual([]);
   expect(config.logLevel).toBe('info');
   expect(config.migrationsDir).toBeUndefined();
   expect(config.secretKey).toBeUndefined();
+  expect(config.providersFile).toBeUndefined();
 });
 
 const serveUrls = {
