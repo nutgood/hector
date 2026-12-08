@@ -72,21 +72,25 @@ The SSE body is not JSON, so its OpenAPI response is declared as `text/event-str
 
 1. The app generates `verifier` and `challenge = base64url(sha256(verifier))`, then opens
    `${server}/native-signin?challenge=…&redirect=hector://auth` with `expo-web-browser` `openAuthSessionAsync`.
-2. That web page (part of the Expo web build) signs in with passkeys using the normal web flow (cookies), then calls
+2. That web page (part of the web app, `apps/web` since M7) signs in with passkeys using the normal web flow (cookies), then calls
    `POST /api/v1/auth/native/code { challenge, redirect }`. The server stores a one-time code (5 min, hashed) bound to the
    challenge and the user. `redirect` must be exactly `hector://auth`.
 3. The page navigates to `hector://auth?code=…`.
 4. The app calls `POST /api/v1/auth/native/token { code, verifier, device }`, which checks the challenge, consumes the code
    and returns a `native` session (tokens in the body), as login does.
 
-## Client (`apps/mobile`, Expo SDK 58, expo-router)
+## Client
+
+> Since M7 (`15-t3-shell.md`): web and desktop are `apps/web` (React DOM on T3 Code's shell, built with Vite into
+> `apps/web/dist`, served by the api at `/`); iOS is `apps/mobile` (Expo, iOS only). Shared logic lives in
+> `packages/client`. The M1 description below is kept for the record.
 
 - Screens: `sign-in`, `native-signin` (web only), `invite` (reads the `#hci_` fragment), `(app)/threads`, `(app)/threads/[id]`,
   `(app)/settings` (model chain; Providers for admins only).
 - Web: `@simplewebauthn/browser` and cookie session. Native: hand-off, with tokens in `expo-secure-store`.
 - API: `apps/mobile/src/api.ts`, a typed `fetch` wrapper over `@hector/protocol` schemas, with single-flight refresh on 401 (D5).
   SSE is read with `fetch` plus a stream reader on both web and native.
-- Web build: `expo export -p web` into `dist/web`. The api serves it at `/` with SPA fallback; `/api/*` stays the API.
+- Web build (M1–M6): `expo export -p web` into `dist/web`; since M7, `bunx vite build` in `apps/web`. The api serves it at `/` with SPA fallback; `/api/*` stays the API.
   CSP for HTML responses: `default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'`.
 - UI: plain React Native components, with no design-system dependency in M1.
 

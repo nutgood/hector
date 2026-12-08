@@ -95,7 +95,7 @@ quiet hours, feedback. Decisions D42–D47. **Simple first:** everything runs in
   schedule, which offers presets and shows a human-readable preview.
 - **Settings › Notifications:** timezone, quiet hours, digest times, push budget, heartbeat interval, and "Enable
   notifications" (it asks for permission, then registers a push target).
-- Native uses `expo-notifications`. Web uses a small service worker (`sw.js`) for Web Push, served by the static web
+- Native (iOS) uses `expo-notifications`. Web uses a small service worker (`apps/web/public/sw.js`) for Web Push, served by the static web
   handler with `Service-Worker-Allowed: /`. Tapping a notification opens `/inbox/<itemId>`.
 
 ## Tests
