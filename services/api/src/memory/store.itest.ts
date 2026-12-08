@@ -1,0 +1,314 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { HttpError } from '@hector/core';
+import { eq, memoryChunks, memoryFiles, withUser } from '@hector/db';
+import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
+import { seedUser } from '../test-seed';
+import { deleteFile, getFile, listFiles, listVersions, putFile, restoreVersion, searchMemory } from './store';
+
+const TEST_TIMEOUT_MS = 60_000;
+
+let tdb: TestDatabase;
+let clockMs = Date.UTC(2026, 10, 1);
+
+function now(): Date {
+  clockMs += 1000;
+  return new Date(clockMs);
+}
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+}, TEST_TIMEOUT_MS);
+
+afterAll(async () => {
+  await tdb.close();
+}, TEST_TIMEOUT_MS);
+
+async function makeUser(displayName: string): Promise<string> {
+  return seedUser(tdb.auth, { role: 'member', displayName });
+}
+
+function asUser(userId: string) {
+  return { userId, role: 'member' as const };
+}
+
+describe('memory store', () => {
+  test(
+    'getFile lazily creates the standard file once and 404s on anything else',
+    async () => {
+      const alice = await makeUser('Alice');
+      const first = await withUser(tdb.app, asUser(alice), (tx) =>
+        getFile(tx, { scope: 'personal', path: 'about.md', userId: alice }, now()),
+      );
+      expect(first.version).toBe(1);
+      expect(first.content.startsWith('# About')).toBe(true);
+      expect(first.ownerId).toBe(alice);
+      const again = await withUser(tdb.app, asUser(alice), (tx) =>
+        getFile(tx, { scope: 'personal', path: 'about.md', userId: alice }, now()),
+      );
+      expect(again.id).toBe(first.id);
+      expect(again.version).toBe(1);
+      let err: unknown;
+      try {
+        await withUser(tdb.app, asUser(alice), (tx) =>
+          getFile(tx, { scope: 'personal', path: 'nope.md', userId: alice }, now()),
+        );
+      } catch (caught) {
+        err = caught;
+      }
+      expect(err).toBeInstanceOf(HttpError);
+      expect((err as HttpError).status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'put creates version 1, bumps to version 2, keeps version rows and replaces chunks',
+    async () => {
+      const alice = await makeUser('Alice');
+      const created = await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'notes.md',
+          content: '# Notes\nI like paddling a kayak.',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      expect(created.version).toBe(1);
+      const updated = await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'notes.md',
+          content: '# Notes\nI like paddling a kayak.\n\n## Trips\nThe lake on Sunday.',
+          baseVersion: 1,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      expect(updated.version).toBe(2);
+      const versions = await withUser(tdb.app, asUser(alice), (tx) =>
+        listVersions(tx, { scope: 'personal', path: 'notes.md', userId: alice }),
+      );
+      expect(versions.map((row) => row.version)).toEqual([2, 1]);
+      expect(versions[0]?.authorName).toBe('Alice');
+      expect(versions[0]?.via).toBe('user');
+      const found = await withUser(tdb.app, asUser(alice), (tx) => searchMemory(tx, 'kayak', 8));
+      expect(found.map((item) => item.path)).toEqual(['notes.md']);
+      expect(found[0]?.snippet.includes('kayak')).toBe(true);
+      const chunkRows = await withUser(tdb.app, asUser(alice), (tx) =>
+        tx
+          .select({ ord: memoryChunks.ord })
+          .from(memoryChunks)
+          .innerJoin(memoryFiles, eq(memoryFiles.id, memoryChunks.fileId))
+          .where(eq(memoryFiles.path, 'notes.md')),
+      );
+      expect(chunkRows.length).toBe(2);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a stale baseVersion conflicts and nothing is written',
+    async () => {
+      const alice = await makeUser('Alice');
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'plans.md',
+          content: '# Plans\nv1',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'plans.md',
+          content: '# Plans\nv2',
+          baseVersion: 1,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      let err: unknown;
+      try {
+        await withUser(tdb.app, asUser(alice), (tx) =>
+          putFile(tx, {
+            scope: 'personal',
+            path: 'plans.md',
+            content: '# Plans\nstale',
+            baseVersion: 1,
+            userId: alice,
+            via: 'user',
+            now: now(),
+          }),
+        );
+      } catch (caught) {
+        err = caught;
+      }
+      expect(err).toBeInstanceOf(HttpError);
+      expect((err as HttpError).status).toBe(409);
+      expect((err as HttpError).code).toBe('conflict');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'restore writes the old content as a new version',
+    async () => {
+      const alice = await makeUser('Alice');
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'diary.md',
+          content: '# Diary\nfirst entry',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'diary.md',
+          content: '# Diary\nsecond entry',
+          baseVersion: 1,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      const restored = await withUser(tdb.app, asUser(alice), (tx) =>
+        restoreVersion(tx, { scope: 'personal', path: 'diary.md', userId: alice }, 1, alice, 'user', now()),
+      );
+      expect(restored.version).toBe(3);
+      expect(restored.content).toBe('# Diary\nfirst entry');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'delete refuses standard files and cascades versions and chunks',
+    async () => {
+      const alice = await makeUser('Alice');
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        getFile(tx, { scope: 'personal', path: 'about.md', userId: alice }, now()),
+      );
+      let refused: unknown;
+      try {
+        await withUser(tdb.app, asUser(alice), (tx) =>
+          deleteFile(tx, { scope: 'personal', path: 'about.md', userId: alice }),
+        );
+      } catch (caught) {
+        refused = caught;
+      }
+      expect((refused as HttpError).status).toBe(409);
+      const file = await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'gone.md',
+          content: '# Gone\nbye',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        deleteFile(tx, { scope: 'personal', path: 'gone.md', userId: alice }),
+      );
+      const orphans = await withUser(tdb.app, asUser(alice), (tx) =>
+        tx.select({ id: memoryChunks.id }).from(memoryChunks).where(eq(memoryChunks.fileId, file.id)),
+      );
+      expect(orphans.length).toBe(0);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a direct hector_app select as another user returns nothing of the first user chunks',
+    async () => {
+      const alice = await makeUser('Alice');
+      const bob = await makeUser('Bob');
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'personal',
+          path: 'private.md',
+          content: '# Private\nthe passcode is rosemary',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      await withUser(tdb.app, asUser(alice), (tx) =>
+        putFile(tx, {
+          scope: 'household',
+          path: 'shared.md',
+          content: '# Shared\nthe wifi code is rosemary too',
+          baseVersion: 0,
+          userId: alice,
+          via: 'user',
+          now: now(),
+        }),
+      );
+      const aliceChunks = await withUser(tdb.app, asUser(alice), (tx) =>
+        tx
+          .select({ text: memoryChunks.text })
+          .from(memoryChunks)
+          .innerJoin(memoryFiles, eq(memoryFiles.id, memoryChunks.fileId)),
+      );
+      const bobChunks = await withUser(tdb.app, asUser(bob), (tx) =>
+        tx
+          .select({ text: memoryChunks.text })
+          .from(memoryChunks)
+          .innerJoin(memoryFiles, eq(memoryFiles.id, memoryChunks.fileId)),
+      );
+      const texts = bobChunks.map((row) => row.text);
+      expect(texts.some((text) => text.includes('passcode'))).toBe(false);
+      expect(texts.some((text) => text.includes('wifi'))).toBe(true);
+      expect(aliceChunks.length).toBeGreaterThan(bobChunks.length);
+      const bobPersonal = await withUser(tdb.app, asUser(bob), (tx) =>
+        tx.select({ path: memoryFiles.path }).from(memoryFiles).where(eq(memoryFiles.scope, 'personal')),
+      );
+      expect(bobPersonal.length).toBe(0);
+      const bobSearch = await withUser(tdb.app, asUser(bob), (tx) => searchMemory(tx, 'rosemary', 8));
+      expect(bobSearch.map((item) => item.path)).toEqual(['shared.md']);
+      const bobList = await withUser(tdb.app, asUser(bob), (tx) => listFiles(tx));
+      expect(bobList.map((row) => `${row.scope}/${row.path}`)).toEqual(['household/shared.md']);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'the household path is unique with nulls not distinct',
+    async () => {
+      const alice = await makeUser('Alice');
+      const values = {
+        scope: 'household',
+        ownerId: null,
+        path: 'dup.md',
+        content: 'x',
+        version: 1,
+        updatedBy: alice,
+        updatedVia: 'user',
+      };
+      await withUser(tdb.app, asUser(alice), (tx) => tx.insert(memoryFiles).values(values));
+      let err: unknown;
+      try {
+        await withUser(tdb.app, asUser(alice), (tx) => tx.insert(memoryFiles).values(values));
+      } catch (caught) {
+        err = caught;
+      }
+      expect((err as { cause?: { code?: string } }).cause?.code).toBe('23505');
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

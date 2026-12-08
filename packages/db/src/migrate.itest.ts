@@ -57,8 +57,16 @@ test('three concurrent migrate calls succeed on a fresh database', async () => {
   owner.password = 'hector';
   owner.pathname = `/${name}`;
   const ownerUrl = owner.toString();
+  const freshAdmin = new URL(adminUrl);
+  freshAdmin.pathname = `/${name}`;
   try {
     await admin.unsafe(`create database ${name} owner hector_owner`);
+    const extension = postgres(freshAdmin.toString(), { max: 1, onnotice: () => {} });
+    try {
+      await extension.unsafe('create extension if not exists vector');
+    } finally {
+      await extension.end({ timeout: 5 });
+    }
     await Promise.all([migrate({ url: ownerUrl }), migrate({ url: ownerUrl }), migrate({ url: ownerUrl })]);
     const fresh = postgres(ownerUrl, { max: 1, onnotice: () => {} });
     try {
@@ -95,6 +103,9 @@ test('every table in public has row level security enabled', async () => {
     'audit_events',
     'devices',
     'invites',
+    'memory_chunks',
+    'memory_files',
+    'memory_versions',
     'messages',
     'native_codes',
     'passkeys',

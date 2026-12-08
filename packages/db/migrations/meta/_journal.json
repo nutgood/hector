@@ -36,6 +36,27 @@
       "when": 1796679881559,
       "tag": "0004_chat_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796679882559,
+      "tag": "0005_vector",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796690572289,
+      "tag": "0006_strong_sasquatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796690573289,
+      "tag": "0007_memory_rls",
+      "breakpoints": true
     }
   ]
 }

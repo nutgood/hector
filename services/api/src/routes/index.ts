@@ -12,6 +12,7 @@ import { chatRouteSpecs, chatRoutes } from './chat';
 import { healthRouteSpecs, healthRoutes } from './health';
 import { meRouteSpecs, meRoutes } from './me';
 import { meCredentialRouteSpecs, meCredentialRoutes } from './me-credentials';
+import { memoryRouteSpecs, memoryRoutes } from './memory';
 import { modelsRouteSpecs, modelsRoutes } from './models';
 import { providersRouteSpecs, providersRoutes } from './providers';
 import { threadsRouteSpecs, threadsRoutes } from './threads';
@@ -37,6 +38,7 @@ export const routeSpecs: RouteSpec[] = [
   ...threadsRouteSpecs,
   ...attachmentsRouteSpecs,
   ...chatRouteSpecs,
+  ...memoryRouteSpecs,
 ];
 
 export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions): void {
@@ -58,4 +60,5 @@ export function mountRoutes(app: Hono<AppEnv>, deps: Deps, opts?: MountOptions):
   app.route('/', threadsRoutes(deps));
   app.route('/', attachmentsRoutes(deps));
   app.route('/', chatRoutes(deps));
+  app.route('/', memoryRoutes(deps));
 }

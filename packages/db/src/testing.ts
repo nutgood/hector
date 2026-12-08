@@ -51,6 +51,14 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     }
     const name = `hector_test_${randomBytes(8).toString('hex')}`;
     await admin.unsafe(`create database ${name} owner hector_owner`);
+    const adminDbUrl = new URL(adminUrl);
+    adminDbUrl.pathname = `/${name}`;
+    const adminDb = postgres(adminDbUrl.toString(), { max: 1, onnotice: () => {} });
+    try {
+      await adminDb.unsafe('create extension if not exists vector');
+    } finally {
+      await adminDb.end({ timeout: 5 });
+    }
     const ownerUrl = roleUrl(adminUrl, 'hector_owner', name);
     const appUrl = roleUrl(adminUrl, 'hector_app', name);
     const authUrl = roleUrl(adminUrl, 'hector_auth', name);

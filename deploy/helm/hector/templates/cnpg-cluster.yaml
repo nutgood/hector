@@ -21,6 +21,8 @@ spec:
       owner: hector_owner
       secret:
         name: {{ include "hector.fullname" . }}-db-owner
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS vector
   managed:
     roles:
       - name: hector_app
