@@ -13,7 +13,7 @@ import { seedSession, seedUser } from '../test-seed';
 import { type RunningBroker, startBroker } from './broker';
 import { createBrokerClient } from './broker-client';
 import { createSandboxReaper, SANDBOX_IDLE_MS, type SandboxReaper } from './reaper';
-import { createSandboxManager, RUNNER_ID_LABEL, SANDBOX_UID, sandboxName } from './sandbox';
+import { createSandboxManager, RUNNER_ID_LABEL, SANDBOX_BROWSER, SANDBOX_UID, sandboxName } from './sandbox';
 import { connectTestRunner, type TestRunner } from './test-runner';
 
 const TIMEOUT_MS = 60_000;
@@ -213,7 +213,11 @@ test(
       capabilities: ['shell', 'fs'],
       revokedAt: null,
     });
-    expect(k8s.find('secrets', name)).toBeDefined();
+    const secret = z.object({ stringData: z.object({ 'runner.json': z.string() }) }).parse(k8s.find('secrets', name));
+    expect(JSON.parse(secret.stringData['runner.json'])).toMatchObject({
+      runnerId,
+      browser: { enabled: true, executable: SANDBOX_BROWSER },
+    });
     expect(k8s.find('persistentvolumeclaims', name)).toMatchObject({
       spec: { resources: { requests: { storage: '5Gi' } } },
     });

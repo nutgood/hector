@@ -10,6 +10,28 @@ data:
     const DELAY_MS = 5;
     const SHELL_MODEL = 'mock-shell';
     const SHELL_COMMAND = 'echo hi && id -u';
+    const BROWSER_MODEL = 'mock-browser';
+    const BROWSER_URL = 'http://127.0.0.1:8099/';
+    const BROWSER_STEPS = [
+      { name: 'browser_navigate', arguments: { url: BROWSER_URL } },
+      { name: 'browser_snapshot', arguments: {} },
+    ];
+
+    type ToolCall = { name: string; arguments: Record<string, unknown> };
+
+    function scriptedCall(model: string, roles: unknown[]): ToolCall | undefined {
+      if (model === SHELL_MODEL) {
+        return roles.at(-1) === 'tool' ? undefined : { name: 'shell_run', arguments: { command: SHELL_COMMAND } };
+      }
+      if (model === BROWSER_MODEL) return BROWSER_STEPS[roles.filter((role) => role === 'tool').length];
+      return undefined;
+    }
+
+    function replyText(model: string): string[] {
+      if (model === SHELL_MODEL) return ['shell ran'];
+      if (model === BROWSER_MODEL) return ['browser done'];
+      return DELTAS;
+    }
 
     const port = Number(process.env.PORT ?? '8080');
 
@@ -24,7 +46,7 @@ data:
         const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
         const model = typeof body.model === 'string' ? body.model : 'mock-1';
         const messages = Array.isArray(body.messages) ? (body.messages as { role?: unknown }[]) : [];
-        const lastRole = messages.at(-1)?.role;
+        const call = scriptedCall(model, messages.map((message) => message.role));
         const frame = (delta: unknown, finishReason: string | null = null): string =>
           `data: ${JSON.stringify({
             id: `chatcmpl-${model}`,
@@ -52,15 +74,13 @@ data:
               controller.enqueue(new TextEncoder().encode(text));
             };
             send(frame({ role: 'assistant', content: '' }));
-            if (model === SHELL_MODEL && lastRole !== 'tool') {
-              const call = { index: 0, id: 'call-shell', type: 'function' };
-              send(frame({ tool_calls: [{ ...call, function: { name: 'shell_run', arguments: '' } }] }));
-              send(
-                frame({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify({ command: SHELL_COMMAND }) } }] }),
-              );
+            if (call !== undefined) {
+              const head = { index: 0, id: `call-${call.name}-${messages.length}`, type: 'function' };
+              send(frame({ tool_calls: [{ ...head, function: { name: call.name, arguments: '' } }] }));
+              send(frame({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(call.arguments) } }] }));
               send(frame({}, 'tool_calls'));
             } else {
-              for (const delta of model === SHELL_MODEL ? ['shell ran'] : DELTAS) {
+              for (const delta of replyText(model)) {
                 await Bun.sleep(DELAY_MS);
                 send(frame({ content: delta }));
               }

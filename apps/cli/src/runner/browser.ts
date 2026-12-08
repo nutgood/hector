@@ -29,9 +29,12 @@ const SYSTEM_CHROME: Record<string, string[]> = {
 
 const UserId = z.uuid();
 
+export const PLAYWRIGHT_MCP_ENV = 'HECTOR_PLAYWRIGHT_MCP';
+
 export interface BrowserLauncher {
   command: string;
   args: string[];
+  env?: Record<string, string>;
 }
 
 export interface BrowserLaunch {
@@ -72,14 +75,21 @@ interface Instance extends BrowserInstanceInfo {
   idle: ReturnType<typeof setTimeout> | undefined;
 }
 
-export function playwrightMcpLauncher(execPath = process.execPath): BrowserLauncher {
-  let packageJson: string;
+function resolvedPlaywrightMcpCli(): string {
   try {
-    packageJson = Bun.resolveSync('@playwright/mcp/package.json', import.meta.dir);
+    return join(dirname(Bun.resolveSync('@playwright/mcp/package.json', import.meta.dir)), 'cli.js');
   } catch {
-    throw new Error('browser support needs the @playwright/mcp package installed next to hector');
+    throw new Error(`browser support needs @playwright/mcp installed next to hector or ${PLAYWRIGHT_MCP_ENV} set`);
   }
-  return { command: execPath, args: [join(dirname(packageJson), 'cli.js')] };
+}
+
+export function playwrightMcpLauncher(
+  execPath = process.execPath,
+  processEnv: NodeJS.ProcessEnv = process.env,
+): BrowserLauncher {
+  const cli = processEnv[PLAYWRIGHT_MCP_ENV] || resolvedPlaywrightMcpCli();
+  // a compiled hector binary runs the script only when it acts as plain bun
+  return { command: execPath, args: [cli], env: { BUN_BE_BUN: '1' } };
 }
 
 export function hasSystemChrome(platform: string = process.platform): boolean {
@@ -179,7 +189,7 @@ export function createBrowserHost(opts: BrowserHostOptions): BrowserHost {
       command: opts.launcher.command,
       args: [...opts.launcher.args, ...args],
       cwd: opts.root,
-      env: browserEnv(opts.processEnv),
+      env: { ...browserEnv(opts.processEnv), ...opts.launcher.env },
       ...(opts.initTimeoutMs === undefined ? {} : { initTimeoutMs: opts.initTimeoutMs }),
       ...(opts.callTimeoutMs === undefined ? {} : { callTimeoutMs: opts.callTimeoutMs }),
     });

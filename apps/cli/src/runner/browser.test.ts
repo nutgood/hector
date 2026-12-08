@@ -11,6 +11,7 @@ import {
   instanceArgs,
   isValidUserId,
   launchConfig,
+  PLAYWRIGHT_MCP_ENV,
   pickLocalPort,
   playwrightMcpLauncher,
   profileDirFor,
@@ -104,14 +105,21 @@ describe('browser launch arguments', () => {
   });
 
   test('the launcher runs the package CLI and install uses its install-browser command', () => {
-    const launcher = playwrightMcpLauncher('/usr/bin/bun');
+    const launcher = playwrightMcpLauncher('/usr/bin/bun', {});
     expect(launcher.command).toBe('/usr/bin/bun');
     expect(launcher.args[0]).toEndWith(join('@playwright', 'mcp', 'cli.js'));
+    expect(launcher.env).toEqual({ BUN_BE_BUN: '1' });
     expect(browserInstallCommand(launcher)).toEqual([
       ...[launcher.command, ...launcher.args],
       'install-browser',
       'chromium',
     ]);
+  });
+
+  test('a packaged hector finds the Playwright MCP CLI through the environment', () => {
+    const cli = '/opt/hector/playwright-mcp/node_modules/@playwright/mcp/cli.js';
+    const launcher = playwrightMcpLauncher('/usr/local/bin/hector', { [PLAYWRIGHT_MCP_ENV]: cli });
+    expect(launcher).toEqual({ command: '/usr/local/bin/hector', args: [cli], env: { BUN_BE_BUN: '1' } });
   });
 });
 

@@ -17,6 +17,7 @@ export const RUNNER_ID_LABEL = 'hector.io/runner-id';
 export const SANDBOX_SELECTOR = `app.kubernetes.io/part-of=hector,${RUNNER_ID_LABEL}`;
 const CONFIG_DIR = '/etc/hector';
 const CONFIG_FILE = 'runner.json';
+export const SANDBOX_BROWSER = '/usr/local/bin/chrome-headless-shell';
 const FAILED_PHASES = new Set(['Failed', 'Succeeded']);
 
 export interface SandboxSpec {
@@ -59,7 +60,13 @@ function metadata(spec: SandboxSpec, runnerId: string) {
 }
 
 export function sandboxSecret(spec: SandboxSpec, runnerId: string, token: string): K8sObject {
-  const config = { server: spec.serverUrl, runnerId, token, capabilities: SANDBOX_CAPABILITIES };
+  const config = {
+    server: spec.serverUrl,
+    runnerId,
+    token,
+    capabilities: SANDBOX_CAPABILITIES,
+    browser: { enabled: true, executable: SANDBOX_BROWSER },
+  };
   return {
     apiVersion: 'v1',
     kind: 'Secret',

@@ -207,7 +207,7 @@ function startBrowserHost(opts: RunnerOptions, root: string, processEnv: NodeJS.
   if (settings?.enabled !== true) return undefined;
   let launcher: BrowserLauncher;
   try {
-    launcher = playwrightMcpLauncher();
+    launcher = playwrightMcpLauncher(process.execPath, processEnv);
   } catch (err) {
     opts.log(`browser status=disabled reason=${err instanceof Error ? err.message : 'unavailable'}`);
     return undefined;

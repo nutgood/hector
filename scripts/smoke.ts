@@ -378,6 +378,8 @@ const MOCK_PROVIDER_NAME = 'Mock';
 const MOCK_BASE_URL = 'http://mock-provider.hector.svc/v1';
 const SANDBOX_NAMESPACE = 'hector-sandbox';
 const CURL_CONNECT_FAILURES = new Set([7, 28]);
+const SANDBOX_PAGE_PORT = 8099;
+const SANDBOX_PAGE_TEXT = 'hector sandbox browser smoke';
 const HTML_CSP =
   "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
 
@@ -460,6 +462,111 @@ async function pollAssistant(bearer: string, threadId: string, timeoutMs: number
       fail(`assistant message stayed in status streaming: ${reply.text}`);
     }
     await Bun.sleep(200);
+  }
+}
+
+interface SandboxThread {
+  threadId: string;
+  threadPath: string;
+  runnerId: string;
+  pod: string;
+}
+
+async function ensureMockModel(bearer: string, model: string): Promise<string> {
+  const providersPath = '/api/v1/admin/providers';
+  const listed = await api('GET', providersPath, { bearer });
+  expectStatus(listed, 'GET', providersPath, 200);
+  const provider = parseBody(`GET ${providersPath}`, listed, ProviderList).items.find(
+    (item) => item.name === MOCK_PROVIDER_NAME,
+  );
+  if (provider === undefined) {
+    fail('the mock provider is missing');
+  }
+  if (!provider.models.includes(model)) {
+    const patched = await api('PATCH', `${providersPath}/${provider.id}`, {
+      bearer,
+      body: { models: [...provider.models, model] },
+    });
+    expectStatus(patched, 'PATCH', `${providersPath}/${provider.id}`, 200);
+  }
+  return `${provider.id}/${model}`;
+}
+
+async function openSandboxThread(bearer: string, model: string): Promise<SandboxThread> {
+  const modelRef = await ensureMockModel(bearer, model);
+  const threadsPath = '/api/v1/threads';
+  const created = await api('POST', threadsPath, { bearer, body: {} });
+  expectStatus(created, 'POST', threadsPath, 201);
+  const threadId = parseBody(`POST ${threadsPath}`, created, ThreadResponse).thread.id;
+  const threadPath = `${threadsPath}/${threadId}`;
+  const bound = await api('PATCH', threadPath, { bearer, body: { runnerId: 'sandbox', model: modelRef } });
+  expectStatus(bound, 'PATCH', threadPath, 200);
+  const runnerId = requireString(
+    parseBody(`PATCH ${threadPath}`, bound, ThreadResponse).thread.runnerId ?? undefined,
+    'sandbox runner id',
+  );
+  const pod = `sandbox-${runnerId}`;
+
+  const deadline = Date.now() + 180_000;
+  for (;;) {
+    const reply = await api('GET', '/api/v1/runners', { bearer });
+    expectStatus(reply, 'GET', '/api/v1/runners', 200);
+    const runner = parseBody('GET /api/v1/runners', reply, RunnerList).items.find((item) => item.id === runnerId);
+    if (runner?.kind !== 'sandbox') {
+      fail(`runner ${runnerId} is not listed as a sandbox: ${reply.text}`);
+    }
+    if (runner.online) {
+      return { threadId, threadPath, runnerId, pod };
+    }
+    if (Date.now() > deadline) {
+      const described = kubectl(['-n', SANDBOX_NAMESPACE, 'describe', 'pod', pod]);
+      fail(`sandbox runner never came online:\n${described.stdout}${described.stderr}`);
+    }
+    await Bun.sleep(1000);
+  }
+}
+
+async function deleteSandboxThread(bearer: string, sandbox: SandboxThread): Promise<void> {
+  const deleted = await api('DELETE', sandbox.threadPath, { bearer });
+  expectStatus(deleted, 'DELETE', sandbox.threadPath, 204);
+  const goneBy = Date.now() + 60_000;
+  for (;;) {
+    const left = kubectl([
+      '-n',
+      SANDBOX_NAMESPACE,
+      'get',
+      'pod,pvc,secret',
+      '-l',
+      `hector.io/runner-id=${sandbox.runnerId}`,
+      '-o',
+      'name',
+    ]);
+    if (left.code !== 0) {
+      fail(`kubectl get failed: ${left.stderr.trim()}`);
+    }
+    const remaining = left.stdout.split('\n').filter((line) => line.trim() !== '');
+    if (remaining.length === 0) {
+      return;
+    }
+    if (Date.now() > goneBy) {
+      fail(`sandbox resources survived the thread deletion: ${remaining.join(', ')}`);
+    }
+    await Bun.sleep(1000);
+  }
+}
+
+// served on the pod's loopback, so the sandbox NetworkPolicy stays untouched
+function serveSandboxPage(pod: string): void {
+  const script = [
+    'mkdir -p /tmp/smoke-page',
+    `printf '<html><body><h1>%s</h1></body></html>' '${SANDBOX_PAGE_TEXT}' > /tmp/smoke-page/index.html`,
+    `nohup python3 -m http.server ${SANDBOX_PAGE_PORT} --bind 127.0.0.1 --directory /tmp/smoke-page >/dev/null 2>&1 &`,
+    `for _ in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:${SANDBOX_PAGE_PORT}/ && exit 0; sleep 0.2; done`,
+    'exit 1',
+  ].join('\n');
+  const result = kubectl(['-n', SANDBOX_NAMESPACE, 'exec', pod, '--', 'bash', '-c', script]);
+  if (result.code !== 0) {
+    fail(`the test page did not start in ${pod} (${result.code}): ${result.stderr.trim()}`);
   }
 }
 
@@ -818,58 +925,10 @@ async function runAll(): Promise<void> {
   });
 
   await step(15, 'a sandbox thread runs shell_run in an isolated pod', async () => {
-    const providersPath = '/api/v1/admin/providers';
-    const listed = await api('GET', providersPath, { bearer: adminAccess });
-    expectStatus(listed, 'GET', providersPath, 200);
-    const provider = parseBody(`GET ${providersPath}`, listed, ProviderList).items.find(
-      (item) => item.name === MOCK_PROVIDER_NAME,
-    );
-    if (provider === undefined) {
-      fail('the mock provider is missing');
-    }
-    if (!provider.models.includes('mock-shell')) {
-      const patched = await api('PATCH', `${providersPath}/${provider.id}`, {
-        bearer: adminAccess,
-        body: { models: [...provider.models, 'mock-shell'] },
-      });
-      expectStatus(patched, 'PATCH', `${providersPath}/${provider.id}`, 200);
-    }
+    const sandbox = await openSandboxThread(adminAccess, 'mock-shell');
+    const { pod } = sandbox;
 
-    const threadsPath = '/api/v1/threads';
-    const created = await api('POST', threadsPath, { bearer: adminAccess, body: {} });
-    expectStatus(created, 'POST', threadsPath, 201);
-    const threadId = parseBody(`POST ${threadsPath}`, created, ThreadResponse).thread.id;
-    const threadPath = `${threadsPath}/${threadId}`;
-    const bound = await api('PATCH', threadPath, {
-      bearer: adminAccess,
-      body: { runnerId: 'sandbox', model: `${provider.id}/mock-shell` },
-    });
-    expectStatus(bound, 'PATCH', threadPath, 200);
-    const runnerId = requireString(
-      parseBody(`PATCH ${threadPath}`, bound, ThreadResponse).thread.runnerId ?? undefined,
-      'sandbox runner id',
-    );
-    const pod = `sandbox-${runnerId}`;
-
-    const deadline = Date.now() + 180_000;
-    for (;;) {
-      const reply = await api('GET', '/api/v1/runners', { bearer: adminAccess });
-      expectStatus(reply, 'GET', '/api/v1/runners', 200);
-      const runner = parseBody('GET /api/v1/runners', reply, RunnerList).items.find((item) => item.id === runnerId);
-      if (runner?.kind !== 'sandbox') {
-        fail(`runner ${runnerId} is not listed as a sandbox: ${reply.text}`);
-      }
-      if (runner.online) {
-        break;
-      }
-      if (Date.now() > deadline) {
-        const described = kubectl(['-n', SANDBOX_NAMESPACE, 'describe', 'pod', pod]);
-        fail(`sandbox runner never came online:\n${described.stdout}${described.stderr}`);
-      }
-      await Bun.sleep(1000);
-    }
-
-    const events = await streamChatTurn(adminAccess, threadId, 'run the shell');
+    const events = await streamChatTurn(adminAccess, sandbox.threadId, 'run the shell');
     const types = events.map((event) => event.type);
     if (types.includes('approval-request')) {
       fail(`a sandbox shell_run asked for approval: ${JSON.stringify(types)}`);
@@ -900,32 +959,31 @@ async function runAll(): Promise<void> {
       `  sandbox network: kubernetes api curl-exit=${apiServer}, postgres curl-exit=${postgres}, broker curl-exit=${broker}`,
     );
 
-    const deleted = await api('DELETE', threadPath, { bearer: adminAccess });
-    expectStatus(deleted, 'DELETE', threadPath, 204);
-    const goneBy = Date.now() + 60_000;
-    for (;;) {
-      const left = kubectl([
-        '-n',
-        SANDBOX_NAMESPACE,
-        'get',
-        'pod,pvc,secret',
-        '-l',
-        `hector.io/runner-id=${runnerId}`,
-        '-o',
-        'name',
-      ]);
-      if (left.code !== 0) {
-        fail(`kubectl get failed: ${left.stderr.trim()}`);
-      }
-      const remaining = left.stdout.split('\n').filter((line) => line.trim() !== '');
-      if (remaining.length === 0) {
-        break;
-      }
-      if (Date.now() > goneBy) {
-        fail(`sandbox resources survived the thread deletion: ${remaining.join(', ')}`);
-      }
-      await Bun.sleep(1000);
+    await deleteSandboxThread(adminAccess, sandbox);
+  });
+
+  await step(16, 'a sandbox runner snapshots a local page with headless Chromium', async () => {
+    const sandbox = await openSandboxThread(adminAccess, 'mock-browser');
+    serveSandboxPage(sandbox.pod);
+
+    const events = await streamChatTurn(adminAccess, sandbox.threadId, 'open the test page');
+    const types = events.map((event) => event.type);
+    if (types.includes('approval-request')) {
+      fail(`a sandbox browser read asked for approval: ${JSON.stringify(types)}`);
     }
+    const results = events.flatMap((event) => (event.type === 'tool-result' ? [event] : []));
+    const snapshot = results.find((event) => event.name === 'browser_snapshot');
+    if (snapshot === undefined || results.some((event) => event.isError)) {
+      const logs = kubectl(['-n', SANDBOX_NAMESPACE, 'logs', sandbox.pod, '--tail=40']);
+      fail(`the browser turn did not snapshot cleanly: ${JSON.stringify(results)}\n${logs.stdout}${logs.stderr}`);
+    }
+    const text = String(asRecord(snapshot.output).text ?? '');
+    if (!text.includes(SANDBOX_PAGE_TEXT)) {
+      fail(`browser_snapshot does not contain ${JSON.stringify(SANDBOX_PAGE_TEXT)}: ${text}`);
+    }
+    console.log(`  sandbox browser tools: ${results.map((event) => event.name).join(', ')}`);
+
+    await deleteSandboxThread(adminAccess, sandbox);
   });
 }
 

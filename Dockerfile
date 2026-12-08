@@ -51,6 +51,12 @@ RUN case "$TARGETARCH" in \
     esac && \
     bun build --compile --minify --target="bun-linux-${arch}" apps/cli/src/main.ts --outfile /out/hector
 
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS playwright-mcp
+WORKDIR /opt/hector/playwright-mcp
+RUN echo '{"private":true,"dependencies":{"@playwright/mcp":"0.0.86","playwright":"1.66.0-alpha-2026-11-18","playwright-core":"1.66.0-alpha-2026-11-18"}}' > package.json && \
+    bun install --production --ignore-scripts --linker hoisted && \
+    rm -f package.json bun.lock
+
 FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS hector-sandbox
 LABEL org.opencontainers.image.source="https://github.com/nutgood/hector" org.opencontainers.image.title="hector-sandbox"
 RUN apt-get update && \
@@ -59,7 +65,20 @@ RUN apt-get update && \
     groupadd --gid 10001 hector && \
     useradd --uid 10001 --gid 10001 --home-dir /workspace --no-create-home --shell /bin/bash hector && \
     install -d -o 10001 -g 10001 /workspace
+COPY --from=playwright-mcp /opt/hector/playwright-mcp /opt/hector/playwright-mcp
 COPY --from=cli /out/hector /usr/local/bin/hector
+ENV HECTOR_PLAYWRIGHT_MCP=/opt/hector/playwright-mcp/node_modules/@playwright/mcp/cli.js \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+# Playwright's debian12 chromium library list, without its xvfb and font-pack extras
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends fonts-liberation libfontconfig1 libasound2 libatk-bridge2.0-0 \
+      libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0 libnspr4 libnss3 \
+      libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 && \
+    rm -rf /var/lib/apt/lists/* && \
+    BUN_BE_BUN=1 hector "$HECTOR_PLAYWRIGHT_MCP" install-browser --only-shell chromium && \
+    ln -s "$(find "$PLAYWRIGHT_BROWSERS_PATH" -name chrome-headless-shell -type f)" /usr/local/bin/chrome-headless-shell && \
+    /usr/local/bin/chrome-headless-shell --version && \
+    rm -rf /tmp/*
 USER 10001:10001
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/hector"]
