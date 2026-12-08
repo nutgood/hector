@@ -25,7 +25,7 @@ export function PursuitsSettings() {
   const user = useSession((state) => state.user);
   const settings = useResource(() => fetchUserSettings(api), []);
   const runners = useResource(() => listRunners(api), []);
-  const models = useResource(() => fetchModels(api), []);
+  const models = useResource(() => fetchModels(api).then((data) => data.models), []);
   const defaultChain = useResource(() => fetchModelChain(api), []);
   const pursuits = settings.data?.pursuits ?? null;
   const ownRunners = (runners.data ?? []).filter((runner) => runner.kind === 'personal' && runner.ownerId === user?.id);

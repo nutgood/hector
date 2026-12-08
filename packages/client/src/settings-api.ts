@@ -1,9 +1,28 @@
-import type { CreateProviderRequest, Model, Provider, ProviderKind, UpdateProviderRequest } from '@hector/protocol';
-import { ModelChain, ModelList, ProviderList, ProviderResponse } from '@hector/protocol';
+import type {
+  AdminSettings,
+  ChatProbeResult,
+  CreateProviderRequest,
+  Model,
+  ProbeProviderRequest,
+  ProbeResult,
+  Provider,
+  ProviderKind,
+  UpdateProviderRequest,
+} from '@hector/protocol';
+import {
+  AdminSettings as AdminSettingsSchema,
+  ModelChain,
+  ModelList,
+  ProbeProviderResponse,
+  ProviderList,
+  ProviderResponse,
+} from '@hector/protocol';
 import type { Api } from './api';
 
-export function fetchModels(client: Api): Promise<Model[]> {
-  return client.request('/models', 'GET', ModelList).then((data) => data.items);
+export function fetchModels(client: Api): Promise<{ models: Model[]; defaultChain: string[] }> {
+  return client
+    .request('/models', 'GET', ModelList)
+    .then((data) => ({ models: data.items, defaultChain: data.defaultChain }));
 }
 
 export function fetchModelChain(client: Api): Promise<string[]> {
@@ -19,6 +38,7 @@ export type ProviderDraft = {
   kind: ProviderKind;
   baseUrl: string;
   models: string[];
+  modelsAuto: boolean;
   enabled: boolean;
 };
 
@@ -54,6 +74,7 @@ function draftBody(draft: ProviderDraft) {
     name: draft.name,
     kind: draft.kind,
     models: draft.models,
+    modelsAuto: draft.modelsAuto,
     enabled: draft.enabled,
     ...(draft.kind === 'openai_compatible' ? { baseUrl: draft.baseUrl } : {}),
   };
@@ -77,6 +98,27 @@ export function updateProvider(client: Api, id: string, draft: ProviderDraft, ke
     .then((data) => data.provider);
 }
 
+export function saveDefaultModelChain(client: Api, chain: string[]): Promise<string[]> {
+  return client
+    .request('/admin/settings', 'PUT', AdminSettingsSchema, { defaultModelChain: chain })
+    .then((data) => data.defaultModelChain);
+}
+
 export function deleteProvider(client: Api, id: string): Promise<void> {
   return client.requestVoid(`/admin/providers/${encodeURIComponent(id)}`, 'DELETE');
+}
+
+export type ProbeOutcome = { models: ProbeResult; chat?: ChatProbeResult };
+
+export function probeProvider(
+  client: Api,
+  probe: Pick<ProbeProviderRequest, 'providerId' | 'kind' | 'baseUrl' | 'apiKey' | 'model'>,
+): Promise<ProbeOutcome> {
+  return client.request('/admin/providers/probe', 'POST', ProbeProviderResponse, probe);
+}
+
+export function refreshProviderModels(client: Api, id: string): Promise<Provider> {
+  return client
+    .request(`/admin/providers/${encodeURIComponent(id)}/refresh`, 'POST', ProviderResponse)
+    .then((data) => data.provider);
 }

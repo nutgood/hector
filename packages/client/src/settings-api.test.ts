@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import type { Model, Provider } from '@hector/protocol';
+import type { AdminSettings, Model, Provider } from '@hector/protocol';
 import type { Api } from './api';
 import { createApi } from './api';
 import type { ApiKeyUpdate, ProviderDraft } from './settings-api';
@@ -10,6 +10,9 @@ import {
   fetchModels,
   fetchProviders,
   parseModels,
+  probeProvider,
+  refreshProviderModels,
+  saveDefaultModelChain,
   saveModelChain,
   updateProvider,
 } from './settings-api';
@@ -40,11 +43,24 @@ const providerRow: Provider = {
   createdAt: stamp,
 };
 
+const adminSettings: AdminSettings = {
+  embeddingModel: null,
+  webSearch: null,
+  toolPolicy: {},
+  mcpServers: [],
+  trustedMcpServers: [],
+  defaultModelChain: [modelA],
+  pursuitsPaused: false,
+  maxSteps: 24,
+  maxMinutes: 20,
+};
+
 const compatibleDraft: ProviderDraft = {
   name: 'Primary',
   kind: 'openai_compatible',
   baseUrl: 'http://models.test/v1',
   models: ['gpt-mini', 'gpt-large'],
+  modelsAuto: false,
   enabled: true,
 };
 
@@ -88,15 +104,16 @@ function parsedBody(call: RecordedCall | undefined): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-test('fetchModels gets /models and returns the items', async () => {
-  const calls = useFetch(json(200, { items: [modelRow], defaultChain: [] }));
+test('fetchModels gets /models and returns the items with the default chain', async () => {
+  const calls = useFetch(json(200, { items: [modelRow], defaultChain: [modelA] }));
 
-  const models = await fetchModels(client());
+  const result = await fetchModels(client());
 
   expect(calls[0]?.url).toBe('http://api.test/api/v1/models');
   expect(calls[0]?.method).toBe('GET');
   expect(calls[0]?.body).toBeNull();
-  expect(models).toEqual([modelRow]);
+  expect(result.models).toEqual([modelRow]);
+  expect(result.defaultChain).toEqual([modelA]);
 });
 
 test('fetchModelChain gets /me/model-chain and returns the chain', async () => {
@@ -142,6 +159,7 @@ test('createProvider posts the draft with the api key', async () => {
     kind: 'openai_compatible',
     baseUrl: 'http://models.test/v1',
     models: ['gpt-mini', 'gpt-large'],
+    modelsAuto: false,
     enabled: true,
     apiKey: 'sk-secret',
   });
@@ -158,6 +176,7 @@ test('createProvider omits the key and base url when unused', async () => {
     name: 'Primary',
     kind: 'openai',
     models: ['gpt-mini', 'gpt-large'],
+    modelsAuto: false,
     enabled: true,
   });
 });
@@ -206,3 +225,73 @@ for (const tc of modelsCases) {
     expect(parseModels(tc.input)).toEqual(tc.expected);
   });
 }
+
+const adminSettingsBody: AdminSettings = adminSettings;
+
+test('probeProvider posts kind, endpoints, key and model to /admin/providers/probe', async () => {
+  const calls = useFetch(json(200, { models: { ok: true, models: ['gpt-mini'], latencyMs: 41 }, chat: { ok: true, latencyMs: 120 } }));
+
+  const outcome = await probeProvider(client(), {
+    kind: 'openai_compatible',
+    baseUrl: 'http://models.test/v1',
+    apiKey: 'sk-secret',
+    model: 'gpt-mini',
+  });
+
+  expect(calls[0]?.url).toBe('http://api.test/api/v1/admin/providers/probe');
+  expect(calls[0]?.method).toBe('POST');
+  expect(parsedBody(calls[0])).toEqual({
+    kind: 'openai_compatible',
+    baseUrl: 'http://models.test/v1',
+    apiKey: 'sk-secret',
+    model: 'gpt-mini',
+  });
+  expect(outcome.models.ok).toBe(true);
+  expect(outcome.chat?.ok).toBe(true);
+});
+
+test('probeProvider probes a stored provider by id without resending the key', async () => {
+  const calls = useFetch(json(200, { models: { ok: false, error: 'unauthorized' } }));
+
+  const outcome = await probeProvider(client(), { providerId, model: 'gpt-mini' });
+
+  expect(parsedBody(calls[0])).toEqual({ providerId, model: 'gpt-mini' });
+  expect(outcome.models.ok).toBe(false);
+  if (outcome.models.ok === false) {
+    expect(outcome.models.error).toBe('unauthorized');
+    expect('status' in outcome.models).toBe(false);
+  }
+});
+
+test('probeProvider reports bad_response with the upstream status', async () => {
+  useFetch(json(200, { models: { ok: true, models: [], latencyMs: 3 }, chat: { ok: false, error: 'bad_response', status: 503 } }));
+
+  const outcome = await probeProvider(client(), { providerId });
+
+  if (outcome.chat === undefined || outcome.chat.ok === true) {
+    throw new Error('expected a failed chat probe');
+  }
+  expect(outcome.chat.status).toBe(503);
+});
+
+test('refreshProviderModels posts to /admin/providers/:id/refresh', async () => {
+  const calls = useFetch(json(200, { provider: { ...providerRow, models: ['gpt-mini', 'gpt-large'] } }));
+
+  const provider = await refreshProviderModels(client(), providerId);
+
+  expect(calls[0]?.url).toBe(`http://api.test/api/v1/admin/providers/${providerId}/refresh`);
+  expect(calls[0]?.method).toBe('POST');
+  expect(calls[0]?.body).toBeNull();
+  expect(provider.models).toEqual(['gpt-mini', 'gpt-large']);
+});
+
+test('saveDefaultModelChain puts only the chain in the admin settings patch', async () => {
+  const calls = useFetch(json(200, { ...adminSettingsBody, defaultModelChain: [modelA, modelB] }));
+
+  const chain = await saveDefaultModelChain(client(), [modelA, modelB]);
+
+  expect(calls[0]?.url).toBe('http://api.test/api/v1/admin/settings');
+  expect(calls[0]?.method).toBe('PUT');
+  expect(parsedBody(calls[0])).toEqual({ defaultModelChain: [modelA, modelB] });
+  expect(chain).toEqual([modelA, modelB]);
+});

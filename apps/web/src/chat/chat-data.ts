@@ -46,7 +46,7 @@ export const useChatData = create<ChatDataState>((set) => ({
       set({ threadsLoaded: true });
     }
   },
-  reloadModels: async () => set({ models: await fetchModels(api) }),
+  reloadModels: async () => set({ models: (await fetchModels(api)).models }),
   reloadRunners: async () => set({ runners: await listRunners(api) }),
   reloadPending: async () =>
     set({ pendingThreadIds: new Set((await listApprovals(api, 'pending')).map((approval) => approval.threadId)) }),
