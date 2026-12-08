@@ -29,4 +29,3 @@
 | P5-05 | kind | agents deploying different branches to the shared kind cluster can leave its migrations out of order; `deploy.sh` could flag a mismatch. |
 | D-03 review | later | `hector runner browser enable` doesn't restart the installed service; the sandbox Dockerfile's `playwright-mcp` stage still hard-codes pins (could reuse `scripts/package-cli.ts`); release archives aren't versioned yet. |
 | D-04 review | later | native push needs `expo.extra.eas.projectId` in `app.json` (`eas init`) before iOS can get a push token. |
-| D-01 review | M6 | inbox screens still build an approval-kind map from pending approvals (now redundant) and detail should use `GET /inbox/:id`; members' Settings don't show `pursuitsPaused` yet. |
