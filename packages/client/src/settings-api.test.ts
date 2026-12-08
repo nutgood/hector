@@ -34,6 +34,8 @@ const providerRow: Provider = {
   baseUrl: 'http://models.test/v1',
   models: ['gpt-mini'],
   enabled: true,
+  modelsAuto: false,
+  source: 'ui',
   hasApiKey: true,
   createdAt: stamp,
 };

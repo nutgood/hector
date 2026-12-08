@@ -13,15 +13,20 @@ export type ModelId = z.infer<typeof ModelId>;
 export const ProviderModel = z.string().min(1).max(200);
 export type ProviderModel = z.infer<typeof ProviderModel>;
 
-const ProviderModels = z.array(ProviderModel).min(1).max(50);
-
 const HttpBaseUrl = z.url({ protocol: /^https?$/ });
 
 const baseUrlIssue = 'baseUrl is required for openai_compatible and must be absent for other kinds';
 
+function modelsAllowed(models: string[] | undefined, modelsAuto: boolean | undefined): boolean {
+  return models === undefined || modelsAuto === true || models.length >= 1;
+}
+
 function baseUrlPresent(baseUrl: string | null | undefined): boolean {
   return baseUrl !== null && baseUrl !== undefined;
 }
+
+export const ProviderSource = z.enum(['ui', 'config']);
+export type ProviderSource = z.infer<typeof ProviderSource>;
 
 export const Provider = z.object({
   id: z.uuid(),
@@ -30,6 +35,8 @@ export const Provider = z.object({
   baseUrl: z.url().nullable(),
   models: z.array(z.string()),
   enabled: z.boolean(),
+  modelsAuto: z.boolean(),
+  source: ProviderSource,
   hasApiKey: z.boolean(),
   createdAt: Timestamp,
 });
@@ -47,12 +54,17 @@ export const CreateProviderRequest = z
     kind: ProviderKind,
     baseUrl: HttpBaseUrl.optional(),
     apiKey: z.string().min(1).optional(),
-    models: ProviderModels,
+    models: z.array(ProviderModel).max(50),
+    modelsAuto: z.boolean().optional(),
     enabled: z.boolean(),
   })
   .refine((value) => (value.kind === 'openai_compatible') === baseUrlPresent(value.baseUrl), {
     message: baseUrlIssue,
     path: ['baseUrl'],
+  })
+  .refine((value) => modelsAllowed(value.models, value.modelsAuto), {
+    message: 'models must contain at least one id unless modelsAuto is true',
+    path: ['models'],
   });
 export type CreateProviderRequest = z.infer<typeof CreateProviderRequest>;
 
@@ -62,7 +74,8 @@ export const UpdateProviderRequest = z
     kind: ProviderKind.optional(),
     baseUrl: HttpBaseUrl.nullable().optional(),
     apiKey: z.string().min(1).nullable().optional(),
-    models: ProviderModels.optional(),
+    models: z.array(ProviderModel).max(50).optional(),
+    modelsAuto: z.boolean().optional(),
     enabled: z.boolean().optional(),
   })
   .refine(
@@ -71,8 +84,51 @@ export const UpdateProviderRequest = z
       value.baseUrl === undefined ||
       (value.kind === 'openai_compatible') === baseUrlPresent(value.baseUrl),
     { message: baseUrlIssue, path: ['baseUrl'] },
-  );
+  )
+  .refine((value) => modelsAllowed(value.models, value.modelsAuto), {
+    message: 'models must contain at least one id unless modelsAuto is true',
+    path: ['models'],
+  });
 export type UpdateProviderRequest = z.infer<typeof UpdateProviderRequest>;
+
+export const ProbeErrorCode = z.enum(['unreachable', 'timeout', 'unauthorized', 'bad_response']);
+export type ProbeErrorCode = z.infer<typeof ProbeErrorCode>;
+
+export const ProbeResult = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), models: z.array(z.string()), latencyMs: z.number().int().nonnegative() }),
+  z.object({ ok: z.literal(false), error: ProbeErrorCode, status: z.number().int().optional() }),
+]);
+export type ProbeResult = z.infer<typeof ProbeResult>;
+
+export const ChatProbeResult = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), latencyMs: z.number().int().nonnegative() }),
+  z.object({ ok: z.literal(false), error: ProbeErrorCode, status: z.number().int().optional() }),
+]);
+export type ChatProbeResult = z.infer<typeof ChatProbeResult>;
+
+export const ProbeProviderRequest = z
+  .strictObject({
+    providerId: z.uuid().optional(),
+    kind: ProviderKind.optional(),
+    baseUrl: HttpBaseUrl.optional(),
+    apiKey: z.string().min(1).optional(),
+    model: ProviderModel.optional(),
+  })
+  .refine((value) => value.providerId !== undefined || value.kind !== undefined, {
+    message: 'kind is required without providerId',
+    path: ['kind'],
+  })
+  .refine(
+    (value) => value.kind === undefined || (value.kind === 'openai_compatible') === baseUrlPresent(value.baseUrl),
+    { message: baseUrlIssue, path: ['baseUrl'] },
+  );
+export type ProbeProviderRequest = z.infer<typeof ProbeProviderRequest>;
+
+export const ProbeProviderResponse = z.object({
+  models: ProbeResult,
+  chat: ChatProbeResult.optional(),
+});
+export type ProbeProviderResponse = z.infer<typeof ProbeProviderResponse>;
 
 export const Model = z.object({
   id: ModelId,
