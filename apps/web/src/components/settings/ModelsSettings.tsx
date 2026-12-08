@@ -18,7 +18,7 @@ import { BotIcon, PlusIcon, RefreshCwIcon, SearchIcon, XIcon } from 'lucide-reac
 import { useState } from 'react';
 import { api } from '~/api';
 import { useResource } from '~/hooks/useResource';
-import { attempt, errorMessage, notifySuccess } from '~/lib/notify';
+import { attempt, notifyError, notifySuccess } from '~/lib/notify';
 import { useSession } from '~/session';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -721,13 +721,7 @@ function ProvidersSection({ confirm }: { confirm: (request: ConfirmRequest) => v
             `${provider.name} · ${outcome.models.ok ? 'test ok' : 'test failed'}`,
             probeOutcomeText(outcome),
           ),
-        (cause: unknown) => {
-          const message = errorMessage(cause);
-          notifySuccess(
-            'Could not test the provider',
-            message.includes('busy') ? message : `${message} · the provider did not answer`,
-          );
-        },
+        (cause: unknown) => notifyError('Could not test the provider', cause),
       )
       .finally(() => setBusyRow(null));
   };
@@ -782,6 +776,7 @@ function ProvidersSection({ confirm }: { confirm: (request: ConfirmRequest) => v
                       <Button
                         size="xs"
                         variant="ghost-muted"
+                        aria-label={`Test ${provider.name}`}
                         disabled={busyRow !== null}
                         onClick={() => testRow(provider)}
                       >
@@ -796,7 +791,7 @@ function ProvidersSection({ confirm }: { confirm: (request: ConfirmRequest) => v
                           disabled={busyRow !== null}
                           onClick={() => refreshRow(provider)}
                         >
-                          <RefreshCwIcon />
+                          {busyRow === provider.id ? <Spinner size="sm" /> : <RefreshCwIcon />}
                         </Button>
                       ) : null}
                       <Switch
