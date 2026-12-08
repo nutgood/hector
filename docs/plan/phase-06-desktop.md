@@ -3,7 +3,7 @@
 Design: `docs/design/14-desktop.md`. Decisions D63–D67. Modal runners are deferred. New approved dependencies:
 `@tauri-apps/cli` 2.12.6, `@tauri-apps/api` 2.12.5, Rust `tauri` 2 with `tauri-plugin-deep-link` 2.6.3,
 `tauri-plugin-global-shortcut` 2.4.1, `tauri-plugin-notification` 2.8.1, `tauri-plugin-window-state` 2.5.0,
-`tauri-plugin-autostart` 2.7.0, `tauri-plugin-opener` 2.7.3 (matching JS packages where needed); One review.
+`tauri-plugin-autostart` 2.7.0, `tauri-plugin-opener` 2.7.3 (matching JS packages where needed). One review.
 
 - **D-01 · Server for desktop:** `POST /api/v1/auth/native/web-session`, the `/desktop-signin` page route in the web
   app, the WS `inbox` event, `GET /api/v1/inbox/:id`, approval kind on inbox items, a `pursuitsPaused` flag members
