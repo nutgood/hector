@@ -42,4 +42,8 @@ Binding for implementation tasks unless a later entry supersedes it. Decisions t
 | D35 | CLI `apps/cli` compiles to one `hector` binary (darwin and linux, arm64 and x64) with `pair`, `runner run`/`install`/`uninstall`/`status`. launchd and systemd user units. Self-update is deferred. | |
 | D36 | Web search: Exa (default), Brave, SearXNG. Fetch: HTTP plus Readability, with an SSRF guard. Parallel, Tavily and browser fetch come later. | |
 | D37 | k8s sandbox runners: an on-demand Pod and PVC per thread in `hector-sandbox`, an idle reaper (30 min), and egress limited to the internet plus the broker. | |
+| D38 | **M3.5:** the browser is a runner-managed `@playwright/mcp` server, one persistent profile per household member. It runs headful on personal runners and headless on sandbox runners. Attaching to the everyday browser stays deferred. | Reuses the M3 MCP, tool, approval and taint plumbing. Spec: `10-browser.md`. |
+| D39 | Browser results taint the turn. Reads are tier 1; interactions are tier 2, because they act inside the dedicated profile. | Personal runners ask unless bypassed; sandbox runners run freely. Tier 3–4 tools still face the taint guard. |
+| D40 | Live view uses a CDP screencast: JPEG, 2 fps, at most 1280 px wide, sent over a streaming broker RPC to the user's WebSocket. Input goes back the same way. Owner only. | |
+| D41 | Takeover is a blocker approval of kind `takeover`. Pressing "Done" in the live view resolves it and the agent continues. | Reuses D32. |
 
