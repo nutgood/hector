@@ -1,9 +1,25 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader, Text, useIsWide, useTheme } from '../ui';
 
 const COLUMN_WIDTH = 640;
+const OVERHANG_MAX = 320;
+
+function pageGutter(wide: boolean, space: { xxxl: number; lg: number }): number {
+  return wide ? space.xxxl : space.lg;
+}
+
+export function useColumnOverhang(): number {
+  const { space, layout } = useTheme();
+  const wide = useIsWide();
+  const { width } = useWindowDimensions();
+  if (!wide) {
+    return 0;
+  }
+  const pane = width - layout.sidebarWidth - 2 * pageGutter(wide, space);
+  return Math.max(0, Math.min((pane - COLUMN_WIDTH) / 2, OVERHANG_MAX));
+}
 
 export interface SettingsPageProps {
   title: string;
@@ -31,7 +47,7 @@ export function SettingsPage({
   const { c, space } = useTheme();
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
-  const gutter = wide ? space.xxxl : space.lg;
+  const gutter = pageGutter(wide, space);
 
   return (
     <View style={[styles.flex, { backgroundColor: c.bg, paddingTop: wide ? 0 : insets.top }]}>

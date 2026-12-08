@@ -1,29 +1,14 @@
 import type { ApprovalKind, InboxItem } from '@hector/protocol';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { BookText, MessageSquare, Settings } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
 import { useAppData } from '../chat-ui/app-data';
 import { errorText, relativeAge } from '../chat-ui/format';
+import { PhoneHomeHeader } from '../chat-ui/phone-nav';
 import { type InboxStatus, listInbox, markAllRead } from '../inbox-api';
-import { PursuitsIconButton } from '../pursuits-ui/pursuit-marks';
 import { SettingsPage } from '../settings-ui/settings-page';
-import {
-  Button,
-  Ellipsis,
-  EmptyState,
-  IconButton,
-  Index,
-  IndexRow,
-  ScreenHeader,
-  Section,
-  Segmented,
-  Text,
-  useTheme,
-  useToast,
-  Wordmark,
-} from '../ui';
+import { Button, Ellipsis, EmptyState, Index, IndexRow, Section, Segmented, Text, useTheme, useToast } from '../ui';
 import { kindLabel, mergeItems, splitInbox } from './inbox-format';
 import { UnreadMark } from './unread-mark';
 
@@ -50,25 +35,6 @@ function InboxRow({
       meta={relativeAge(item.createdAt, now)}
       onPress={onOpen}
       accessibilityLabel={`${unread ? 'Unread ' : ''}${kind}: ${item.title}`}
-    />
-  );
-}
-
-function PhoneHeader() {
-  const { space } = useTheme();
-  const router = useRouter();
-  const { runningPursuits } = useAppData();
-  return (
-    <ScreenHeader
-      left={<Wordmark size={18} />}
-      right={
-        <View style={[styles.row, { gap: space.xs }]}>
-          <IconButton icon={MessageSquare} accessibilityLabel="Chats" onPress={() => router.push('/threads')} />
-          <PursuitsIconButton running={runningPursuits} onPress={() => router.navigate('/pursuits')} />
-          <IconButton icon={BookText} accessibilityLabel="Memory" onPress={() => router.push('/memory')} />
-          <IconButton icon={Settings} accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
-        </View>
-      }
     />
   );
 }
@@ -172,7 +138,7 @@ export function InboxScreen() {
     <SettingsPage
       title="Inbox"
       lede="What Hector did while you were away, and what it needs from you."
-      phoneHeader={<PhoneHeader />}
+      phoneHeader={<PhoneHomeHeader current="inbox" />}
       action={controls}
     >
       {error !== null ? (
@@ -248,6 +214,5 @@ export function InboxScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center' },
   controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
 });

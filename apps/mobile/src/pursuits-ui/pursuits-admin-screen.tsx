@@ -1,13 +1,13 @@
 import type { AdminPursuit, AdminSettings, Model, UpdateAdminSettingsRequest } from '@hector/protocol';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { api } from '../app-context';
 import { useAppData } from '../chat-ui/app-data';
 import { errorText, modelLabel, threadTime } from '../chat-ui/format';
 import { Stepper } from '../notifications/stepper';
 import { fetchAdminSettings, listAdminPursuits, saveAdminSettings } from '../pursuits-api';
-import { SettingsPage } from '../settings-ui/settings-page';
+import { SettingsPage, useColumnOverhang } from '../settings-ui/settings-page';
 import {
   Ellipsis,
   EmptyState,
@@ -67,6 +67,35 @@ function UsageHeader() {
   );
 }
 
+function UsageRowShell({
+  title,
+  onOpen,
+  style,
+  children,
+}: {
+  title: string;
+  onOpen?: () => void;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const { c } = useTheme();
+  if (onOpen === undefined) {
+    return <View style={style}>{children}</View>;
+  }
+  return (
+    <Pressable
+      onPress={onOpen}
+      hoverStyle={{ backgroundColor: c.wash }}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      hitSlop={0}
+      style={style}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 function UsageRow({
   pursuit,
   models,
@@ -78,23 +107,39 @@ function UsageRow({
   now: Date;
   onOpen?: () => void;
 }) {
-  const { c, space } = useTheme();
+  const { space, layout } = useTheme();
   const wide = useIsWide();
   const date = threadTime(pursuit.createdAt, now);
+  const model = modelText(pursuit.model, models);
+  const status = <StatusDot label={statusWord(pursuit)} tone={statusTone(pursuit)} />;
   if (!wide) {
     return (
-      <IndexRow
+      <UsageRowShell
         title={pursuit.title}
-        description={`${pursuit.displayName} · ${statusWord(pursuit)} · ${stepsText(pursuit.steps)} · ${tokensText(pursuit.usage)}`}
-        monoDescription
-        detail={modelText(pursuit.model, models)}
-        meta={date}
-        onPress={onOpen}
-      />
+        onOpen={onOpen}
+        style={[styles.top, { gap: space.md, paddingVertical: space.lg, minHeight: layout.rowMinHeight }]}
+      >
+        <View style={[styles.flex, { gap: space.xs }]}>
+          <Text variant="body" numberOfLines={2}>
+            {pursuit.title}
+          </Text>
+          {status}
+          <Text variant="meta" tone="ink3" numberOfLines={1}>
+            {`${pursuit.displayName} · ${stepsText(pursuit.steps)} · ${tokensText(pursuit.usage)} · ${model}`}
+          </Text>
+        </View>
+        <Text variant="meta" tone="ink3" style={styles.phoneDate}>
+          {date}
+        </Text>
+      </UsageRowShell>
     );
   }
-  const content = (
-    <>
+  return (
+    <UsageRowShell
+      title={pursuit.title}
+      onOpen={onOpen}
+      style={[styles.row, { gap: space.md, paddingVertical: space.md, minHeight: layout.rowMinHeight }]}
+    >
       <Text variant="meta" tone="ink3" style={{ width: COLUMNS.date }} numberOfLines={1}>
         {date}
       </Text>
@@ -102,38 +147,21 @@ function UsageRow({
         {pursuit.displayName}
       </Text>
       <View style={[styles.flex, { gap: space.xxs }]}>
-        <Text variant="body" numberOfLines={1} style={styles.title}>
+        <Text variant="body" numberOfLines={2} style={styles.title}>
           {pursuit.title}
         </Text>
         <Text variant="meta" tone="ink3" numberOfLines={1}>
-          {modelText(pursuit.model, models)}
+          {model}
         </Text>
       </View>
-      <View style={{ width: COLUMNS.status }}>
-        <StatusDot label={statusWord(pursuit)} tone={statusTone(pursuit)} />
-      </View>
+      <View style={{ width: COLUMNS.status }}>{status}</View>
       <Text variant="meta" style={[styles.right, { width: COLUMNS.steps }]} numberOfLines={1}>
         {String(pursuit.steps)}
       </Text>
       <Text variant="meta" style={[styles.right, { width: COLUMNS.tokens }]} numberOfLines={1}>
         {compactNumber(totalTokens(pursuit.usage))}
       </Text>
-    </>
-  );
-  const rowStyle = [styles.row, { gap: space.md, paddingVertical: space.md, minHeight: 56 }];
-  return onOpen !== undefined ? (
-    <Pressable
-      onPress={onOpen}
-      hoverStyle={{ backgroundColor: c.wash }}
-      accessibilityRole="button"
-      accessibilityLabel={pursuit.title}
-      hitSlop={0}
-      style={rowStyle}
-    >
-      {content}
-    </Pressable>
-  ) : (
-    <View style={rowStyle}>{content}</View>
+    </UsageRowShell>
   );
 }
 
@@ -147,6 +175,7 @@ export function PursuitsAdminScreen() {
   const [error, setError] = useState<string | null>(null);
   const [logError, setLogError] = useState<string | null>(null);
   const latest = useRef(0);
+  const overhang = useColumnOverhang();
   const now = new Date();
 
   useEffect(() => {
@@ -288,7 +317,7 @@ export function PursuitsAdminScreen() {
             <Text variant="meta" tone="ink2">
               {`${usageTotals(pursuits)} · newest 100`}
             </Text>
-            <View>
+            <View style={{ marginRight: -overhang }}>
               {wide ? <UsageHeader /> : null}
               <Index>
                 {pursuits.map((pursuit) => (
@@ -313,5 +342,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   right: { textAlign: 'right' },
+  top: { flexDirection: 'row', alignItems: 'flex-start' },
   title: { fontSize: 15, lineHeight: 22 },
+  phoneDate: { lineHeight: 25 },
 });
