@@ -18,3 +18,4 @@
 | I-05 merge | watch | one `test:integration` run had 8 failures while another agent ran Chromium tests; rerun was green. Check for load-sensitive timeouts if it recurs. |
 | I-05 polish | UI pass | memory "Create" sheet and chat rename/delete sheets still put the primary first and Cancel second; move primary to the trailing edge. |
 | B-03 review | later | screenshots sent to a text-only model fail the turn (needs a per-model vision flag); assistant parts persist only at turn end, so reloading during a pending takeover hides the tool rows above it; native bearer-header live WebSocket unverified on iOS. |
+| B-03 polish | later | phone live view: no pinch or double-tap zoom; at 1:1 you switch to fit to scroll the page; on phone web a pan stops when the finger leaves the frame. |
