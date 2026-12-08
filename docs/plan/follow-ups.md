@@ -22,9 +22,8 @@
 | M4 fix | later | a digest's own push isn't un-marked when every send fails. |
 | V-01 review | later | streamed tool-output redaction is per chunk (a value split across chunks gets through; the final result is redacted); encoded forms (URL/base64/JSON-escaped) and images aren't redacted. |
 | V-02 review | later | OAuth token requests resolve DNS separately from `fetch` (rebinding window, like web fetch); a secret marked `needs_reconnect` posts no inbox item. |
-| V-03 review | V-06 | kind deploy check: egress pod Available and ordinary pods can't reach port 8090. |
 | V-07a review | later | Rotate sheet can't rotate `fields`/`oauth` values (field names not stored); native OAuth Connect unverified on a device. |
-| V-04 review | M4.5 fixes | egress tokens are revoked by (user, integration name), so a user's own integration and a household one with the same name share revocation; key by integration id. No audit rows for install/uninstall/publish. |
 | V-04 review | later | copied catalog entries don't pick up newer catalog versions; installed tools have no input schema until their pod has run once (add manifest `inputSchema`); deleting a published integration cleans members' pods only on the next reaper sweep. `fields` secrets don't keep field names. |
-| V-04 review | V-06 | kind: verify integration pods in the real image honour `NO_PROXY`/proxy env under `BUN_BE_BUN=1` and can reach only egress and the broker. |
 | V-07b review | M4.5 fixes | `IntegrationListItem` lacks `author`/owner name (the app fetches versions per row); install payload lacks structured tool/secret descriptions (the app parses `describeManifest` text). |
+| V-06 review | M4.5 fixes | kind smoke step 16 (sandbox headless browser) broken since the M3.5 URL guard blocks its `127.0.0.1` page; needs a test-only browser trusted-origin setting for sandbox runners (Helm value off by default). Non-secret `fields` (e.g. usernames) are still redacted from tool results. |
+| V-06 review | later | the Fastmail app-password link is unverified; the `hector-egress.ts`/`hector-mcp.ts` helper copies in catalog entries are kept in sync by hand; pre-migration egress tokens aren't revocable by integration id (expire within 24 h). |

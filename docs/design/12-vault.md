@@ -52,11 +52,15 @@ inside a request the proxy sends to an allowed host.
        The proxy checks the URL's host against the manifest's `allowedHosts` and the secret's `allowed_hosts`, checks
        the integration is allowed to use the secret, substitutes, sends over TLS, streams the response back, and redacts
        the secret values from the response.
+       `{{basic:<name>}}` expands to base64(`username:password`) for a `fields` secret with exactly those two fields
+       (HTTP Basic, e.g. CalDAV); responses redact the base64 value and the password, not the username.
     2. **Tunnel (for unmodified community MCP servers):** standard `CONNECT host:443` through the proxy, allowed only to
        the manifest's `allowedHosts`. No injection: such servers get their secrets as environment variables at launch
        (SPEC's fallback), and only secrets whose `allowed_hosts` cover the manifest's hosts.
   - Both paths resolve DNS once and refuse private, loopback and link-local addresses (the M3 SSRF guard).
   - Non-HTTP protocols (IMAP, SMTP) are deferred; CalDAV is HTTP.
+  - Test-only: `egress.testOriginMap` (Helm, empty by default, set only by `deploy/kind`) maps a public origin to an
+    in-cluster fake, bypassing the public-address check; the proxy logs a warning when it is set.
   - Every proxied request updates `last_used_at` and writes an audit row (`secret.use`, host, integration, no values).
 - **D52 · Integration manifest** (`hector.json`, a zod schema in `@hector/protocol`):
   - `name` (slug), `version` (semver), `description`, `author` (`user` \| `agent`).
