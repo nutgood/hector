@@ -174,8 +174,8 @@ export default function SettingsScreen() {
   }
 
   const available = models.filter((model) => !chain.includes(model.id));
-  const adminOrdinal = '05';
-  const sessionOrdinal = isAdmin ? '06' : '05';
+  const adminOrdinal = '06';
+  const sessionOrdinal = isAdmin ? '07' : '06';
   const runnersMeta = `${runnerSummary(runners)} →`;
   const providerMeta = providerCount === null ? '→' : `${providerCount} configured →`;
 
@@ -279,6 +279,23 @@ export default function SettingsScreen() {
             {bypassError}
           </Text>
         ) : null}
+      </Section>
+
+      <Section ordinal="05" label="Inbox">
+        <Index>
+          <IndexRow
+            title="Notifications"
+            description="Push, quiet hours, digests and the heartbeat"
+            meta="→"
+            onPress={() => router.push('/settings/notifications')}
+          />
+          <IndexRow
+            title="Jobs"
+            description="Scheduled prompts and page watches"
+            meta="→"
+            onPress={() => router.push('/settings/jobs')}
+          />
+        </Index>
       </Section>
 
       {isAdmin ? (

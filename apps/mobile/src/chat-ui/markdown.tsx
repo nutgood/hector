@@ -37,10 +37,30 @@ function pad(value: number): string {
 
 class HouseRenderer extends Renderer {
   private readonly c: Palette;
+  private readonly onAppLink: ((path: string) => void) | undefined;
 
-  constructor(c: Palette) {
+  constructor(c: Palette, onAppLink?: (path: string) => void) {
     super({ selectable: true });
     this.c = c;
+    this.onAppLink = onAppLink;
+  }
+
+  override link(children: string | ReactNode[], href: string, styles?: TextStyle, title?: string): ReactNode {
+    const onAppLink = this.onAppLink;
+    if (onAppLink === undefined || !href.startsWith('/') || href.startsWith('//')) {
+      return super.link(children, href, styles, title);
+    }
+    return (
+      <Text
+        key={this.getKey()}
+        accessibilityRole="link"
+        accessibilityLabel={title ?? (typeof children === 'string' ? children : undefined)}
+        onPress={() => onAppLink(href)}
+        style={styles}
+      >
+        {children}
+      </Text>
+    );
   }
 
   override text(text: string | ReactNode[], styles?: TextStyle): ReactNode {
@@ -214,18 +234,19 @@ function markedStyles(c: Palette): MarkedStyles {
 export interface MarkdownProps {
   value: string;
   streaming?: boolean;
+  onAppLink?: (path: string) => void;
 }
 
-export function Markdown({ value, streaming = false }: MarkdownProps) {
+export function Markdown({ value, streaming = false, onAppLink }: MarkdownProps) {
   const { c, scheme } = useTheme();
   const options = useMemo(
     () => ({
-      renderer: new HouseRenderer(c),
+      renderer: new HouseRenderer(c, onAppLink),
       styles: markedStyles(c),
       colorScheme: scheme,
       theme: { colors: { code: c.sunken, link: c.accent, text: c.ink, border: c.line } },
     }),
-    [c, scheme],
+    [c, scheme, onAppLink],
   );
   const blocks = useMarkdown(streaming ? `${value}${CURSOR}` : value, options);
   return <View style={styles.root}>{blocks}</View>;

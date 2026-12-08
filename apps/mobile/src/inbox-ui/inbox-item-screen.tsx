@@ -1,0 +1,243 @@
+import type { InboxFeedback, InboxItem } from '@hector/protocol';
+import { useRouter } from 'expo-router';
+import { type LucideIcon, ThumbsDown, ThumbsUp } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api } from '../app-context';
+import { useAppData } from '../chat-ui/app-data';
+import { errorText } from '../chat-ui/format';
+import { Markdown } from '../chat-ui/markdown';
+import { openInboxItem, patchInboxItem } from '../inbox-api';
+import { SettingsPage } from '../settings-ui/settings-page';
+import { Button, Ellipsis, Pressable, Rule, Section, Text, useTheme, useToast } from '../ui';
+import { emptyBody, inboxHref, itemMeta, kindLabel } from './inbox-format';
+
+const SQUARE = 36;
+
+function FeedbackToggle({
+  icon: Icon,
+  label,
+  active,
+  disabled,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  active: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const { c, space, border } = useTheme();
+  return (
+    <Pressable
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active, disabled }}
+      hoverStyle={{ backgroundColor: c.wash }}
+      style={[styles.row, { gap: space.md, paddingRight: space.md }]}
+    >
+      <View
+        style={[
+          styles.square,
+          {
+            borderWidth: border.hairline,
+            borderColor: active ? c.accent : c.line,
+            backgroundColor: active ? c.accentWash : 'transparent',
+          },
+        ]}
+      >
+        <Icon size={16} color={active ? c.accent : c.ink2} strokeWidth={1.5} />
+      </View>
+      <Text variant="mono" tone={active ? 'accent' : 'ink2'}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function Breadcrumb({ kind, onInbox }: { kind: string; onInbox: () => void }) {
+  const { c, space } = useTheme();
+  return (
+    <View style={[styles.row, { gap: space.sm }]}>
+      <Pressable onPress={onInbox} accessibilityRole="link" hoverStyle={{ backgroundColor: c.wash }}>
+        <Text variant="meta" tone="ink2">
+          inbox
+        </Text>
+      </Pressable>
+      <Text variant="meta" tone="ink3">
+        /
+      </Text>
+      <Text variant="meta" tone="ink3">
+        {kind}
+      </Text>
+    </View>
+  );
+}
+
+const FEEDBACK_KINDS = new Set<InboxItem['kind']>(['job', 'watch', 'heartbeat', 'system']);
+
+export function InboxItemScreen({ id }: { id: string }) {
+  const { space } = useTheme();
+  const router = useRouter();
+  const toast = useToast();
+  const { pendingApprovals, reloadUnread } = useAppData();
+  const [item, setItem] = useState<InboxItem | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'archive' | InboxFeedback | null>(null);
+  const approvalKinds = useMemo(
+    () => new Map(pendingApprovals.map((approval) => [approval.id, approval.kind])),
+    [pendingApprovals],
+  );
+
+  useEffect(() => {
+    let live = true;
+    openInboxItem(api, id).then(
+      (opened) => {
+        if (live) {
+          setItem(opened);
+          reloadUnread().catch(() => undefined);
+        }
+      },
+      (cause: unknown) => {
+        if (live) {
+          setError(errorText(cause));
+        }
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, reloadUnread]);
+
+  const toInbox = useCallback(() => router.navigate('/inbox'), [router]);
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/inbox'));
+  const openAppLink = useCallback((path: string) => router.push(inboxHref(path) ?? path), [router]);
+
+  async function setFeedback(next: InboxFeedback): Promise<void> {
+    if (item === null) {
+      return;
+    }
+    const feedback = item.feedback === next ? null : next;
+    setBusy(next);
+    setError(null);
+    try {
+      setItem(await patchInboxItem(api, item.id, { feedback }));
+      toast(feedback === null ? 'feedback cleared' : `noted · ${feedback === 'up' ? 'more' : 'less'} like this`);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function archive(): Promise<void> {
+    if (item === null) {
+      return;
+    }
+    setBusy('archive');
+    setError(null);
+    try {
+      await patchInboxItem(api, item.id, { archived: true });
+      toast(`archived · ${item.title}`);
+      back();
+    } catch (cause) {
+      setError(errorText(cause));
+      setBusy(null);
+    }
+  }
+
+  const kind = item === null ? 'item' : kindLabel(item, approvalKinds);
+  const threadId = item?.threadId ?? null;
+  const blocker = item?.priority === 'blocker';
+
+  const actions =
+    item === null ? undefined : (
+      <View style={{ gap: space.lg }}>
+        <Text variant="meta" tone="ink3">
+          {itemMeta(item, kind)}
+        </Text>
+        <View style={[styles.wrap, { gap: space.md }]}>
+          {threadId !== null ? (
+            <Button
+              label="Open thread"
+              arrow
+              variant={blocker ? 'primary' : 'secondary'}
+              onPress={() => router.push(`/threads/${threadId}`)}
+            />
+          ) : null}
+          <Button
+            label={item.archivedAt === null ? 'Archive' : 'Archived'}
+            variant={threadId === null ? 'secondary' : 'ghost'}
+            disabled={item.archivedAt !== null}
+            loading={busy === 'archive'}
+            onPress={() => void archive()}
+          />
+        </View>
+      </View>
+    );
+
+  return (
+    <SettingsPage
+      title={item?.title ?? (error === null ? ' ' : 'Not found')}
+      eyebrow={<Breadcrumb kind={kind} onInbox={toInbox} />}
+      backLabel="inbox"
+      onBack={back}
+      action={actions}
+    >
+      <View style={{ gap: space.lg, marginTop: -space.lg }}>
+        {error !== null ? (
+          <Text variant="meta" tone="danger" accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : null}
+        {item === null ? (
+          error === null ? (
+            <Ellipsis variant="meta" />
+          ) : null
+        ) : (
+          <>
+            <Rule />
+            {item.body.trim().length === 0 ? (
+              <Text variant="body" tone="ink2">
+                {emptyBody(item, kind)}
+              </Text>
+            ) : (
+              <Markdown value={item.body} onAppLink={openAppLink} />
+            )}
+          </>
+        )}
+      </View>
+      {item !== null && FEEDBACK_KINDS.has(item.kind) ? (
+        <Section label="Feedback">
+          <View style={[styles.wrap, { gap: space.xl }]}>
+            <FeedbackToggle
+              icon={ThumbsUp}
+              label="more like this"
+              active={item.feedback === 'up'}
+              disabled={busy !== null}
+              onPress={() => void setFeedback('up')}
+            />
+            <FeedbackToggle
+              icon={ThumbsDown}
+              label="less like this"
+              active={item.feedback === 'down'}
+              disabled={busy !== null}
+              onPress={() => void setFeedback('down')}
+            />
+          </View>
+          <Text variant="meta" tone="ink3">
+            Hector notes this in preferences.md and leans on it for future heartbeats.
+          </Text>
+        </Section>
+      ) : null}
+    </SettingsPage>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center' },
+  wrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  square: { width: SQUARE, height: SQUARE, alignItems: 'center', justifyContent: 'center' },
+});

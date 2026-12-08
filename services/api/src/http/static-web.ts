@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from './env';
 
 const NO_CACHE = 'no-cache';
+const SERVICE_WORKER_PATH = '/sw.js';
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 
 function notFound(): HttpError {
@@ -23,14 +24,26 @@ function insideRoot(root: string, target: string): boolean {
   return target === root || target.startsWith(root + sep);
 }
 
-function serveFile(file: ReturnType<typeof Bun.file>, cacheControl: string | undefined): Response {
+function serveFile(
+  file: ReturnType<typeof Bun.file>,
+  cacheControl: string | undefined,
+  extra: Record<string, string> = {},
+): Response {
   const headers: Record<string, string> = {
     'content-type': file.type === '' ? 'application/octet-stream' : file.type,
+    ...extra,
   };
   if (cacheControl !== undefined) {
     headers['cache-control'] = cacheControl;
   }
   return new Response(file, { headers });
+}
+
+function serveServiceWorker(file: ReturnType<typeof Bun.file>): Response {
+  return serveFile(file, NO_CACHE, {
+    'content-type': 'text/javascript; charset=utf-8',
+    'service-worker-allowed': '/',
+  });
 }
 
 function isApiPath(path: string): boolean {
@@ -52,6 +65,9 @@ async function serveWeb(c: Context<AppEnv>, root: string, index: string): Promis
   const requested = target === root ? index : target;
   const file = Bun.file(requested);
   if (await file.exists()) {
+    if (decoded === SERVICE_WORKER_PATH) {
+      return serveServiceWorker(file);
+    }
     const cache = requested === index ? NO_CACHE : c.req.path.startsWith('/_expo/') ? IMMUTABLE_CACHE : undefined;
     return serveFile(file, cache);
   }

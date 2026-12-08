@@ -15,6 +15,7 @@ mkdirSync(webRoot);
 mkdirSync(join(webRoot, '_expo'));
 writeFileSync(join(webRoot, 'index.html'), INDEX_BODY);
 writeFileSync(join(webRoot, 'favicon.ico'), 'icon');
+writeFileSync(join(webRoot, 'sw.js'), "self.addEventListener('push', () => {});");
 writeFileSync(join(webRoot, '_expo', 'app.js'), 'console.log(1);');
 writeFileSync(join(parent, 'secret.txt'), 'secret-data');
 
@@ -76,6 +77,23 @@ test('assets under /_expo/ are cached immutably with the api CSP', async () => {
   expect(head.status).toBe(200);
   expect(head.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
   expect(await head.text()).toBe('');
+});
+
+test('the service worker is scoped to the root and revalidated on every load', async () => {
+  const res = await webApp().request('/sw.js');
+  expect(res.status).toBe(200);
+  expect(res.headers.get('service-worker-allowed')).toBe('/');
+  expect(res.headers.get('cache-control')).toBe('no-cache');
+  expect(res.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+  expect(res.headers.get('content-security-policy')).toBe(API_CSP);
+  expect(await res.text()).toBe("self.addEventListener('push', () => {});");
+});
+
+test('other static files keep their defaults', async () => {
+  const res = await webApp().request('/favicon.ico');
+  expect(res.status).toBe(200);
+  expect(res.headers.get('service-worker-allowed')).toBeNull();
+  expect(res.headers.get('cache-control')).toBeNull();
 });
 
 test('unknown paths with an extension return 404', async () => {

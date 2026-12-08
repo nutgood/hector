@@ -2,6 +2,7 @@ import { Redirect, Stack } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AppDataProvider } from '../../src/chat-ui/app-data';
 import { Sidebar } from '../../src/chat-ui/sidebar';
+import { NotificationRouter } from '../../src/notifications/notification-router';
 import { useSignedIn } from '../../src/session';
 import { ToastProvider, useIsWide, useTheme } from '../../src/ui';
 
@@ -26,6 +27,7 @@ export default function AppLayout() {
   );
   return (
     <AppDataProvider>
+      <NotificationRouter />
       {wide ? (
         <View style={[styles.row, { backgroundColor: c.bg }]}>
           <Sidebar />

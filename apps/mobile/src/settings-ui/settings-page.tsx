@@ -13,6 +13,7 @@ export interface SettingsPageProps {
   onBack?: () => void;
   eyebrow?: ReactNode;
   headerRight?: ReactNode;
+  phoneHeader?: ReactNode;
   children: ReactNode;
 }
 
@@ -24,6 +25,7 @@ export function SettingsPage({
   onBack,
   eyebrow,
   headerRight,
+  phoneHeader,
   children,
 }: SettingsPageProps) {
   const { c, space } = useTheme();
@@ -33,7 +35,9 @@ export function SettingsPage({
 
   return (
     <View style={[styles.flex, { backgroundColor: c.bg, paddingTop: wide ? 0 : insets.top }]}>
-      {wide ? null : (
+      {wide ? null : phoneHeader !== undefined ? (
+        phoneHeader
+      ) : (
         <ScreenHeader
           back
           onBack={onBack}

@@ -1,0 +1,122 @@
+import { describe, expect, test } from 'bun:test';
+import type { ApprovalKind, InboxItem } from '@hector/protocol';
+import { relativeAge } from '../chat-ui/format';
+import {
+  emptyBody,
+  inboxHref,
+  isTakeover,
+  itemMeta,
+  kindLabel,
+  mergeItems,
+  needsYou,
+  replaceItem,
+  splitInbox,
+  unreadLabel,
+} from './inbox-format';
+
+const item: InboxItem = {
+  id: '3f1c2b4a-6d5e-4f70-8a9b-0c1d2e3f4a50',
+  kind: 'job',
+  title: 'Morning brief',
+  body: 'Rain after 3pm.',
+  threadId: null,
+  jobId: null,
+  approvalId: null,
+  priority: 'normal',
+  createdAt: new Date(2026, 11, 7, 9, 5).toISOString(),
+  readAt: null,
+  archivedAt: null,
+  feedback: null,
+};
+
+const approval: InboxItem = {
+  ...item,
+  id: 'a',
+  kind: 'approval',
+  title: 'Approve shell_run',
+  approvalId: 'ap-1',
+  priority: 'blocker',
+};
+const takeover: InboxItem = { ...approval, id: 't', title: 'Needs you: sign in to the bank', approvalId: 'ap-2' };
+
+describe('kindLabel', () => {
+  const kinds = new Map<string, ApprovalKind>([
+    ['ap-1', 'tool'],
+    ['ap-3', 'takeover'],
+  ]);
+  const cases: Record<string, { item: InboxItem; map?: ReadonlyMap<string, ApprovalKind>; expected: string }> = {
+    'a job keeps its kind': { item, expected: 'job' },
+    'a digest keeps its kind': { item: { ...item, kind: 'digest' }, expected: 'digest' },
+    'a tool approval': { item: approval, map: kinds, expected: 'approval' },
+    'a takeover recognised by its title': { item: takeover, expected: 'takeover' },
+    'a takeover known from the pending approvals': {
+      item: { ...approval, approvalId: 'ap-3' },
+      map: kinds,
+      expected: 'takeover',
+    },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, () => expect(kindLabel(tc.item, tc.map)).toBe(tc.expected));
+  }
+  test('only approvals can be takeovers', () => {
+    expect(isTakeover({ ...item, title: 'Needs you: nothing' })).toBe(false);
+  });
+});
+
+test('splitInbox pins unread blockers', () => {
+  const readBlocker = { ...approval, id: 'r', readAt: item.createdAt };
+  const { blockers, rest } = splitInbox([item, approval, readBlocker, takeover]);
+  expect(blockers.map((entry) => entry.id)).toEqual(['a', 't']);
+  expect(rest.map((entry) => entry.id)).toEqual([item.id, 'r']);
+  expect(needsYou(readBlocker)).toBe(false);
+});
+
+test('mergeItems appends a page without duplicates', () => {
+  const second = { ...item, id: 'b' };
+  expect(mergeItems([item], [item, second]).map((entry) => entry.id)).toEqual([item.id, 'b']);
+});
+
+test('replaceItem swaps in the updated item', () => {
+  const read = { ...item, readAt: item.createdAt };
+  expect(replaceItem([approval, item], read)).toEqual([approval, read]);
+});
+
+test('itemMeta reads kind, time and state', () => {
+  expect(itemMeta(item, 'job')).toBe('job · Dec 7 09:05');
+  expect(itemMeta(takeover, 'takeover')).toBe('takeover · Dec 7 09:05 · needs you');
+  expect(itemMeta({ ...item, priority: 'timely' }, 'watch')).toBe('watch · Dec 7 09:05 · timely');
+  expect(itemMeta({ ...item, archivedAt: item.createdAt }, 'job')).toBe('job · Dec 7 09:05 · archived');
+});
+
+describe('relative time for rows', () => {
+  const now = new Date(2026, 11, 7, 12, 0);
+  const cases: Record<string, { minutesAgo: number; expected: string }> = {
+    'just now': { minutesAgo: 0, expected: 'now' },
+    minutes: { minutesAgo: 12, expected: '12m' },
+    hours: { minutesAgo: 180, expected: '3h' },
+    days: { minutesAgo: 60 * 24 * 2, expected: '2d' },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, () => {
+      const iso = new Date(now.getTime() - tc.minutesAgo * 60_000).toISOString();
+      expect(relativeAge(iso, now)).toBe(tc.expected);
+    });
+  }
+});
+
+test('unreadLabel caps at 99+', () => {
+  expect(unreadLabel(4)).toBe('4');
+  expect(unreadLabel(120)).toBe('99+');
+});
+
+test('inboxHref accepts only inbox item paths', () => {
+  expect(inboxHref('/inbox/3f1c2b4a-6d5e-4f70-8a9b-0c1d2e3f4a50')).toBe('/inbox/3f1c2b4a-6d5e-4f70-8a9b-0c1d2e3f4a50');
+  expect(inboxHref('/inbox/nope')).toBeNull();
+  expect(inboxHref('https://evil.test/inbox/3f1c2b4a-6d5e-4f70-8a9b-0c1d2e3f4a50')).toBeNull();
+});
+
+test('emptyBody explains blockers', () => {
+  expect(emptyBody(takeover, 'takeover')).toContain('take over');
+  expect(emptyBody(approval, 'approval')).toContain('waiting for your decision');
+  expect(emptyBody(item, 'job')).toBe('Nothing more to show.');
+});
