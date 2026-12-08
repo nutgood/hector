@@ -41,6 +41,7 @@ data:
     ];
     const HEARTBEAT_MODEL = 'mock-heartbeat';
     const PURSUIT_MODEL = 'mock-pursuit';
+    const MODEL_IDS = ['mock-1', SHELL_MODEL, BROWSER_MODEL, FASTMAIL_SETUP_MODEL, FASTMAIL_EVENTS_MODEL, HEARTBEAT_MODEL, PURSUIT_MODEL];
     const HEARTBEAT_STEPS = [
       {
         name: 'pursuit_start',
@@ -93,6 +94,12 @@ data:
         const { pathname } = new URL(request.url);
         if (request.method === 'GET' && pathname === '/health') {
           return Response.json({ ok: true });
+        }
+        if (request.method === 'GET' && pathname === '/v1/models') {
+          return Response.json({
+            object: 'list',
+            data: MODEL_IDS.map((id) => ({ id, object: 'model', created: 1796673600, owned_by: 'hector-mock' })),
+          });
         }
         const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
         const model = typeof body.model === 'string' ? body.model : 'mock-1';

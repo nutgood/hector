@@ -32,4 +32,8 @@ helm upgrade --install traefik traefik/traefik \
 kubectl --context "$ctx" apply -f deploy/kind/selfsigned-issuer.yaml
 kubectl --context "$ctx" wait --for=condition=Ready clusterissuer/hector-selfsigned --timeout=2m
 
+# the api pods mount this Secret through providers.existingSecret in deploy/kind/values.yaml
+kubectl --context "$ctx" create namespace hector --dry-run=client -o yaml | kubectl --context "$ctx" apply -f -
+kubectl --context "$ctx" apply -f deploy/kind/providers-secret.yaml
+
 echo "kind cluster hector is ready (context $ctx)"
