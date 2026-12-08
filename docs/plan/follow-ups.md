@@ -5,3 +5,5 @@
 | P0-10b review | when adding a workspace | the `Dockerfile` copies each workspace `package.json` explicitly; every new package or app must be added there. |
 | fix-recall-lock | later | `routes/ws.itest.ts` "a message over 64 KiB closes with 1009" flaked once under suite load (error/close race in Bun WebSocket). |
 | M3-03 review | M4 | approval WebSocket frames only reach sockets on the same API pod; other devices see the approval through push (M4) or a reload. |
+| M3-05 review | M3 fixes | control-plane tools with no runner (remote MCP, web) go through `decide` as if on a sandbox, so a tier-3 remote MCP tool (e.g. send email) runs without asking. Treat "no runner" as personal for tier ≥ 3: ask unless the user has bypass on; the taint guard still applies. |
+| M3-07 review | later | sandbox restart lock is per pod (two API pods can race and leave a stale token; the 60 s self-heal recovers it); sandbox netpol is IPv4 only; no ResourceQuota on the sandbox namespace. |
