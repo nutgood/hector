@@ -23,18 +23,20 @@ import { setThreadRunner } from '@hector/client/runners-api';
 import { secretRequestOf } from '@hector/client/secrets-api';
 import { appendStreamEvent } from '@hector/client/tool-parts';
 import type { Approval, ApprovalStatus, AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
+import { useHeaderHeight } from '@react-navigation/elements';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
+  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
 } from 'react-native';
-import { KeyboardChatScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { KeyboardChatScrollView, KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../app-context';
 import { AppText } from '../../components/ui/AppText';
@@ -116,20 +118,54 @@ function viewOf(approval: Approval): ApprovalView {
   };
 }
 
-function NewChat({ name, onSuggest }: { name: string | null; onSuggest: (text: string) => void }) {
+// Below this the greeting can't sit above the composer, so only the suggestions remain.
+const SHORT_VIEWPORT_HEIGHT = 380;
+
+function NewChat({
+  name,
+  top,
+  bottom,
+  onSuggest,
+}: {
+  name: string | null;
+  top: number;
+  bottom: number;
+  onSuggest: (text: string) => void;
+}) {
+  const [height, setHeight] = useState(0);
+  const short = height > 0 && height < SHORT_VIEWPORT_HEIGHT;
   return (
-    <View style={styles.newChat}>
-      <View style={styles.greeting}>
-        <AppText textRole="largeTitle" weight="bold" accessibilityRole="header">
-          {greeting(new Date(), name)}
-        </AppText>
-        <AppText tone="foregroundMuted">What can Hector do for you?</AppText>
-      </View>
-      <ListSection title="Try">
-        {SUGGESTIONS.map((text) => (
-          <ListRow key={text} label={text} onPress={() => onSuggest(text)} />
-        ))}
-      </ListSection>
+    <View
+      pointerEvents="box-none"
+      style={[styles.newChat, { top, bottom }]}
+      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+    >
+      <ScrollView
+        alwaysBounceVertical={false}
+        contentInsetAdjustmentBehavior="never"
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.newChatContent, short ? styles.newChatShort : null]}
+      >
+        {short ? null : <View style={styles.grow} />}
+        {short ? null : (
+          <View style={styles.hero}>
+            <AppText textRole="largeTitle" weight="medium" accessibilityRole="header" style={styles.heroTitle}>
+              {greeting(new Date(), name)}
+            </AppText>
+            <AppText tone="foregroundMuted" style={styles.heroDetail}>
+              What can Hector do for you?
+            </AppText>
+          </View>
+        )}
+        <ListSection title="Try">
+          {SUGGESTIONS.map((text) => (
+            <ListRow key={text} label={text} onPress={() => onSuggest(text)} />
+          ))}
+        </ListSection>
+        {short ? null : <View style={styles.growMore} />}
+      </ScrollView>
     </View>
   );
 }
@@ -137,6 +173,8 @@ function NewChat({ name, onSuggest }: { name: string | null; onSuggest: (text: s
 export function ThreadScreen({ navigation, route }: Props) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
+  const keyboardHeight = useKeyboardState((state) => state.height);
   const [composerHeight, setComposerHeight] = useState(120);
   const routeId = route.params?.threadId ?? null;
   const { me, models, runners, reloadThreads, reloadApprovals } = useAppData();
@@ -485,15 +523,6 @@ export function ThreadScreen({ navigation, route }: Props) {
         }}
       >
         {!loaded ? <ActivityIndicator style={styles.loading} color={c.foregroundMuted} /> : null}
-        {empty ? (
-          <NewChat
-            name={me?.displayName ?? null}
-            onSuggest={(text) => {
-              setDraft(text);
-              inputRef.current?.focus();
-            }}
-          />
-        ) : null}
         <TranscriptToolsContext.Provider value={tools}>
           {messages.map((message) => (
             <MessageRow key={message.id} message={message} models={models} />
@@ -554,6 +583,17 @@ export function ThreadScreen({ navigation, route }: Props) {
         </TranscriptToolsContext.Provider>
         {error !== null ? <Notice message={error} /> : null}
       </KeyboardChatScrollView>
+      {empty ? (
+        <NewChat
+          name={me?.displayName ?? null}
+          top={headerHeight}
+          bottom={composerHeight + Math.max(0, keyboardHeight - keyboardOffset)}
+          onSuggest={(text) => {
+            setDraft(text);
+            inputRef.current?.focus();
+          }}
+        />
+      ) : null}
       <KeyboardStickyView
         offset={{ closed: 0, opened: keyboardOffset }}
         style={styles.composerDock}
@@ -591,8 +631,14 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 16, gap: 22 },
   loading: { marginTop: 32 },
-  newChat: { flexGrow: 1, justifyContent: 'flex-end', gap: 24, paddingBottom: 8 },
-  greeting: { gap: 6, paddingHorizontal: 4 },
+  newChat: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
+  newChatContent: { flexGrow: 1, paddingHorizontal: 18, paddingVertical: 24, gap: 28 },
+  newChatShort: { paddingVertical: 12 },
+  grow: { flexGrow: 1 },
+  growMore: { flexGrow: 2 },
+  hero: { alignItems: 'center', gap: 8, paddingHorizontal: 24 },
+  heroTitle: { textAlign: 'center', letterSpacing: -0.5 },
+  heroDetail: { textAlign: 'center' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   composerDock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   composer: { paddingHorizontal: 10, paddingTop: 6 },

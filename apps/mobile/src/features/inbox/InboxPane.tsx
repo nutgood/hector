@@ -1,6 +1,6 @@
 import { errorText, relativeAge } from '@hector/client/format';
 import { type InboxStatus, listInbox, markAllRead } from '@hector/client/inbox-api';
-import { kindLabel, mergeItems, splitInbox } from '@hector/client/inbox-format';
+import { kindLabel, mergeItems, needsYou, splitInbox } from '@hector/client/inbox-format';
 import type { InboxItem } from '@hector/protocol';
 import { useFocusEffect } from '@react-navigation/native';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useState } from 'react';
@@ -25,7 +25,8 @@ function InboxRow({ item, now, onPress }: { item: InboxItem; now: Date; onPress:
   const { c } = useTheme();
   const unread = item.readAt === null;
   const kind = kindTitle(kindLabel(item));
-  const blocker = item.priority === 'blocker' && item.archivedAt === null;
+  const blocker = needsYou(item);
+  const emphasized = unread || blocker;
   return (
     <RowPressable
       onPress={onPress}
@@ -45,8 +46,8 @@ function InboxRow({ item, now, onPress }: { item: InboxItem; now: Date; onPress:
         <View style={styles.text}>
           <View style={styles.titleLine}>
             <AppText
-              weight={unread ? 'medium' : 'regular'}
-              tone={unread ? 'foreground' : 'foregroundMuted'}
+              weight={emphasized ? 'medium' : 'regular'}
+              tone={emphasized ? 'foreground' : 'foregroundMuted'}
               numberOfLines={1}
               style={styles.title}
             >
@@ -252,7 +253,7 @@ export function InboxPane() {
       <InboxGroup label={status === 'unread' ? 'Unread' : 'Latest'} items={rest} now={now} />
       {cursor !== null ? (
         <View style={styles.more}>
-          <Button label="Load more" size="compact" loading={loadingMore} onPress={() => void loadMore()} />
+          <Button label="Load more" loading={loadingMore} onPress={() => void loadMore()} />
         </View>
       ) : null}
     </ScrollView>

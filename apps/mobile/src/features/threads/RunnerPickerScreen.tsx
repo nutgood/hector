@@ -3,15 +3,14 @@ import { sortRunners } from '@hector/client/runner-format';
 import { setThreadRunner } from '@hector/client/runners-api';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
-import { useLayoutEffect, useState } from 'react';
+import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../../app-context';
 import { AppText, AppTextInput } from '../../components/ui/AppText';
-import { HeaderButton } from '../../components/ui/HeaderButton';
 import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
 import { Notice } from '../../components/ui/Notice';
-import { useTheme } from '../../lib/theme';
+import { useSheetHeader } from '../../components/ui/SheetHeader';
 import type { RootParamList } from '../../navigation';
 import { useAppData } from '../../state/app-data';
 import { cachedThread } from '../../state/thread-cache';
@@ -27,7 +26,6 @@ import {
 type Props = NativeStackScreenProps<RootParamList, 'RunnerPicker'>;
 
 export function RunnerPickerScreen({ navigation, route }: Props) {
-  const { c } = useTheme();
   const threadId = route.params?.threadId ?? null;
   const { runners } = useAppData();
   const draft = useDraftSettings();
@@ -65,18 +63,10 @@ export function RunnerPickerScreen({ navigation, route }: Props) {
     }
   }
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () =>
-        busy ? null : (
-          <HeaderButton
-            icon="checkmark"
-            accessibilityLabel="Save runner"
-            tint={c.primaryText}
-            onPress={() => void save()}
-          />
-        ),
-    });
+  useSheetHeader(navigation, {
+    dismissLabel: 'Cancel',
+    onDismiss: () => navigation.goBack(),
+    confirm: { label: 'Save runner', loading: busy, onPress: () => void save() },
   });
 
   return (

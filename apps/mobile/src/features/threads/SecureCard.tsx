@@ -19,7 +19,7 @@ import { api } from '../../app-context';
 import { AppSymbol } from '../../components/ui/AppSymbol';
 import { AppText, AppTextInput } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
-import { Card, Pill, StatusLine } from '../../components/ui/Card';
+import { Card, CardEyebrow, Pill, StatusLine } from '../../components/ui/Card';
 import { Notice } from '../../components/ui/Notice';
 import { useTheme } from '../../lib/theme';
 
@@ -77,7 +77,6 @@ function SecretInput({
             accessibilityRole="button"
             accessibilityLabel={revealed ? `Hide ${field.label}` : `Show ${field.label}`}
             onPress={onToggle}
-            hitSlop={8}
             style={styles.toggle}
           >
             <AppSymbol name={revealed ? 'eye.slash' : 'eye'} size={18} color={c.iconMuted} />
@@ -112,6 +111,7 @@ export function SecureCard(props: SecureCardProps) {
 }
 
 function PendingCard({ approvalId, request, cancelling, onCancel, onSettled }: SecureCardProps) {
+  const { c } = useTheme();
   const [values, setValues] = useState<SecretValues>({});
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -219,53 +219,47 @@ function PendingCard({ approvalId, request, cancelling, onCancel, onSettled }: S
     });
   }
 
+  const privacy = oauth
+    ? `Hector keeps the token in the vault as ${handle}. It never enters the chat.${tokenNote}`
+    : replaces
+      ? `Replaces ${handle} in the vault. The value never enters the chat.`
+      : `Goes straight to the vault as ${handle}. The value never enters the chat.`;
+  const helpUrl = request.helpUrl;
+
   return (
     <Card alert accessibilityLabel={`Hector needs a credential · ${request.purpose}`}>
-      <View style={styles.header}>
-        <View style={styles.flex}>
-          <StatusLine icon="key" label="Hector needs a credential" tone="warningForeground" />
-        </View>
-        <Pill label={secretKindLabel(request.kind)} />
-      </View>
+      <CardEyebrow label="Credential needed" trailing={<Pill label={secretKindLabel(request.kind)} />} />
       <View style={styles.body}>
-        <AppText textRole="headline" weight="bold">
+        <AppText textRole="headline" weight="bold" selectable>
           {request.purpose}
         </AppText>
-        <AppText textRole="caption" mono tone="foregroundTertiary" selectable>
-          {replaces ? `replaces ${handle}` : `saves as ${handle}`}
-        </AppText>
-      </View>
-      <View style={styles.facts}>
-        <AppText textRole="footnote" tone="foregroundMuted">
+        <AppText textRole="footnote" tone="foregroundMuted" selectable>
           {'Sent only to '}
           <AppText textRole="footnote" mono>
             {request.allowedHosts.join(', ')}
           </AppText>
+          {request.integration !== undefined ? (
+            <>
+              {' · used by '}
+              <AppText textRole="footnote" mono>
+                {request.integration}
+              </AppText>
+            </>
+          ) : null}
         </AppText>
-        {request.integration !== undefined ? (
-          <AppText textRole="footnote" tone="foregroundMuted">
-            {'Used by '}
-            <AppText textRole="footnote" mono>
-              {request.integration}
-            </AppText>
-          </AppText>
-        ) : null}
-        {request.helpUrl !== undefined ? (
-          <AppText
-            textRole="footnote"
-            tone="primaryText"
-            accessibilityRole="link"
-            onPress={() => void Linking.openURL(request.helpUrl ?? '').catch(() => undefined)}
-          >
-            {`Help on ${hostOf(request.helpUrl)}`}
-          </AppText>
-        ) : null}
       </View>
+      {helpUrl !== undefined ? (
+        <Button
+          label={`Open ${hostOf(helpUrl).replace(/^www\./, '')}`}
+          fullWidth
+          onPress={() => void Linking.openURL(helpUrl).catch(() => undefined)}
+        />
+      ) : null}
       {oauth ? (
         <AppText textRole="footnote" tone="foregroundMuted">
           {connecting
             ? `Waiting for ${providerHost ?? 'the provider'}…`
-            : `Connect opens ${providerHost ?? 'the provider'}. Sign in there and allow access; this card updates when you’re done.${tokenNote}`}
+            : `Connect opens ${providerHost ?? 'the provider'}. Sign in there and allow access; this card updates when you’re done.`}
         </AppText>
       ) : (
         <View style={styles.fields}>
@@ -280,57 +274,56 @@ function PendingCard({ approvalId, request, cancelling, onCancel, onSettled }: S
               onSubmit={() => void save()}
             />
           ))}
-          <AppText textRole="caption" tone="foregroundTertiary">
-            {`Goes straight to the vault, never into the chat. Hector only ever sees ${handle}.`}
-          </AppText>
         </View>
       )}
       {error !== null ? <Notice message={error} /> : null}
-      <View style={styles.actions}>
+      {oauth ? (
         <Button
-          label="Cancel"
-          size="compact"
-          loading={cancelling}
-          disabled={saving}
-          onPress={onCancel}
-          style={styles.flex}
+          label={connecting ? 'Open again' : 'Connect'}
+          tone={connecting ? 'secondary' : 'primary'}
+          disabled={cancelling}
+          onPress={() => void connect()}
           fullWidth
         />
-        {oauth ? (
-          <Button
-            label={connecting ? 'Open again' : 'Connect'}
-            size="compact"
-            tone={connecting ? 'secondary' : 'primary'}
-            disabled={cancelling}
-            onPress={() => void connect()}
-            style={styles.flex}
-            fullWidth
-          />
-        ) : (
-          <Button
-            label="Save to vault"
-            size="compact"
-            tone="primary"
-            loading={saving}
-            disabled={cancelling || body === null}
-            onPress={() => void save()}
-            style={styles.flex}
-            fullWidth
-          />
-        )}
+      ) : (
+        <Button
+          label="Save to vault"
+          tone="primary"
+          loading={saving}
+          disabled={cancelling || body === null}
+          onPress={() => void save()}
+          fullWidth
+        />
+      )}
+      <View style={styles.footer}>
+        <View style={styles.privacy}>
+          <AppSymbol name="checkmark.shield" size={13} color={c.iconMuted} style={styles.privacyIcon} />
+          <AppText textRole="label" tone="foregroundMuted" selectable style={styles.flex}>
+            {privacy}
+          </AppText>
+        </View>
+        <Button label="Decline" tone="text" loading={cancelling} disabled={saving} onPress={onCancel} />
       </View>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   flex: { flex: 1, minWidth: 0 },
   body: { gap: 4 },
-  facts: { gap: 4 },
   fields: { gap: 12 },
   field: { gap: 6 },
   inputWithToggle: { paddingRight: 44 },
-  toggle: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  toggle: {
+    position: 'absolute',
+    right: 4,
+    top: 0,
+    bottom: 0,
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  privacy: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  privacyIcon: { marginTop: 2 },
 });

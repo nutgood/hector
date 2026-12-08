@@ -8,6 +8,7 @@ import { api } from '../../app-context';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
+import { useSheetHeader } from '../../components/ui/SheetHeader';
 import { toast } from '../../components/ui/Toast';
 import type { RootParamList } from '../../navigation';
 import { useAppData } from '../../state/app-data';
@@ -32,6 +33,7 @@ export function AddModelScreen({ navigation, route }: Props) {
   const { models } = useAppData();
   const [chain, setChain] = useState<string[] | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  useSheetHeader(navigation, { dismissLabel: 'Close', onDismiss: () => navigation.goBack() });
 
   useEffect(() => {
     currentChain(target).then(setChain, (cause: unknown) => toast.error('Could not load the chain', errorText(cause)));

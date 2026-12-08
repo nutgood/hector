@@ -15,8 +15,9 @@ export function kindLabel(item: InboxItem): string {
   return item.approvalKind === 'secret' ? 'credential' : item.kind;
 }
 
-export function needsYou(item: InboxItem): boolean {
-  return item.priority === 'blocker' && item.readAt === null;
+// Resolving an approval archives its blocker, so an unarchived blocker is still pending whether or not it was read.
+export function needsYou(item: Pick<InboxItem, 'priority' | 'archivedAt'>): boolean {
+  return item.priority === 'blocker' && item.archivedAt === null;
 }
 
 export function splitInbox(items: InboxItem[]): { blockers: InboxItem[]; rest: InboxItem[] } {

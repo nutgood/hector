@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
-import { Card, CodeBox, Pill, StatusLine } from '../../components/ui/Card';
+import { Card, CardEyebrow, CodeBox, Pill, StatusLine } from '../../components/ui/Card';
 import type { Decision } from './transcript-tools';
 
 const TIER_LABELS: Record<number, string> = {
@@ -29,47 +29,30 @@ export function ApprovalCard({ approval, busy, onDecide }: ApprovalCardProps) {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onDecide(decision);
   }
+  const tier = `Tier ${approval.tier} · ${TIER_LABELS[approval.tier] ?? 'Tool'}`;
   return (
     <Card alert accessibilityLabel={`Approval needed for ${approval.tool}`}>
-      <View style={styles.header}>
-        <View style={styles.flex}>
-          <StatusLine icon="exclamationmark.shield" label="Waiting for approval" tone="warningForeground" />
-        </View>
-        {approval.tainted ? <Pill label="Tainted" tone="dangerForeground" /> : null}
-        <Pill label={`Tier ${approval.tier} · ${TIER_LABELS[approval.tier] ?? 'Tool'}`} />
-      </View>
+      <CardEyebrow
+        label="Approval needed"
+        trailing={approval.tainted ? <Pill label="Tainted" tone="dangerForeground" /> : undefined}
+      />
       <View style={styles.what}>
-        <AppText weight="medium" mono numberOfLines={1}>
+        <AppText textRole="headline" weight="bold" selectable>
           {approval.tool}
         </AppText>
-        <AppText textRole="footnote" tone="foregroundMuted" numberOfLines={1}>
-          {`on ${runnerLabel(approval)}`}
+        <AppText textRole="footnote" tone="foregroundMuted" selectable>
+          {`${tier} · on ${runnerLabel(approval)}`}
         </AppText>
       </View>
-      <CodeBox value={approvalInputText(approval.tool, approval.input)} />
+      <CodeBox value={approvalInputText(approval.tool, approval.input)} maxHeight={160} />
       {approval.tainted ? (
-        <AppText textRole="footnote" tone="foregroundMuted">
+        <AppText textRole="label" tone="warningForeground">
           This turn read web or file content, so Hector asks even with bypass on.
         </AppText>
       ) : null}
       <View style={styles.actions}>
-        <Button
-          label="Decline"
-          size="compact"
-          disabled={busy}
-          onPress={() => decide('deny')}
-          style={styles.flex}
-          fullWidth
-        />
-        <Button
-          label="Approve"
-          size="compact"
-          tone="primary"
-          loading={busy}
-          onPress={() => decide('approve')}
-          style={styles.flex}
-          fullWidth
-        />
+        <Button label="Approve" tone="primary" loading={busy} onPress={() => decide('approve')} fullWidth />
+        <Button label="Decline" tone="danger" disabled={busy} onPress={() => decide('deny')} fullWidth />
       </View>
     </Card>
   );
@@ -99,8 +82,6 @@ export function ApprovalLine({ approval }: { approval: ApprovalView }) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  flex: { flex: 1, minWidth: 0 },
-  what: { gap: 2 },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  what: { gap: 4 },
+  actions: { gap: 8, marginTop: 2 },
 });

@@ -1,5 +1,5 @@
 import { relativeAge } from '@hector/client/format';
-import { kindLabel } from '@hector/client/inbox-format';
+import { kindLabel, needsYou } from '@hector/client/inbox-format';
 import { markdownPreview } from '@hector/client/markdown';
 import type { InboxItem } from '@hector/protocol';
 import { Link } from '@tanstack/react-router';
@@ -10,7 +10,8 @@ const PREVIEW_LENGTH = 160;
 
 export function InboxRow({ item, now }: { item: InboxItem; now: Date }) {
   const unread = item.readAt === null;
-  const blocker = item.priority === 'blocker' && unread;
+  const blocker = needsYou(item);
+  const emphasized = unread || blocker;
   const kind = kindLabel(item);
   const Icon = inboxKindIcon(item);
   const preview = markdownPreview(item.body, PREVIEW_LENGTH);
@@ -27,7 +28,10 @@ export function InboxRow({ item, now }: { item: InboxItem; now: Date }) {
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
           <span
-            className={cn('min-w-0 truncate text-sm', unread ? 'font-medium text-foreground' : 'text-foreground/80')}
+            className={cn(
+              'min-w-0 truncate text-sm',
+              emphasized ? 'font-medium text-foreground' : 'text-foreground/80',
+            )}
           >
             {item.title}
           </span>

@@ -145,22 +145,22 @@ describe('inbox listing', () => {
     'all in one page': {
       status: 'all',
       limit: 50,
-      expected: ['unread blocker', 'older unread blocker', 'newest normal', 'read blocker', 'timely', 'oldest normal'],
+      expected: ['read blocker', 'unread blocker', 'older unread blocker', 'newest normal', 'timely', 'oldest normal'],
     },
     'all paginated by 2': {
       status: 'all',
       limit: 2,
-      expected: ['unread blocker', 'older unread blocker', 'newest normal', 'read blocker', 'timely', 'oldest normal'],
+      expected: ['read blocker', 'unread blocker', 'older unread blocker', 'newest normal', 'timely', 'oldest normal'],
     },
     'all paginated by 1': {
       status: 'all',
       limit: 1,
-      expected: ['unread blocker', 'older unread blocker', 'newest normal', 'read blocker', 'timely', 'oldest normal'],
+      expected: ['read blocker', 'unread blocker', 'older unread blocker', 'newest normal', 'timely', 'oldest normal'],
     },
     'unread paginated by 2': {
       status: 'unread',
       limit: 2,
-      expected: ['unread blocker', 'older unread blocker', 'newest normal', 'oldest normal'],
+      expected: ['read blocker', 'unread blocker', 'older unread blocker', 'newest normal', 'oldest normal'],
     },
   };
 
@@ -184,7 +184,8 @@ describe('inbox listing', () => {
       const page = await listPage(actor, '?limit=1');
       expect(page.unreadCount).toBe(4);
       expect(page.nextCursor).not.toBeNull();
-      expect(page.items[0]).toEqual({
+      const all = await listPage(actor);
+      expect(all.items.find((item) => item.title === 'unread blocker')).toEqual({
         id: itemIdOf('unread blocker', ids),
         kind: 'job',
         title: 'unread blocker',
@@ -273,7 +274,7 @@ describe('inbox updates', () => {
   });
 
   test(
-    'read-all marks unarchived unread items read and keeps earlier read times',
+    'read-all marks unarchived unread items read, keeps earlier read times and keeps blockers pinned',
     async () => {
       const actor = await makeActor();
       await seedItems(actor, mixedInbox);
@@ -282,16 +283,20 @@ describe('inbox updates', () => {
       expect(res.status).toBe(204);
       const page = await listPage(actor);
       expect(page.unreadCount).toBe(0);
-      expect((await listPage(actor, '?status=unread')).items).toEqual([]);
+      expect((await listPage(actor, '?status=unread')).items.map((item) => item.title)).toEqual([
+        'read blocker',
+        'unread blocker',
+        'older unread blocker',
+      ]);
       const timely = page.items.find((item) => item.title === 'timely');
       expect(timely?.readAt).toBe(new Date(actor.clock.now().getTime() - 31 * MINUTE_MS).toISOString());
       expect(page.items.map((item) => item.title)).toEqual([
-        'newest normal',
         'read blocker',
-        'timely',
         'unread blocker',
-        'oldest normal',
         'older unread blocker',
+        'newest normal',
+        'timely',
+        'oldest normal',
       ]);
       const archived = await withUser(tdb.app, { userId: actor.userId, role: 'member' }, (tx) =>
         tx.select({ readAt: inboxItems.readAt }).from(inboxItems).where(eq(inboxItems.title, 'archived newest')),

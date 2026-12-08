@@ -235,7 +235,6 @@ export function InboxItemScreen({ navigation, route }: Props) {
         {threadId !== null ? (
           <Button
             label="Open thread"
-            size="compact"
             icon="bubble.left.and.text.bubble.right"
             tone={pendingBlocker && blocking === null ? 'primary' : 'secondary'}
             onPress={() => navigation.navigate('Thread', { threadId })}
@@ -243,7 +242,6 @@ export function InboxItemScreen({ navigation, route }: Props) {
         ) : null}
         <Button
           label={item.archivedAt === null ? 'Archive' : 'Archived'}
-          size="compact"
           icon="archivebox"
           disabled={item.archivedAt !== null || busy !== null}
           loading={busy === 'archive'}
@@ -303,7 +301,7 @@ const styles = StyleSheet.create({
   header: { gap: 8 },
   metaLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pills: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  actions: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: -6 },
+  actions: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   feedbackSection: { gap: 6 },
   feedbackRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 6 },
   feedback: {
@@ -312,7 +310,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 16,
-    height: 38,
+    paddingHorizontal: 18,
+    minHeight: 44,
   },
 });

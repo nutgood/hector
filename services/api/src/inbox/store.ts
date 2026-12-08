@@ -9,6 +9,7 @@ import {
   inArray,
   inboxItems,
   isNull,
+  or,
   type SQL,
   sql,
   type Tx,
@@ -33,7 +34,7 @@ const InboxCursor = z.object({ pinned: z.union([z.literal(0), z.literal(1)]), at
 type InboxCursor = z.infer<typeof InboxCursor>;
 
 const pinned =
-  sql<number>`(case when ${inboxItems.priority} = 'blocker' and ${inboxItems.readAt} is null then 1 else 0 end)`.mapWith(
+  sql<number>`(case when ${inboxItems.priority} = 'blocker' and ${inboxItems.archivedAt} is null then 1 else 0 end)`.mapWith(
     Number,
   );
 
@@ -120,7 +121,10 @@ export async function getInboxItem(tx: Tx, id: string): Promise<InboxItem> {
 
 export async function listInbox(tx: Tx, query: InboxListQuery): Promise<InboxPage> {
   const filters: SQL[] = [isNull(inboxItems.archivedAt)];
-  if (query.status === 'unread') filters.push(isNull(inboxItems.readAt));
+  if (query.status === 'unread') {
+    const pending = or(isNull(inboxItems.readAt), eq(inboxItems.priority, 'blocker'));
+    if (pending !== undefined) filters.push(pending);
+  }
   if (query.cursor !== undefined) {
     const cursor = decodeInboxCursor(query.cursor);
     filters.push(

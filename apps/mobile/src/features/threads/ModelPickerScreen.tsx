@@ -9,6 +9,7 @@ import { api } from '../../app-context';
 import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
 import { Notice } from '../../components/ui/Notice';
+import { useSheetHeader } from '../../components/ui/SheetHeader';
 import type { RootParamList } from '../../navigation';
 import { useAppData } from '../../state/app-data';
 import { cachedThread } from '../../state/thread-cache';
@@ -32,6 +33,7 @@ export function ModelPickerScreen({ navigation, route }: Props) {
   const thread = override ?? (threadId === null ? null : (cachedThread(threadId)?.thread ?? null));
   const selected = threadId === null ? draft.model : (thread?.model ?? null);
   const [error, setError] = useState<string | null>(null);
+  useSheetHeader(navigation, { dismissLabel: 'Close', onDismiss: () => navigation.goBack() });
 
   async function pick(model: string | null): Promise<void> {
     void Haptics.selectionAsync();

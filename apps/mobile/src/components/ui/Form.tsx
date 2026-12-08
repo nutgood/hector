@@ -1,8 +1,6 @@
-import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 import { useTheme } from '../../lib/theme';
-import { AppSymbol, type AppSymbolName } from './AppSymbol';
 import { AppText, AppTextInput, type AppTextInputProps } from './AppText';
 
 export type FormFieldProps = AppTextInputProps & {
@@ -70,67 +68,6 @@ export function ThemedSwitch({
   );
 }
 
-function StepButton({
-  icon,
-  label,
-  disabled,
-  onPress,
-}: {
-  icon: AppSymbolName;
-  label: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const { c } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={4}
-      onPress={() => {
-        void Haptics.selectionAsync();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.step, { opacity: disabled ? 0.35 : pressed ? 0.55 : 1 }]}
-    >
-      <AppSymbol name={icon} size={13} color={c.foreground} weight="semibold" />
-    </Pressable>
-  );
-}
-
-export function Stepper({
-  label,
-  value,
-  canDecrease,
-  canIncrease,
-  onStep,
-}: {
-  label: string;
-  value: string;
-  canDecrease: boolean;
-  canIncrease: boolean;
-  onStep: (direction: 1 | -1) => void;
-}) {
-  const { c } = useTheme();
-  return (
-    <View style={[styles.stepper, { backgroundColor: c.screen }]}>
-      <StepButton icon="minus" label={`Decrease ${label}`} disabled={!canDecrease} onPress={() => onStep(-1)} />
-      <AppText
-        textRole="footnote"
-        weight="medium"
-        accessibilityLabel={`${label}: ${value}`}
-        style={styles.stepValue}
-        numberOfLines={1}
-      >
-        {value}
-      </AppText>
-      <StepButton icon="plus" label={`Increase ${label}`} disabled={!canIncrease} onPress={() => onStep(1)} />
-    </View>
-  );
-}
-
 export function FactRow({ label, children, mono }: { label: string; children: ReactNode; mono?: boolean }) {
   return (
     <View
@@ -157,9 +94,6 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 96, textAlignVertical: 'top' },
   withAccessory: { paddingRight: 48 },
   accessory: { position: 'absolute', right: 6, top: 0, bottom: 0, justifyContent: 'center' },
-  stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, height: 34, paddingHorizontal: 2 },
-  step: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  stepValue: { minWidth: 46, textAlign: 'center' },
   fact: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingHorizontal: 16, paddingVertical: 12 },
   factLabel: { width: 92 },
   factValue: { flex: 1, minWidth: 0 },

@@ -3,14 +3,14 @@ import { isConflict, putMemoryFile } from '@hector/client/memory-api';
 import { normalizePath, pathProblem, templateFor } from '@hector/client/memory-format';
 import type { MemoryScope } from '@hector/protocol';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useLayoutEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../../app-context';
 import { AppText } from '../../components/ui/AppText';
-import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/Form';
 import { ScreenScroll } from '../../components/ui/ScreenScroll';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { useSheetHeader } from '../../components/ui/SheetHeader';
 import type { RootParamList } from '../../navigation';
 
 type Props = NativeStackScreenProps<RootParamList, 'NewMemoryFile'>;
@@ -36,20 +36,10 @@ export function NewMemoryFileScreen({ navigation }: Props) {
     }
   }
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerLeft: () => <Button label="Cancel" tone="text" size="compact" onPress={() => navigation.goBack()} />,
-      headerRight: () => (
-        <Button
-          label="Create"
-          tone="primary"
-          size="compact"
-          loading={busy}
-          disabled={normalized.length === 0}
-          onPress={() => void create()}
-        />
-      ),
-    });
+  useSheetHeader(navigation, {
+    dismissLabel: 'Cancel',
+    onDismiss: () => navigation.goBack(),
+    confirm: { label: 'Create', loading: busy, disabled: normalized.length === 0, onPress: () => void create() },
   });
 
   return (

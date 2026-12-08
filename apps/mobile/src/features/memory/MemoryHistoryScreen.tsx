@@ -1,16 +1,16 @@
 import { dateTime, errorText, relativeAge } from '@hector/client/format';
 import { getMemoryVersion, listMemoryVersions, restoreMemoryVersion } from '@hector/client/memory-api';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { api } from '../../app-context';
 import { AppText } from '../../components/ui/AppText';
-import { Button } from '../../components/ui/Button';
 import { Pill } from '../../components/ui/Card';
 import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
 import { Notice } from '../../components/ui/Notice';
 import { ScreenScroll } from '../../components/ui/ScreenScroll';
+import { useSheetHeader } from '../../components/ui/SheetHeader';
 import { toast } from '../../components/ui/Toast';
 import { shape, useTheme } from '../../lib/theme';
 import { useResource } from '../../lib/use-resource';
@@ -62,23 +62,21 @@ export function MemoryHistoryScreen({ navigation, route }: Props) {
     }
   }
 
-  const isCurrent = chosen?.version === currentVersion;
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight:
-        chosen === undefined
-          ? undefined
-          : () => (
-              <Button
-                label={isCurrent ? 'Current' : `Restore v${chosen.version}`}
-                tone="primary"
-                size="compact"
-                loading={restoring}
-                disabled={isCurrent || content === null}
-                onPress={() => void restore()}
-              />
-            ),
-    });
+  const older = chosen !== undefined && chosen.version !== currentVersion;
+  useSheetHeader(navigation, {
+    dismissLabel: 'Close',
+    onDismiss: () => navigation.goBack(),
+    ...(older
+      ? {
+          confirm: {
+            label: `Restore v${chosen.version}`,
+            showLabel: true,
+            loading: restoring,
+            disabled: content === null,
+            onPress: () => void restore(),
+          },
+        }
+      : {}),
   });
 
   return (

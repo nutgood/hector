@@ -96,6 +96,66 @@ export function jobDraftRequest(draft: JobDraft): JobCreate {
   };
 }
 
+export type ScheduleMode = 'time' | 'hourly' | 'custom';
+
+export const HOURLY_SCHEDULE = '0 * * * *';
+
+export interface RepeatChoice {
+  key: string;
+  label: string;
+  field: string;
+}
+
+const WEEKDAY_LABELS: [string, string][] = [
+  ['1', 'Mondays'],
+  ['2', 'Tuesdays'],
+  ['3', 'Wednesdays'],
+  ['4', 'Thursdays'],
+  ['5', 'Fridays'],
+  ['6', 'Saturdays'],
+  ['0', 'Sundays'],
+];
+
+export const REPEAT_CHOICES: RepeatChoice[] = [
+  { key: 'daily', label: 'Every day', field: '*' },
+  { key: 'weekdays', label: 'Weekdays', field: '1-5' },
+  { key: 'weekends', label: 'Weekends', field: '0,6' },
+  ...WEEKDAY_LABELS.map(([day, label]) => ({ key: day, label, field: day })),
+];
+
+const FIELD_ALIASES: Record<string, string> = { 'mon-fri': '1-5', '6,0': '0,6', '7': '0' };
+
+export interface TimeSchedule {
+  time: string;
+  repeat: RepeatChoice;
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+export function timeScheduleOf(schedule: string): TimeSchedule | null {
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* (\S+)$/.exec(schedule.trim().split(/\s+/).join(' '));
+  if (match === null) return null;
+  const minute = Number(match[1]);
+  const hour = Number(match[2]);
+  if (minute > 59 || hour > 23) return null;
+  const raw = (match[3] ?? '').toLowerCase();
+  const field = FIELD_ALIASES[raw] ?? raw;
+  const repeat = REPEAT_CHOICES.find((choice) => choice.field === field);
+  return repeat === undefined ? null : { time: `${pad(hour)}:${pad(minute)}`, repeat };
+}
+
+export function cronOfTimeSchedule(time: string, repeat: RepeatChoice): string {
+  const [hour = 0, minute = 0] = time.split(':').map(Number);
+  return `${minute} ${hour} * * ${repeat.field}`;
+}
+
+export function scheduleModeOf(schedule: string): ScheduleMode {
+  if (timeScheduleOf(schedule) !== null) return 'time';
+  return schedule.trim().split(/\s+/).join(' ') === HOURLY_SCHEDULE ? 'hourly' : 'custom';
+}
+
 export function schedulePreview(draft: JobDraft, fallbackTimezone: string): string {
   return `${describeCron(draft.schedule)} · ${draft.timezone.trim() || fallbackTimezone}`;
 }

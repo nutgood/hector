@@ -279,6 +279,30 @@ export function nextRunText(job: Job, now: Date, localZone = deviceTimezone()): 
   return `next ${when}`;
 }
 
+function capitalized(text: string): string {
+  return text.length === 0 ? text : `${text[0]?.toUpperCase() ?? ''}${text.slice(1)}`;
+}
+
+function withoutRepeatedTime(schedule: string, next: string): string {
+  const at = / at (\d{2}:\d{2})$/.exec(schedule)?.[1];
+  return at !== undefined && next.startsWith('next ') && next.endsWith(` ${at}`) ? next.slice(0, -at.length - 1) : next;
+}
+
+export function jobSummary(job: Job, now: Date, localZone = deviceTimezone()): string {
+  const next = nextRunText(job, now, localZone);
+  if (job.kind === 'cron') {
+    const schedule = describeCron(job.schedule ?? '');
+    return `${schedule} · ${withoutRepeatedTime(schedule, next)}`;
+  }
+  if (job.kind === 'watch') {
+    const minutes = job.everyMinutes ?? 0;
+    const host = hostOf(job.url ?? '').replace(/^www\./, '');
+    return `Checks ${host} ${minutes === 60 ? 'hourly' : everyText(minutes)} · ${next}`;
+  }
+  const hours = Math.round((job.everyMinutes ?? 0) / 60);
+  return hours > 0 && job.enabled ? `Every ${hours} h · ${next}` : capitalized(next);
+}
+
 export function sortJobs(jobs: Job[]): Job[] {
   const rank = (job: Job): number => (job.kind === 'heartbeat' ? 0 : 1);
   return [...jobs].sort((a, b) => rank(a) - rank(b) || a.createdAt.localeCompare(b.createdAt));

@@ -2,12 +2,18 @@ import { fetchUserSettings } from '@hector/client/approvals-api';
 import { errorText } from '@hector/client/format';
 import {
   blankJobDraft,
+  cronOfTimeSchedule,
   draftField,
+  HOURLY_SCHEDULE,
   JOB_KIND_NOTES,
   type JobDraft,
   jobDraftProblems,
   jobDraftRequest,
+  REPEAT_CHOICES,
+  type ScheduleMode,
+  scheduleModeOf,
   schedulePreview,
+  timeScheduleOf,
   watchPreview,
 } from '@hector/client/job-draft';
 import {
@@ -20,12 +26,20 @@ import {
   runJobNow,
 } from '@hector/client/jobs-api';
 import { deviceTimezone } from '@hector/client/notification-format';
-import { jobDetail, presetFor, SCHEDULE_PRESETS, scheduleLine, sortJobs } from '@hector/client/schedule-format';
+import {
+  describeCron,
+  everyText,
+  jobSummary,
+  MIN_WATCH_MINUTES,
+  parseEveryMinutes,
+  sortJobs,
+} from '@hector/client/schedule-format';
 import type { Job } from '@hector/protocol';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { api } from '../../app-context';
+import { AppSymbol } from '../../components/ui/AppSymbol';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { confirmDestructive, showActions } from '../../components/ui/confirm';
@@ -35,8 +49,11 @@ import { HeaderButton } from '../../components/ui/HeaderButton';
 import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
 import { Notice } from '../../components/ui/Notice';
+import { NumberField } from '../../components/ui/NumberField';
 import { ScreenScroll } from '../../components/ui/ScreenScroll';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { useSheetHeader } from '../../components/ui/SheetHeader';
+import { TimeRow } from '../../components/ui/TimeRow';
 import { toast } from '../../components/ui/Toast';
 import { useTheme } from '../../lib/theme';
 import { useResource } from '../../lib/use-resource';
@@ -131,7 +148,7 @@ export function JobsScreen({ navigation }: ListProps) {
               key={job.id}
               icon={job.kind === 'watch' ? 'eye' : 'clock'}
               label={job.title}
-              description={`${scheduleLine(job)}\n${jobDetail(job, now)}`}
+              description={jobSummary(job, now)}
               chevron={false}
               onPress={() => actions(job)}
               control={
@@ -150,7 +167,7 @@ export function JobsScreen({ navigation }: ListProps) {
           <ListRow
             icon="heart.text.square"
             label={heartbeat.title}
-            description={`${scheduleLine(heartbeat)}\n${jobDetail(heartbeat, now)}`}
+            description={jobSummary(heartbeat, now)}
             accessibilityLabel="Heartbeat, managed in Notifications"
             onPress={() => navigation.navigate('Notifications')}
           />
@@ -160,49 +177,25 @@ export function JobsScreen({ navigation }: ListProps) {
   );
 }
 
-const CUSTOM = 'custom';
+const CHECK_MINUTES = [15, 30, 45, 60, 120, 180, 360, 720, 1440];
 
-function PresetChips({ selected, onSelect }: { selected: string; onSelect: (key: string) => void }) {
-  const { c } = useTheme();
-  const choices = [
-    ...SCHEDULE_PRESETS.map((preset) => ({ key: preset.key, label: preset.label })),
-    { key: CUSTOM, label: 'Custom' },
-  ];
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      {choices.map((choice) => {
-        const active = choice.key === selected;
-        return (
-          <Pressable
-            key={choice.key}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            onPress={() => onSelect(choice.key)}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: active ? c.primaryWash : c.groupedCard,
-                borderColor: active ? c.primary : 'transparent',
-              },
-            ]}
-          >
-            <AppText textRole="footnote" weight="medium" tone={active ? 'primaryText' : 'foreground'}>
-              {choice.label}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
+function checkLabel(minutes: number): string {
+  const text = everyText(minutes);
+  return `${text[0]?.toUpperCase() ?? ''}${text.slice(1)}`;
 }
 
 const NO_ERRORS: FieldErrors = { fields: {}, general: null };
+const DEFAULT_TIME = '07:00';
+const WEEKDAYS = REPEAT_CHOICES.find((choice) => choice.key === 'weekdays') ?? REPEAT_CHOICES[0];
 
 type NewProps = NativeStackScreenProps<RootParamList, 'NewJob'>;
 
 export function NewJobScreen({ navigation }: NewProps) {
+  const { c } = useTheme();
   const [timezone, setTimezone] = useState(deviceTimezone());
   const [draft, setDraft] = useState<JobDraft>(() => blankJobDraft(deviceTimezone()));
+  const [mode, setMode] = useState<ScheduleMode>(() => scheduleModeOf(draft.schedule));
+  const [timeOpen, setTimeOpen] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
   const [busy, setBusy] = useState(false);
 
@@ -227,32 +220,57 @@ export function NewJobScreen({ navigation }: NewProps) {
     });
   }
 
-  useLayoutEffect(() => {
-    async function submit(): Promise<void> {
-      const problems = jobDraftProblems(draft);
-      if (Object.keys(problems).length > 0) {
-        setErrors({ fields: problems, general: null });
-        return;
-      }
-      setBusy(true);
-      try {
-        const job = await createJob(api, jobDraftRequest(draft));
-        toast.success('Job created', job.title);
-        navigation.goBack();
-      } catch (cause) {
-        setErrors(fieldErrors(cause, errorText));
-        setBusy(false);
-      }
+  async function submit(): Promise<void> {
+    const problems = jobDraftProblems(draft);
+    if (Object.keys(problems).length > 0) {
+      setErrors({ fields: problems, general: null });
+      return;
     }
-    navigation.setOptions({
-      headerLeft: () => <Button label="Cancel" tone="text" size="compact" onPress={() => navigation.goBack()} />,
-      headerRight: () => (
-        <Button label="Create" tone="primary" size="compact" loading={busy} onPress={() => void submit()} />
-      ),
-    });
-  }, [navigation, draft, busy]);
+    setBusy(true);
+    try {
+      const job = await createJob(api, jobDraftRequest(draft));
+      toast.success('Job created', job.title);
+      navigation.goBack();
+    } catch (cause) {
+      setErrors(fieldErrors(cause, errorText));
+      setBusy(false);
+    }
+  }
+
+  useSheetHeader(navigation, {
+    dismissLabel: 'Cancel',
+    onDismiss: () => navigation.goBack(),
+    confirm: { label: 'Create job', loading: busy, onPress: () => void submit() },
+  });
+
+  function changeMode(next: ScheduleMode): void {
+    setMode(next);
+    setTimeOpen(false);
+    if (next === 'time' && timeScheduleOf(draft.schedule) === null && WEEKDAYS !== undefined) {
+      update({ schedule: cronOfTimeSchedule(DEFAULT_TIME, WEEKDAYS) });
+    } else if (next === 'hourly') {
+      update({ schedule: HOURLY_SCHEDULE });
+    }
+  }
+
+  const timed = timeScheduleOf(draft.schedule);
+  const repeat = timed?.repeat ?? WEEKDAYS;
+  const time = timed?.time ?? DEFAULT_TIME;
+  const zone = draft.timezone.trim() || timezone;
+
+  function chooseRepeat(): void {
+    showActions(
+      'Repeat',
+      REPEAT_CHOICES.map((choice) => ({
+        label: choice.label,
+        onPress: () => update({ schedule: cronOfTimeSchedule(time, choice) }),
+      })),
+      repeat === undefined ? undefined : `Now: ${repeat.label}`,
+    );
+  }
 
   const field = (name: string): string | null => errors.fields[name] ?? null;
+  const every = parseEveryMinutes(draft.every) ?? MIN_WATCH_MINUTES;
   return (
     <ScreenScroll>
       <View style={styles.kind}>
@@ -264,19 +282,85 @@ export function NewJobScreen({ navigation }: NewProps) {
           selected={draft.kind}
           onSelect={(kind) => update({ kind })}
         />
-        <AppText textRole="footnote" tone="foregroundMuted">
+        <AppText textRole="footnote" tone="foregroundMuted" style={styles.note}>
           {JOB_KIND_NOTES[draft.kind]}
         </AppText>
       </View>
-      <FormField
-        label="Title"
-        placeholder={draft.kind === 'cron' ? 'Morning brief' : 'Concert tickets'}
-        value={draft.title}
-        onChangeText={(title) => update({ title })}
-        error={field('title')}
-      />
       {draft.kind === 'cron' ? (
         <>
+          <ListSection
+            title="Schedule"
+            footer={
+              mode === 'custom'
+                ? 'Five-field cron, read in the time zone below.'
+                : `${describeCron(draft.schedule)}, ${zone} time.`
+            }
+          >
+            <View style={styles.modeRow}>
+              <SegmentedControl
+                options={[
+                  { value: 'time', label: 'At a time' },
+                  { value: 'hourly', label: 'Hourly' },
+                  { value: 'custom', label: 'Custom' },
+                ]}
+                selected={mode}
+                onSelect={changeMode}
+              />
+            </View>
+            {mode === 'time' ? (
+              <TimeRow
+                label="Time"
+                value={time}
+                open={timeOpen}
+                onToggle={() => setTimeOpen((open) => !open)}
+                onChange={(next) => repeat !== undefined && update({ schedule: cronOfTimeSchedule(next, repeat) })}
+              />
+            ) : null}
+            {mode === 'time' ? (
+              <ListRow
+                label="Repeat"
+                detail={repeat?.label ?? ''}
+                chevron={false}
+                accessibilityLabel={`Repeat, ${repeat?.label ?? ''}`}
+                accessory={<AppSymbol name="chevron.down" size={13} color={c.chevron} weight="semibold" />}
+                onPress={chooseRepeat}
+              />
+            ) : null}
+          </ListSection>
+          {mode === 'custom' ? (
+            <>
+              <FormField
+                label="Cron expression"
+                mono
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={draft.schedule}
+                onChangeText={(schedule) => update({ schedule })}
+                error={field('schedule')}
+                hint={schedulePreview(draft, timezone)}
+              />
+              <FormField
+                label="Time zone"
+                mono
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder={timezone}
+                value={draft.timezone}
+                onChangeText={(value) => update({ timezone: value })}
+                error={field('timezone')}
+                hint="IANA name, from your notification settings"
+              />
+            </>
+          ) : field('schedule') !== null ? (
+            <Notice message={field('schedule') ?? ''} />
+          ) : null}
+          <FormField
+            label="Title"
+            placeholder="Morning brief"
+            value={draft.title}
+            onChangeText={(title) => update({ title })}
+            error={field('title')}
+          />
           <FormField
             label="Prompt"
             placeholder="Summarise today’s calendar, the weather and anything due."
@@ -285,46 +369,31 @@ export function NewJobScreen({ navigation }: NewProps) {
             onChangeText={(prompt) => update({ prompt })}
             error={field('prompt')}
           />
-          <View style={styles.kind}>
-            <AppText
-              textRole="footnote"
-              weight="medium"
-              tone={field('schedule') === null ? 'foregroundMuted' : 'dangerForeground'}
-            >
-              Schedule
-            </AppText>
-            <PresetChips
-              selected={presetFor(draft.schedule)?.key ?? CUSTOM}
-              onSelect={(key) => {
-                const chosen = SCHEDULE_PRESETS.find((entry) => entry.key === key);
-                if (chosen !== undefined) update({ schedule: chosen.schedule });
-              }}
-            />
-          </View>
-          <FormField
-            label="Cron expression"
-            mono
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={draft.schedule}
-            onChangeText={(schedule) => update({ schedule })}
-            error={field('schedule')}
-            hint={schedulePreview(draft, timezone)}
-          />
-          <FormField
-            label="Time zone"
-            mono
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder={timezone}
-            value={draft.timezone}
-            onChangeText={(value) => update({ timezone: value })}
-            error={field('timezone')}
-            hint="IANA name, from your notification settings"
-          />
         </>
       ) : (
         <>
+          <ListSection title="Schedule" footer={watchPreview(draft)}>
+            <ListRow
+              label="Check"
+              accessory={
+                <NumberField
+                  label="How often to check"
+                  value={every}
+                  values={CHECK_MINUTES}
+                  formatValue={checkLabel}
+                  onValueChange={(minutes) => update({ every: String(minutes) })}
+                />
+              }
+            />
+          </ListSection>
+          {field('everyMinutes') !== null ? <Notice message={field('everyMinutes') ?? ''} /> : null}
+          <FormField
+            label="Title"
+            placeholder="Concert tickets"
+            value={draft.title}
+            onChangeText={(title) => update({ title })}
+            error={field('title')}
+          />
           <FormField
             label="Page URL"
             placeholder="https://tickets.example.com/tour"
@@ -344,15 +413,6 @@ export function NewJobScreen({ navigation }: NewProps) {
             onChangeText={(condition) => update({ condition })}
             error={field('condition')}
           />
-          <FormField
-            label="Check every (minutes)"
-            mono
-            keyboardType="number-pad"
-            value={draft.every}
-            onChangeText={(value) => update({ every: value })}
-            error={field('everyMinutes')}
-            hint={watchPreview(draft)}
-          />
         </>
       )}
       {errors.general !== null ? <Notice message={errors.general} /> : null}
@@ -362,6 +422,6 @@ export function NewJobScreen({ navigation }: NewProps) {
 
 const styles = StyleSheet.create({
   kind: { gap: 8 },
-  chips: { gap: 8 },
-  chip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, height: 34, justifyContent: 'center' },
+  note: { paddingHorizontal: 8 },
+  modeRow: { paddingHorizontal: 12, paddingVertical: 12 },
 });

@@ -6,28 +6,27 @@ import {
   deviceTimezone,
   draftProblem,
   HEARTBEAT_STEPS,
-  heartbeatSummary,
   isTimezone,
   MAX_DIGEST_TIMES,
   MAX_PUSH_BUDGET,
-  normalizeClock,
   sameSettings,
   startingTimezone,
-  stepHeartbeat,
 } from '@hector/client/notification-format';
 import type { NotificationSettings } from '@hector/protocol';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { api } from '../../app-context';
 import { AppSymbol } from '../../components/ui/AppSymbol';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
-import { FormField, Stepper, ThemedSwitch } from '../../components/ui/Form';
+import { FormField, ThemedSwitch } from '../../components/ui/Form';
 import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
 import { Notice } from '../../components/ui/Notice';
+import { NumberField } from '../../components/ui/NumberField';
 import { ScreenScroll } from '../../components/ui/ScreenScroll';
+import { TimeRow } from '../../components/ui/TimeRow';
 import { toast } from '../../components/ui/Toast';
 import { useTheme } from '../../lib/theme';
 import type { RootParamList } from '../../navigation';
@@ -45,8 +44,7 @@ const PUSH_STATUS: Record<PushState, string> = {
 
 const PUSH_NOTES: Partial<Record<PushState, string>> = {
   denied: 'Notifications are off for Hector. Turn them on in Settings › Notifications › Hector, then come back.',
-  unconfigured:
-    'This build has no EAS project id, so iOS can’t give it a push token. Set expo.extra.eas.projectId in app.json (eas init) and rebuild.',
+  unconfigured: 'Everything still reaches your inbox and digests.',
 };
 
 function PushSection() {
@@ -72,11 +70,12 @@ function PushSection() {
 
   const actionable = state === 'on' || state === 'off';
   const note = state === null ? undefined : PUSH_NOTES[state];
+  const footer =
+    state === 'unconfigured'
+      ? note
+      : `${note === undefined ? '' : `${note} `}Pushes carry no content. They say “Needs you” or “New in your inbox”; details load once you open Hector.`;
   return (
-    <ListSection
-      title="This iPhone"
-      footer={`${note === undefined ? '' : `${note} `}Pushes carry no content. They say “Needs you” or “New in your inbox”; details load once you open Hector.`}
-    >
+    <ListSection title="This iPhone" footer={footer}>
       <ListRow
         icon="bell.badge"
         label="Push notifications"
@@ -84,7 +83,7 @@ function PushSection() {
         accessory={
           busy ? (
             <ActivityIndicator />
-          ) : (
+          ) : state === 'unconfigured' ? undefined : (
             <ThemedSwitch
               value={state === 'on'}
               disabled={!actionable}
@@ -98,73 +97,82 @@ function PushSection() {
   );
 }
 
-function DigestTimes({ times, onChange }: { times: string[]; onChange: (times: string[]) => void }) {
+const DIGEST_CANDIDATES = ['12:00', '08:00', '18:00', '20:00', '07:00', '10:00', '14:00', '16:00', '21:00'];
+
+function freeDigestTime(times: string[]): string {
+  return DIGEST_CANDIDATES.find((time) => !times.includes(time)) ?? '09:30';
+}
+
+function DigestTimes({
+  times,
+  openKey,
+  onOpen,
+  onChange,
+}: {
+  times: string[];
+  openKey: string | null;
+  onOpen: (key: string | null) => void;
+  onChange: (times: string[]) => void;
+}) {
   const { c } = useTheme();
-  const [input, setInput] = useState('');
-  const [error, setError] = useState<string | null>(null);
+
+  function replace(previous: string, next: string): void {
+    if (next === previous || times.includes(next)) return;
+    onChange(times.map((time) => (time === previous ? next : time)).sort());
+    onOpen(`digest-${next}`);
+  }
 
   function add(): void {
-    const result = addDigestTime(times, input);
-    setError(result.error);
-    if (result.error === null) {
-      onChange(result.times);
-      setInput('');
-    }
+    const result = addDigestTime(times, freeDigestTime(times));
+    if (result.error !== null) return;
+    const added = result.times.find((time) => !times.includes(time));
+    onChange(result.times);
+    onOpen(added === undefined ? null : `digest-${added}`);
   }
 
   return (
-    <>
-      <ListSection title="Digests" footer="One list of unread items, sent at these times when there’s anything new.">
-        {times.length === 0 ? (
-          <ListRow label="No digest times" description="Items that don’t push wait quietly in the inbox." />
-        ) : (
-          times.map((time) => (
-            <ListRow
-              key={time}
-              icon="clock"
-              label={time}
-              mono
-              accessory={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${time}`}
-                  hitSlop={8}
-                  onPress={() => onChange(times.filter((entry) => entry !== time))}
-                >
-                  <AppSymbol name="minus.circle.fill" size={20} color={c.dangerForeground} />
-                </Pressable>
-              }
-            />
-          ))
-        )}
-      </ListSection>
+    <ListSection
+      title="Digests"
+      footer={
+        times.length >= MAX_DIGEST_TIMES
+          ? `${MAX_DIGEST_TIMES} digest times is the most Hector sends.`
+          : 'One list of unread items, sent at these times when there’s anything new.'
+      }
+    >
+      {times.length === 0 ? (
+        <ListRow label="No digest times" description="Items that don’t push wait quietly in the inbox." />
+      ) : null}
+      {times.map((time) => {
+        const key = `digest-${time}`;
+        return (
+          <TimeRow
+            key={key}
+            icon="clock"
+            label="Digest"
+            value={time}
+            open={openKey === key}
+            onToggle={() => onOpen(openKey === key ? null : key)}
+            onChange={(next) => replace(time, next)}
+            trailing={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove the ${time} digest`}
+                onPress={() => {
+                  onChange(times.filter((entry) => entry !== time));
+                  if (openKey === key) onOpen(null);
+                }}
+                style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.5 : 1 }]}
+              >
+                <AppSymbol name="minus.circle.fill" size={20} color={c.dangerForeground} />
+              </Pressable>
+            }
+          />
+        );
+      })}
       {times.length < MAX_DIGEST_TIMES ? (
-        <View style={styles.addRow}>
-          <View style={styles.flex}>
-            <FormField
-              label="Add a time"
-              placeholder="12:30"
-              mono
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="numbers-and-punctuation"
-              value={input}
-              onChangeText={(text) => {
-                setInput(text);
-                setError(null);
-              }}
-              onSubmitEditing={add}
-              error={error}
-            />
-          </View>
-          <Button label="Add" disabled={input.trim().length === 0} onPress={add} style={styles.addButton} />
-        </View>
-      ) : (
-        <AppText textRole="footnote" tone="foregroundMuted">
-          {`${MAX_DIGEST_TIMES} digest times is the most Hector sends.`}
-        </AppText>
-      )}
-    </>
+        <ListRow icon="plus.circle" label="Add a digest time" chevron={false} onPress={add} />
+      ) : null}
+    </ListSection>
   );
 }
 
@@ -177,6 +185,7 @@ export function NotificationsScreen({ navigation }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastQuiet, setLastQuiet] = useState(DEFAULT_QUIET);
+  const [openTime, setOpenTime] = useState<string | null>(null);
 
   useEffect(() => {
     fetchUserSettings(api).then(
@@ -232,8 +241,7 @@ export function NotificationsScreen({ navigation }: Props) {
     });
   }, [navigation, dirty, detected, saving, problem, draft]);
 
-  const heartbeatMax = HEARTBEAT_STEPS[HEARTBEAT_STEPS.length - 1] ?? 0;
-  const clockProblem = (value: string): string | null => (normalizeClock(value) === null ? 'Use HH:MM' : null);
+  const toggleTime = (key: string): void => setOpenTime((current) => (current === key ? null : key));
 
   return (
     <ScreenScroll>
@@ -263,60 +271,59 @@ export function NotificationsScreen({ navigation }: Props) {
                 : 'Quiet hours, digests and new jobs follow this clock.'
             }
           />
-          <ListSection title="Quiet hours">
+          <ListSection title="Quiet hours" footer="Blockers wait, the rest go to the digest.">
             <ListRow
               icon="moon"
               label="Hold pushes overnight"
-              description="Blockers wait, the rest go to the digest"
               accessory={
                 <ThemedSwitch
                   value={draft.quietHours !== null}
                   accessibilityLabel="Quiet hours"
                   onValueChange={(on) => {
                     if (!on && draft.quietHours !== null) setLastQuiet(draft.quietHours);
+                    setOpenTime(null);
                     update({ quietHours: on ? lastQuiet : null });
                   }}
                 />
               }
             />
+            {draft.quietHours !== null ? (
+              <TimeRow
+                label="From"
+                value={draft.quietHours.start}
+                open={openTime === 'quiet-start'}
+                onToggle={() => toggleTime('quiet-start')}
+                onChange={(start) => update({ quietHours: { ...(draft.quietHours ?? DEFAULT_QUIET), start } })}
+              />
+            ) : null}
+            {draft.quietHours !== null ? (
+              <TimeRow
+                label="Until"
+                value={draft.quietHours.end}
+                open={openTime === 'quiet-end'}
+                onToggle={() => toggleTime('quiet-end')}
+                onChange={(end) => update({ quietHours: { ...(draft.quietHours ?? DEFAULT_QUIET), end } })}
+              />
+            ) : null}
           </ListSection>
-          {draft.quietHours !== null ? (
-            <View style={styles.addRow}>
-              <View style={styles.flex}>
-                <FormField
-                  label="From"
-                  mono
-                  keyboardType="numbers-and-punctuation"
-                  value={draft.quietHours.start}
-                  onChangeText={(start) => update({ quietHours: { ...(draft.quietHours ?? DEFAULT_QUIET), start } })}
-                  error={clockProblem(draft.quietHours.start)}
-                />
-              </View>
-              <View style={styles.flex}>
-                <FormField
-                  label="Until"
-                  mono
-                  keyboardType="numbers-and-punctuation"
-                  value={draft.quietHours.end}
-                  onChangeText={(end) => update({ quietHours: { ...(draft.quietHours ?? DEFAULT_QUIET), end } })}
-                  error={clockProblem(draft.quietHours.end)}
-                />
-              </View>
-            </View>
-          ) : null}
-          <DigestTimes times={draft.digestTimes} onChange={(digestTimes) => update({ digestTimes })} />
+          <DigestTimes
+            times={draft.digestTimes}
+            openKey={openTime}
+            onOpen={setOpenTime}
+            onChange={(digestTimes) => update({ digestTimes })}
+          />
           <ListSection title="Limits">
             <ListRow
               icon="gauge.with.needle"
               label="Daily push budget"
               description="Timely pushes per day"
               accessory={
-                <Stepper
-                  label="daily push budget"
-                  value={String(draft.pushBudget)}
-                  canDecrease={draft.pushBudget > 0}
-                  canIncrease={draft.pushBudget < MAX_PUSH_BUDGET}
-                  onStep={(direction) => update({ pushBudget: draft.pushBudget + direction })}
+                <NumberField
+                  label="Daily push budget"
+                  value={draft.pushBudget}
+                  min={0}
+                  max={MAX_PUSH_BUDGET}
+                  onValueChange={(pushBudget) => update({ pushBudget })}
                 />
               }
             />
@@ -325,12 +332,12 @@ export function NotificationsScreen({ navigation }: Props) {
               label="Heartbeat"
               description="How often Hector checks in"
               accessory={
-                <Stepper
-                  label="heartbeat interval"
-                  value={heartbeatSummary(draft.heartbeatHours)}
-                  canDecrease={draft.heartbeatHours > 0}
-                  canIncrease={draft.heartbeatHours < heartbeatMax}
-                  onStep={(direction) => update({ heartbeatHours: stepHeartbeat(draft.heartbeatHours, direction) })}
+                <NumberField
+                  label="Heartbeat"
+                  value={draft.heartbeatHours}
+                  values={HEARTBEAT_STEPS}
+                  formatValue={(hours) => (hours === 0 ? 'Off' : `${hours} h`)}
+                  onValueChange={(heartbeatHours) => update({ heartbeatHours })}
                 />
               }
             />
@@ -352,7 +359,5 @@ export function NotificationsScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  addRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  addButton: { marginTop: 25, minHeight: 54 },
+  remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 6 },
 });

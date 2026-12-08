@@ -82,12 +82,31 @@ describe('kindLabel', () => {
   });
 });
 
-test('splitInbox pins unread blockers', () => {
+describe('needsYou', () => {
+  const cases: Record<string, { item: InboxItem; expected: boolean }> = {
+    'an unread pending blocker': { item: approval, expected: true },
+    'a read pending blocker': { item: { ...approval, readAt: item.createdAt }, expected: true },
+    'a resolved blocker': { item: { ...approval, archivedAt: item.createdAt }, expected: false },
+    'an unread normal item': { item, expected: false },
+    'an unread timely item': { item: { ...item, priority: 'timely' }, expected: false },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, () => expect(needsYou(tc.item)).toBe(tc.expected));
+  }
+});
+
+test('splitInbox pins pending blockers whatever their read state', () => {
   const readBlocker = { ...approval, id: 'r', readAt: item.createdAt };
-  const { blockers, rest } = splitInbox([item, approval, readBlocker, takeover]);
+  const resolved = { ...approval, id: 'x', archivedAt: item.createdAt };
+  const { blockers, rest } = splitInbox([item, approval, readBlocker, takeover, resolved]);
+  expect(blockers.map((entry) => entry.id)).toEqual(['a', 'r', 't']);
+  expect(rest.map((entry) => entry.id)).toEqual([item.id, 'x']);
+});
+
+test('marking everything read keeps pending blockers pinned', () => {
+  const readAt = item.createdAt;
+  const { blockers } = splitInbox([item, approval, takeover].map((entry) => ({ ...entry, readAt })));
   expect(blockers.map((entry) => entry.id)).toEqual(['a', 't']);
-  expect(rest.map((entry) => entry.id)).toEqual([item.id, 'r']);
-  expect(needsYou(readBlocker)).toBe(false);
 });
 
 test('mergeItems appends a page without duplicates', () => {

@@ -7,10 +7,11 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ActivityIndicator } from 'react-native';
 import { api } from '../../app-context';
 import { AppText } from '../../components/ui/AppText';
-import { Stepper, ThemedSwitch } from '../../components/ui/Form';
+import { ThemedSwitch } from '../../components/ui/Form';
 import { ListRow } from '../../components/ui/ListRow';
 import { ListSection } from '../../components/ui/ListSection';
 import { Notice } from '../../components/ui/Notice';
+import { NumberField } from '../../components/ui/NumberField';
 import { ScreenScroll } from '../../components/ui/ScreenScroll';
 import { toast } from '../../components/ui/Toast';
 import { useResource } from '../../lib/use-resource';
@@ -98,12 +99,12 @@ export function PursuitSettingsScreen({ navigation }: Props) {
           label="Pursuits per day"
           description="In your time zone"
           accessory={
-            <Stepper
+            <NumberField
               label="Pursuits per day"
-              value={perDayText(pursuits.perDay)}
-              canDecrease={pursuits.perDay > 1}
-              canIncrease={pursuits.perDay < 10}
-              onStep={(direction) => void save({ perDay: pursuits.perDay + direction })}
+              value={pursuits.perDay}
+              min={1}
+              max={10}
+              onValueChange={(perDay) => void save({ perDay }, `Up to ${perDayText(perDay)}`)}
             />
           }
         />

@@ -1,9 +1,9 @@
+export const T3_CODE_SOURCE_URL = 'https://github.com/pingdotgg/t3code';
+
 export const T3_CODE_NOTICE =
-  'Hector includes code from T3 Code (https://github.com/pingdotgg/t3code), used under the MIT License below. Hector is not affiliated with or endorsed by T3 Tools Inc.';
+  'Hector includes code from T3 Code (MIT). Hector is not affiliated with or endorsed by T3 Tools Inc.';
 
-export const T3_CODE_LICENSE = `MIT License below. Hector is not affiliated with or endorsed by T3 Tools Inc.
-
-MIT License
+export const T3_CODE_LICENSE = `MIT License
 
 Copyright (c) 2026 T3 Tools Inc.
 

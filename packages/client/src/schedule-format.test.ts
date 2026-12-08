@@ -5,6 +5,7 @@ import {
   everyText,
   hostOf,
   jobDetail,
+  jobSummary,
   nextRunText,
   parseEveryMinutes,
   presetFor,
@@ -229,4 +230,38 @@ test('jobDetail pairs the preview with the next run', () => {
     'when “Tickets are on sale” · paused',
   );
   expect(jobDetail({ ...base, kind: 'heartbeat', nextRunAt }, now, zone)).toBe('next tomorrow 07:00');
+});
+
+describe('jobSummary', () => {
+  const now = new Date('2026-12-07T19:00:00Z');
+  const zone = 'America/Toronto';
+  const cases: Record<string, { job: Job; expected: string }> = {
+    'a weekday prompt drops the repeated time': {
+      job: { ...base, nextRunAt: '2026-12-08T12:00:00Z' },
+      expected: 'Weekdays at 07:00 · next tomorrow',
+    },
+    'a prompt in another zone keeps both clocks': {
+      job: { ...base, timezone: 'Europe/Paris', nextRunAt: '2026-12-08T06:00:00Z' },
+      expected: 'Weekdays at 07:00 · next tomorrow 07:00 Paris · 01:00 your time',
+    },
+    'a paused prompt': { job: { ...base, enabled: false }, expected: 'Weekdays at 07:00 · paused' },
+    'a watch names the page and pace': {
+      job: {
+        ...base,
+        kind: 'watch',
+        url: 'https://www.tickets.example.com/tour',
+        everyMinutes: 60,
+        nextRunAt: '2026-12-07T20:30:00Z',
+      },
+      expected: 'Checks tickets.example.com hourly · next today 15:30',
+    },
+    'the heartbeat': {
+      job: { ...base, kind: 'heartbeat', everyMinutes: 240, nextRunAt: '2026-12-07T20:30:00Z' },
+      expected: 'Every 4 h · next today 15:30',
+    },
+    'a heartbeat that is off': { job: { ...base, kind: 'heartbeat', enabled: false }, expected: 'Off' },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, () => expect(jobSummary(tc.job, now, zone)).toBe(tc.expected));
+  }
 });
