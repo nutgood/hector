@@ -67,10 +67,14 @@ export interface FinishingPursuit {
   id: string;
   title: string;
   why: string;
-  threadId: string | null;
 }
 
-async function attachmentNames(tx: Tx, assistantId: string | null): Promise<string[]> {
+interface NamedAttachment {
+  id: string;
+  name: string;
+}
+
+async function messageAttachments(tx: Tx, assistantId: string | null): Promise<NamedAttachment[]> {
   if (assistantId === null) return [];
   const rows = await tx
     .select({ ids: messages.attachmentIds })
@@ -83,7 +87,7 @@ async function attachmentNames(tx: Tx, assistantId: string | null): Promise<stri
     .select({ id: attachments.id, name: attachments.name })
     .from(attachments)
     .where(inArray(attachments.id, ids));
-  return ids.flatMap((id) => named.find((row) => row.id === id)?.name ?? []);
+  return ids.flatMap((id) => named.find((row) => row.id === id) ?? []);
 }
 
 export async function finishPursuit(
@@ -105,13 +109,15 @@ export async function finishPursuit(
         error: finish.error,
       })
       .where(and(eq(pursuits.id, pursuit.id), eq(pursuits.status, 'running')))
-      .returning({ id: pursuits.id });
-    if (ended.length === 0) return null;
+      .returning({ threadId: pursuits.threadId });
+    const endedRow = ended[0];
+    if (endedRow === undefined) return null;
+    const attached = await messageAttachments(tx, finish.assistantId);
     const body = deliverableBody({
       why: pursuit.why,
       end: finish.end,
       finalText: finish.finalText,
-      attachmentNames: await attachmentNames(tx, finish.assistantId),
+      attachmentNames: attached.map((attachment) => attachment.name),
     });
     const items = await tx
       .insert(inboxItems)
@@ -121,7 +127,8 @@ export async function finishPursuit(
         title: pursuit.title,
         body,
         priority: 'normal',
-        threadId: pursuit.threadId,
+        threadId: endedRow.threadId,
+        attachmentIds: attached.length === 0 ? null : attached.map((attachment) => attachment.id),
       })
       .returning({ id: inboxItems.id });
     const item = items[0];

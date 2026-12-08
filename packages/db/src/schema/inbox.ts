@@ -72,6 +72,7 @@ export const inboxItems = pgTable(
     feedback: text('feedback'),
     pushedAt: timestamp('pushed_at', { withTimezone: true, mode: 'date' }),
     digestId: uuid('digest_id').references((): AnyPgColumn => inboxItems.id, { onDelete: 'set null' }),
+    attachmentIds: uuid('attachment_ids').array(),
   },
   (t) => [
     index('inbox_items_user_list_idx')

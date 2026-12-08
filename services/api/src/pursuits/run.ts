@@ -162,13 +162,13 @@ function watchPursuit(
       if (deps.clock.now().getTime() >= deadlineMs) limit.abort();
       const rows = await withUser(deps.db.app, user, (tx) =>
         tx
-          .select({ stopRequestedAt: pursuits.stopRequestedAt })
+          .select({ status: pursuits.status, stopRequestedAt: pursuits.stopRequestedAt })
           .from(pursuits)
           .where(eq(pursuits.id, pursuitId))
           .limit(1),
       );
-      const requested = rows[0]?.stopRequestedAt;
-      if (requested !== undefined && requested !== null) stop.abort();
+      const row = rows[0];
+      if (row === undefined || row.status !== 'running' || row.stopRequestedAt !== null) stop.abort();
     } catch (err) {
       deps.logger.warn({ err, pursuitId }, 'pursuit stop check failed');
     } finally {
@@ -190,7 +190,7 @@ async function loadPursuitTools(
     runner: { runnerId, cwd: null },
     bypassApprovals: started.settings.bypassApprovals === true,
     background: null,
-    tainted: false,
+    tainted: pursuit.createdTainted,
   });
   const runner = runnerId === null ? null : await findUsableRunner(deps, user, runnerId);
   return {
@@ -200,6 +200,11 @@ async function loadPursuitTools(
       ...pursuitTools({ pursuitId: pursuit.id, depth: pursuit.depth, runner }),
     ],
   };
+}
+
+function deadlineOf(deps: Deps, pursuit: ClaimedPursuit, instance: PursuitInstanceSettings): number {
+  if (pursuit.deadlineAt !== null) return pursuit.deadlineAt.getTime();
+  return (pursuit.startedAt ?? deps.clock.now()).getTime() + instance.maxMinutes * MINUTE_MS;
 }
 
 function endOf(outcome: TurnOutcome, watch: PursuitWatch): PursuitEnd {
@@ -260,7 +265,6 @@ export function pursuitUser(pursuit: ClaimedPursuit): UserContext {
 
 export async function runPursuit(deps: Deps, pursuit: ClaimedPursuit, options: PursuitRunOptions = {}): Promise<void> {
   const user = pursuitUser(pursuit);
-  const startedAt = (pursuit.startedAt ?? deps.clock.now()).getTime();
   let started: StartedPursuit | null = null;
   let bound: BoundRunner = { runnerId: null, sandbox: false };
   let watch: PursuitWatch | null = null;
@@ -270,7 +274,7 @@ export async function runPursuit(deps: Deps, pursuit: ClaimedPursuit, options: P
       deps,
       user,
       pursuit.id,
-      startedAt + started.instance.maxMinutes * MINUTE_MS,
+      deadlineOf(deps, pursuit, started.instance),
       options.pollMs ?? STOP_POLL_MS,
     );
     bound = await bindRunner(deps, user, pursuit.id, started.threadId, started.settings);
@@ -279,7 +283,7 @@ export async function runPursuit(deps: Deps, pursuit: ClaimedPursuit, options: P
     await finishPursuit(
       deps,
       user,
-      { id: pursuit.id, title: pursuit.title, why: pursuit.why, threadId: started.threadId },
+      { id: pursuit.id, title: pursuit.title, why: pursuit.why },
       {
         end,
         finalText: end === 'failed' ? FAILED_PURSUIT_TEXT : finalText(outcome),
@@ -295,24 +299,19 @@ export async function runPursuit(deps: Deps, pursuit: ClaimedPursuit, options: P
     if (started !== null) {
       await markTurnCrashed({ deps, auth: user, threadId: started.threadId, assistantId: started.assistantId, err });
     }
-    await failPursuit(deps, pursuit, started?.threadId ?? pursuit.threadId, started?.assistantId ?? null);
+    await failPursuit(deps, pursuit, started?.assistantId ?? null);
   } finally {
     watch?.close();
     if (bound.sandbox && bound.runnerId !== null) await stopSandboxPod(deps, bound.runnerId);
   }
 }
 
-export async function failPursuit(
-  deps: Deps,
-  pursuit: ClaimedPursuit,
-  threadId: string | null,
-  assistantId: string | null,
-): Promise<void> {
+export async function failPursuit(deps: Deps, pursuit: ClaimedPursuit, assistantId: string | null): Promise<void> {
   try {
     await finishPursuit(
       deps,
       pursuitUser(pursuit),
-      { id: pursuit.id, title: pursuit.title, why: pursuit.why, threadId },
+      { id: pursuit.id, title: pursuit.title, why: pursuit.why },
       {
         end: 'failed',
         finalText: FAILED_PURSUIT_TEXT,

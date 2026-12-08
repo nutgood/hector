@@ -1,6 +1,13 @@
-import type { Approval, ApprovalKind, ApprovalStatus, InboxFeedback, InboxItem } from '@hector/protocol';
+import type {
+  Approval,
+  ApprovalKind,
+  ApprovalStatus,
+  AttachmentInfo,
+  InboxFeedback,
+  InboxItem,
+} from '@hector/protocol';
 import { useRouter } from 'expo-router';
-import { type LucideIcon, ThumbsDown, ThumbsUp } from 'lucide-react-native';
+import { Download, File, FileImage, FileText, type LucideIcon, ThumbsDown, ThumbsUp } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
@@ -9,13 +16,14 @@ import { useAppData } from '../chat-ui/app-data';
 import { errorText } from '../chat-ui/format';
 import { InstallCard } from '../chat-ui/install-card';
 import { Markdown } from '../chat-ui/markdown';
+import { useOpenAttachment } from '../chat-ui/open-attachment';
 import { SecureCard } from '../chat-ui/secure-card';
 import { openInboxItem, patchInboxItem } from '../inbox-api';
 import { installRequestOf } from '../integrations-api';
 import { secretRequestOf } from '../secrets-api';
 import { SettingsPage } from '../settings-ui/settings-page';
-import { Button, Ellipsis, Pressable, Rule, Section, Text, useTheme, useToast } from '../ui';
-import { emptyBody, inboxHref, itemMeta, kindLabel } from './inbox-format';
+import { Button, Ellipsis, Index, IndexRow, Pressable, Rule, Section, Text, useTheme, useToast } from '../ui';
+import { attachmentMeta, bodyWithoutAttachmentList, emptyBody, inboxHref, itemMeta, kindLabel } from './inbox-format';
 
 const SQUARE = 36;
 
@@ -78,6 +86,54 @@ function Breadcrumb({ kind, onInbox }: { kind: string; onInbox: () => void }) {
         {kind}
       </Text>
     </View>
+  );
+}
+
+function attachmentIcon(mediaType: string): LucideIcon {
+  if (mediaType.startsWith('image/')) {
+    return FileImage;
+  }
+  return mediaType.startsWith('text/') ? FileText : File;
+}
+
+function AttachmentRows({ attachments }: { attachments: AttachmentInfo[] }) {
+  const { c, border } = useTheme();
+  const { open, openingId, error } = useOpenAttachment();
+  return (
+    <Section label="Attachments">
+      <Index>
+        {attachments.map((attachment) => {
+          const Icon = attachmentIcon(attachment.mediaType);
+          return (
+            <IndexRow
+              key={attachment.id}
+              title={attachment.name}
+              description={attachmentMeta(attachment)}
+              monoDescription
+              accessibilityLabel={`Download ${attachment.name}`}
+              onPress={openingId === attachment.id ? undefined : () => open(attachment)}
+              leading={
+                <View style={[styles.square, { borderWidth: border.hairline, borderColor: c.line }]}>
+                  <Icon size={16} color={c.ink2} strokeWidth={1.5} />
+                </View>
+              }
+              trailing={
+                openingId === attachment.id ? (
+                  <Ellipsis variant="meta" color={c.ink3} />
+                ) : (
+                  <Download size={16} color={c.ink3} strokeWidth={1.5} />
+                )
+              }
+            />
+          );
+        })}
+      </Index>
+      {error !== null ? (
+        <Text variant="meta" tone="danger" accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
+    </Section>
   );
 }
 
@@ -296,11 +352,12 @@ export function InboxItemScreen({ id }: { id: string }) {
                 {emptyBody(item, kind)}
               </Text>
             ) : (
-              <Markdown value={item.body} onAppLink={openAppLink} />
+              <Markdown value={bodyWithoutAttachmentList(item.body, item.attachments)} onAppLink={openAppLink} />
             )}
           </>
         )}
       </View>
+      {item !== null && item.attachments.length > 0 ? <AttachmentRows attachments={item.attachments} /> : null}
       {item !== null && FEEDBACK_KINDS.has(item.kind) ? (
         <Section label="Feedback">
           <View style={[styles.wrap, { gap: space.xl }]}>

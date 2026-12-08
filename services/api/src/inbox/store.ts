@@ -1,6 +1,7 @@
 import { HttpError } from '@hector/core';
-import { and, count, desc, eq, inboxItems, isNull, type SQL, sql, type Tx } from '@hector/db';
+import { and, attachments, count, desc, eq, inArray, inboxItems, isNull, type SQL, sql, type Tx } from '@hector/db';
 import {
+  type AttachmentInfo,
   InboxFeedback,
   type InboxItem,
   InboxItemKind,
@@ -34,7 +35,7 @@ function decodeInboxCursor(raw: string): InboxCursor {
   }
 }
 
-export function toInboxItem(row: InboxRow): InboxItem {
+function toInboxItem(row: InboxRow, attachmentsById: Map<string, AttachmentInfo>): InboxItem {
   return {
     id: row.id,
     kind: InboxItemKind.parse(row.kind),
@@ -48,7 +49,27 @@ export function toInboxItem(row: InboxRow): InboxItem {
     readAt: row.readAt?.toISOString() ?? null,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     feedback: row.feedback === null ? null : InboxFeedback.parse(row.feedback),
+    attachments: (row.attachmentIds ?? []).flatMap((id) => attachmentsById.get(id) ?? []),
   };
+}
+
+async function attachmentInfos(tx: Tx, rows: InboxRow[]): Promise<Map<string, AttachmentInfo>> {
+  const ids = [...new Set(rows.flatMap((row) => row.attachmentIds ?? []))];
+  if (ids.length === 0) return new Map();
+  const found = await tx
+    .select({ id: attachments.id, name: attachments.name, mediaType: attachments.mediaType, size: attachments.size })
+    .from(attachments)
+    .where(inArray(attachments.id, ids));
+  return new Map(found.map((info) => [info.id, info]));
+}
+
+async function toInboxItems(tx: Tx, rows: InboxRow[]): Promise<InboxItem[]> {
+  const infos = await attachmentInfos(tx, rows);
+  return rows.map((row) => toInboxItem(row, infos));
+}
+
+async function toOneInboxItem(tx: Tx, row: InboxRow): Promise<InboxItem> {
+  return toInboxItem(row, await attachmentInfos(tx, [row]));
 }
 
 export async function listInbox(tx: Tx, query: InboxListQuery): Promise<InboxPage> {
@@ -69,7 +90,10 @@ export async function listInbox(tx: Tx, query: InboxListQuery): Promise<InboxPag
   const pageRows = rows.slice(0, query.limit);
   const last = pageRows.at(-1);
   return {
-    items: pageRows.map((row) => toInboxItem(row.item)),
+    items: await toInboxItems(
+      tx,
+      pageRows.map((row) => row.item),
+    ),
     nextCursor:
       rows.length > query.limit && last !== undefined
         ? encodeInboxCursor({
@@ -130,7 +154,7 @@ export async function patchInboxItem(
   if (row === undefined) throw new HttpError(404, 'not_found', 'Inbox item not found');
   const feedback = patch.feedback;
   if (feedback === undefined || feedback === null || feedback === previous.feedback) {
-    return { item: toInboxItem(row), preferencesFileId: null };
+    return { item: await toOneInboxItem(tx, row), preferencesFileId: null };
   }
   const file = await appendFeedbackPreference(tx, {
     userId,
@@ -139,7 +163,7 @@ export async function patchInboxItem(
     now,
     path: feedbackPath(InboxItemKind.parse(previous.kind)),
   });
-  return { item: toInboxItem(row), preferencesFileId: file.id };
+  return { item: await toOneInboxItem(tx, row), preferencesFileId: file.id };
 }
 
 export async function markAllRead(tx: Tx, now: Date): Promise<void> {

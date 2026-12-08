@@ -18,11 +18,11 @@ export function pursuitStartTool(parentId: string | null): ToolDefinition {
     },
     tier: 2,
     taints: false,
-    async execute({ deps, auth }, input) {
+    async execute({ deps, auth, tainted }, input) {
       const request = pursuitStartInput.parse(input);
       const depth = parentId === null ? 0 : await childDepth(deps, auth, parentId);
       if (depth === null) return toolError('not_found');
-      const result = await queuePursuit(deps, auth, { ...request, parentId, depth });
+      const result = await queuePursuit(deps, auth, { ...request, parentId, depth, createdTainted: tainted });
       if (!result.ok) return toolError(result.reason);
       return { output: { id: result.pursuit.id, status: 'queued' }, isError: false };
     },

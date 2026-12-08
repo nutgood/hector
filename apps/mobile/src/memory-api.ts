@@ -114,12 +114,15 @@ export async function exportMemory(client: Api): Promise<Blob> {
 }
 
 export async function downloadMemoryExport(client: Api): Promise<void> {
-  const blob = await exportMemory(client);
+  saveBlob(await exportMemory(client), EXPORT_FILENAME);
+}
+
+export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   try {
     const link = document.createElement('a');
     link.href = url;
-    link.download = EXPORT_FILENAME;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();

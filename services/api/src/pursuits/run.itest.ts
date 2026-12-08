@@ -3,6 +3,7 @@ import { type MockModelServer, type MockStepScript, startMockModelServer } from 
 import { FakeClock, systemClock } from '@hector/core';
 import {
   and,
+  approvals,
   asc,
   attachments,
   eq,
@@ -15,7 +16,7 @@ import {
   withUser,
 } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
-import type { RunnerRequest } from '@hector/protocol';
+import type { InboxPage, RunnerRequest } from '@hector/protocol';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import { generateToken, hashToken } from '../auth/tokens';
@@ -40,7 +41,7 @@ const NOW = '2026-03-07T15:00:00.000Z';
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00, 0x7f]);
-const MODELS = ['p-attach', 'p-steps', 'p-minutes', 'p-stop', 'p-personal'] as const;
+const MODELS = ['p-attach', 'p-steps', 'p-minutes', 'p-stop', 'p-personal', 'p-taint', 'p-swept', 'p-gone'] as const;
 
 let tdb: TestDatabase;
 let broker: RunningBroker;
@@ -88,11 +89,15 @@ interface Actor {
   access: string;
 }
 
-async function makeActor(role: 'admin' | 'member' = 'member'): Promise<Actor> {
+async function makeActor(
+  role: 'admin' | 'member' = 'member',
+  approvalTiming?: TestContext['deps']['approvalTiming'],
+): Promise<Actor> {
   const clock = new FakeClock(NOW);
   const brokerClient = createBrokerClient({ url: brokerUrl, token: testInternalToken });
   const ctx = testDeps({
     clock,
+    approvalTiming,
     db: { app: tdb.app, auth: tdb.auth },
     broker: brokerClient,
     sandbox: createSandboxManager({
@@ -224,6 +229,7 @@ async function personalRunner(ownerId: string) {
     runnerId: id,
     capabilities: ['shell', 'fs'],
     allowedDirs: ['/home/me'],
+    exec: heldExec,
     fs: workspaceFs,
   });
   openRunners.push(runner);
@@ -231,6 +237,16 @@ async function personalRunner(ownerId: string) {
     (await createBrokerClient({ url: brokerUrl, token: testInternalToken }).online()).has(id),
   );
   return { id, runner };
+}
+
+async function usePersonalRunnerWithBypass(actor: Actor): Promise<TestRunner> {
+  const { id, runner } = await personalRunner(actor.userId);
+  const settings = await request(actor, '/api/v1/me/settings', {
+    method: 'PUT',
+    body: { bypassApprovals: true, pursuits: { pursuitRunner: id } },
+  });
+  expect(settings.status).toBe(200);
+  return runner;
 }
 
 beforeAll(async () => {
@@ -339,6 +355,11 @@ test(
     expect(assistant[0]?.status).toBe('complete');
     const attachmentId = assistant[0]?.attachmentIds[0];
     if (attachmentId === undefined) throw new Error('no attachment on the pursuit thread');
+    expect(item.attachmentIds).toEqual([attachmentId]);
+    const inbox = await json<InboxPage>(await request(actor, '/api/v1/inbox'));
+    expect(inbox.items.find((entry) => entry.id === item.id)?.attachments).toEqual([
+      { id: attachmentId, name: 'crumb.png', mediaType: 'image/png', size: PNG.length },
+    ]);
     const download = await request(actor, `/api/v1/attachments/${attachmentId}`);
     expect(download.status).toBe(200);
     expect(download.headers.get('content-type')).toBe('image/png');
@@ -553,14 +574,26 @@ test(
 );
 
 test(
-  'the crash sweep fails a Pursuit running past maxMinutes + 10 and posts a short failure',
+  'the crash sweep fails a Pursuit 10 minutes past its own deadline, whatever maxMinutes is now',
   async () => {
     const actor = await makeActor();
-    const startedAt = (minutesAgo: number) => new Date(Date.parse(NOW) - minutesAgo * MINUTE_MS);
-    const crashed = await seedPursuit(actor.userId, { status: 'running', startedAt: startedAt(41) });
-    const alive = await seedPursuit(actor.userId, { status: 'running', startedAt: startedAt(39) });
-
-    expect(await sweepCrashedPursuits(actor.ctx.deps)).toBe(1);
+    const minutesAgo = (minutes: number) => new Date(Date.parse(NOW) - minutes * MINUTE_MS);
+    const crashed = await seedPursuit(actor.userId, {
+      status: 'running',
+      startedAt: minutesAgo(41),
+      deadlineAt: minutesAgo(11),
+    });
+    const alive = await seedPursuit(actor.userId, {
+      status: 'running',
+      startedAt: minutesAgo(39),
+      deadlineAt: minutesAgo(9),
+    });
+    await setInstance(pursuitSettingKeys.maxMinutes, 5);
+    try {
+      expect(await sweepCrashedPursuits(actor.ctx.deps)).toBe(1);
+    } finally {
+      await setInstance(pursuitSettingKeys.maxMinutes, 30);
+    }
 
     expect(await pursuitRow(crashed)).toMatchObject({
       status: 'failed',
@@ -570,6 +603,98 @@ test(
     expect((await deliverable(crashed)).body).toContain("**did** couldn't finish → **here it is**");
     expect((await pursuitRow(alive)).status).toBe('running');
     await tdb.auth.update(pursuits).set({ status: 'failed' }).where(eq(pursuits.id, alive));
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'claiming stores the deadline, and a run the sweep failed aborts instead of finishing',
+  async () => {
+    const actor = await makeActor();
+    const runner = await usePersonalRunnerWithBypass(actor);
+    await useModel(actor, 'p-swept', [
+      toolCall('sh-sleep', 'shell_run', { command: 'sleep' }),
+      { deltas: ['never written'] },
+    ]);
+    const id = await seedPursuit(actor.userId);
+    const tick = scheduler(actor).tick();
+    await runner.waitFor((req) => req.type === 'exec' && req.command === 'sleep');
+    expect((await pursuitRow(id)).deadlineAt).toEqual(new Date(Date.parse(NOW) + 30 * MINUTE_MS));
+
+    await tdb.auth
+      .update(pursuits)
+      .set({ deadlineAt: new Date(Date.parse(NOW) - 11 * MINUTE_MS) })
+      .where(eq(pursuits.id, id));
+    expect(await sweepCrashedPursuits(actor.ctx.deps)).toBe(1);
+    await tick;
+
+    expect(await pursuitRow(id)).toMatchObject({ status: 'failed', error: 'Pursuit crashed' });
+    expect(mock.requestCount('p-swept')).toBe(1);
+    const items = await tdb.auth
+      .select({ id: inboxItems.id })
+      .from(inboxItems)
+      .where(and(eq(inboxItems.userId, actor.userId), eq(inboxItems.kind, 'pursuit')));
+    expect(items).toHaveLength(1);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'a follow-up started from a tainted Pursuit runs tainted and asks before a tier-4 shell',
+  async () => {
+    const actor = await makeActor('member', { pollMs: 10, timeoutMs: 0 });
+    const runner = await usePersonalRunnerWithBypass(actor);
+    await useModel(actor, 'p-taint', [
+      toolCall('read-1', 'fs_read', { path: 'notes.md' }),
+      toolCall('start-1', 'pursuit_start', { title: 'Follow up', goal: 'Dig deeper', why: 'The notes said so' }),
+      { deltas: ['Read the notes and queued a follow-up.'] },
+      toolCall('sh-1', 'shell_run', { command: 'echo hi' }),
+      { deltas: ['Could not run the shell.'] },
+    ]);
+    const parent = await seedPursuit(actor.userId);
+
+    await scheduler(actor).tick();
+    expect((await pursuitRow(parent)).status).toBe('done');
+    const children = await tdb.auth.select().from(pursuits).where(eq(pursuits.parentId, parent));
+    const child = children[0];
+    if (child === undefined) throw new Error('no follow-up queued');
+    expect(child).toMatchObject({ status: 'queued', depth: 1, createdTainted: true });
+
+    await scheduler(actor).tick();
+
+    const childRow = await pursuitRow(child.id);
+    expect(childRow.status).toBe('done');
+    if (childRow.threadId === null) throw new Error('no child thread');
+    const asked = await tdb.auth.select().from(approvals).where(eq(approvals.threadId, childRow.threadId));
+    expect(asked.map((row) => ({ tool: row.tool, tainted: row.tainted, status: row.status }))).toEqual([
+      { tool: 'shell_run', tainted: true, status: 'expired' },
+    ]);
+    expect(runner.received.some((req) => req.type === 'exec')).toBe(false);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'deleting a running Pursuit thread then stopping it still stops and posts without a thread',
+  async () => {
+    const actor = await makeActor();
+    const runner = await usePersonalRunnerWithBypass(actor);
+    await useModel(actor, 'p-gone', [
+      toolCall('sh-sleep', 'shell_run', { command: 'sleep' }),
+      { deltas: ['never written'] },
+    ]);
+    const id = await seedPursuit(actor.userId);
+    const tick = scheduler(actor).tick();
+    await runner.waitFor((req) => req.type === 'exec' && req.command === 'sleep');
+    const threadId = (await pursuitRow(id)).threadId;
+    expect((await request(actor, `/api/v1/threads/${threadId}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await request(actor, `/api/v1/pursuits/${id}/stop`, { method: 'POST' })).status).toBe(200);
+    await tick;
+
+    expect(await pursuitRow(id)).toMatchObject({ status: 'stopped', threadId: null, error: null });
+    const item = await deliverable(id);
+    expect(item).toMatchObject({ kind: 'pursuit', threadId: null });
+    expect(item.body).toContain('**did** was stopped before finishing → **here it is**');
   },
   TIMEOUT_MS,
 );

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AttachmentInfo } from './chat';
 import { Timestamp } from './common';
 
 export const InboxItemKind = z.enum(['job', 'watch', 'heartbeat', 'approval', 'system', 'digest', 'pursuit']);
@@ -23,6 +24,7 @@ export const InboxItem = z.object({
   readAt: Timestamp.nullable(),
   archivedAt: Timestamp.nullable(),
   feedback: InboxFeedback.nullable(),
+  attachments: z.array(AttachmentInfo),
 });
 export type InboxItem = z.infer<typeof InboxItem>;
 

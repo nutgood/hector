@@ -13,7 +13,7 @@ import {
 } from '@hector/protocol';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
-import { stopAllPursuits } from '../admin/store';
+import { stopRunningPursuits } from '../admin/store';
 import { requireAdmin, requireSession } from '../auth/require-session';
 import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
@@ -265,7 +265,7 @@ async function validPursuitSettings(
 }
 
 async function applyPursuitsPause(deps: Deps, c: Context<AppEnv>, auth: AuthContext, paused: boolean): Promise<void> {
-  const stops = paused ? await stopAllPursuits(deps.db.auth, deps.clock.now()) : undefined;
+  const stops = paused ? await stopRunningPursuits(deps.db.auth, deps.clock.now()) : undefined;
   await deps.audit.write({
     action: paused ? 'pursuits.pause' : 'pursuits.resume',
     actorUserId: auth.userId,

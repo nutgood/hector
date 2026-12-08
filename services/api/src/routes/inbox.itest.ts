@@ -197,6 +197,7 @@ describe('inbox listing', () => {
         readAt: null,
         archivedAt: null,
         feedback: null,
+        attachments: [],
       });
     },
     TEST_TIMEOUT_MS,

@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  type AnyPgColumn,
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { threads } from './chat';
 import { inboxItems } from './inbox';
 import { runners } from './runner';
@@ -29,9 +40,11 @@ export const pursuits = pgTable(
     steps: integer('steps').notNull().default(0),
     usage: jsonb('usage').$type<PursuitUsage>().notNull().default(sql`'{"inputTokens":0,"outputTokens":0}'::jsonb`),
     deliverableItemId: uuid('deliverable_item_id').references(() => inboxItems.id, { onDelete: 'set null' }),
+    createdTainted: boolean('created_tainted').notNull().default(false),
     stopRequestedAt: timestamp('stop_requested_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
+    deadlineAt: timestamp('deadline_at', { withTimezone: true, mode: 'date' }),
     finishedAt: timestamp('finished_at', { withTimezone: true, mode: 'date' }),
     error: text('error'),
   },

@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { ApprovalKind, InboxItem } from '@hector/protocol';
 import { relativeAge } from '../chat-ui/format';
 import {
+  attachmentMeta,
+  bodyWithoutAttachmentList,
   emptyBody,
   inboxHref,
   isTakeover,
@@ -27,6 +29,7 @@ const item: InboxItem = {
   readAt: null,
   archivedAt: null,
   feedback: null,
+  attachments: [],
 };
 
 const approval: InboxItem = {
@@ -132,4 +135,35 @@ test('emptyBody explains blockers', () => {
   expect(emptyBody(approval, 'credential')).toContain('already answered');
   expect(emptyBody(approval, 'install')).toContain('install an integration');
   expect(emptyBody(item, 'job')).toBe('Nothing more to show.');
+});
+
+const crumb = { id: '5b1d2c3e-4f50-4a61-8b72-93a4b5c6d7e8', name: 'crumb.png', mediaType: 'image/png', size: 2048 };
+const notes = { id: '6c2e3d4f-5a61-4b72-9c83-a4b5c6d7e8f9', name: 'notes.txt', mediaType: 'text/plain', size: 12 };
+
+test('attachmentMeta shows the media subtype and size', () => {
+  expect(attachmentMeta(crumb)).toBe('png · 2 KB');
+  expect(attachmentMeta(notes)).toBe('text · 12 B');
+});
+
+describe('bodyWithoutAttachmentList', () => {
+  const cases: Record<string, { body: string; attachments: (typeof crumb)[]; expected: string }> = {
+    'drops the trailing list that names the attachments': {
+      body: 'Noticed → did → here it is\n\nThe 75% loaf wins.\n\n**Attachments**\n- crumb.png\n- notes.txt',
+      attachments: [crumb, notes],
+      expected: 'Noticed → did → here it is\n\nThe 75% loaf wins.',
+    },
+    'keeps a body whose list does not match': {
+      body: 'Text\n\n**Attachments**\n- other.png',
+      attachments: [crumb],
+      expected: 'Text\n\n**Attachments**\n- other.png',
+    },
+    'keeps the body when there are no attachments': {
+      body: 'Text\n\n**Attachments**\n- crumb.png',
+      attachments: [],
+      expected: 'Text\n\n**Attachments**\n- crumb.png',
+    },
+  };
+  for (const [name, tc] of Object.entries(cases)) {
+    test(name, () => expect(bodyWithoutAttachmentList(tc.body, tc.attachments)).toBe(tc.expected));
+  }
 });

@@ -29,6 +29,7 @@ const item: InboxItem = {
   readAt: null,
   archivedAt: null,
   feedback: null,
+  attachments: [],
 };
 
 type RecordedCall = { url: string; method: string; body: unknown };

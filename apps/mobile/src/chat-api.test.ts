@@ -2,7 +2,15 @@ import { afterEach, expect, test } from 'bun:test';
 import type { StreamEvent } from '@hector/protocol';
 import type { TokenPair, TokenStore } from './api';
 import { createApi } from './api';
-import { decodeBase64, parseSseChunks, sendMessage, uploadAttachment } from './chat-api';
+import {
+  attachmentDataUrl,
+  decodeBase64,
+  downloadAttachment,
+  encodeBase64,
+  parseSseChunks,
+  sendMessage,
+  uploadAttachment,
+} from './chat-api';
 
 const realFetch = globalThis.fetch;
 
@@ -278,4 +286,50 @@ test('uploadAttachment posts the file as multipart form data', async () => {
   expect((file as File).name).toBe('notes.txt');
   expect((file as File).type.split(';')[0]).toBe('text/plain');
   expect(attachment.name).toBe('notes.txt');
+});
+
+test('encodeBase64 round-trips bytes, including past one chunk', () => {
+  expect(encodeBase64(decodeBase64('aGVsbG8='))).toBe('aGVsbG8=');
+  const large = new Uint8Array(0x8000 * 2 + 3).map((_, index) => index % 256);
+  expect(Array.from(decodeBase64(encodeBase64(large)))).toEqual(Array.from(large));
+});
+
+test('attachmentDataUrl builds a base64 data URL', () => {
+  expect(attachmentDataUrl('image/png', decodeBase64('aGVsbG8='))).toBe('data:image/png;base64,aGVsbG8=');
+});
+
+test('downloadAttachment fetches the bytes with the bearer token and refreshes an expired session', async () => {
+  const calls: { url: string; method: string | undefined; authorization: string | null }[] = [];
+  globalThis.fetch = (async (input: URL | Request | string, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    calls.push({ url, method: init?.method, authorization: headers.get('authorization') });
+    if (url.endsWith('/auth/refresh')) {
+      return json(200, {
+        session: {
+          deviceId,
+          accessExpiresAt: stamp,
+          refreshExpiresAt: stamp,
+          accessToken: 'hct_a2',
+          refreshToken: 'hct_r2',
+        },
+      });
+    }
+    if (headers.get('authorization') === 'Bearer hct_a') {
+      return json(401, { error: { code: 'session_expired', message: 'expired', requestId: 'req-2' } });
+    }
+    return new Response(decodeBase64('aGVsbG8='), { status: 200, headers: { 'content-type': 'image/png' } });
+  }) as typeof fetch;
+  const { store } = makeStore({ accessToken: 'hct_a', refreshToken: 'hct_r' });
+
+  const bytes = await downloadAttachment(nativeClient(store), deviceId);
+
+  expect(Array.from(bytes)).toEqual([104, 101, 108, 108, 111]);
+  expect(
+    calls.map((call) => [call.method, call.url.replace('http://api.test/api/v1', ''), call.authorization]),
+  ).toEqual([
+    ['GET', `/attachments/${deviceId}`, 'Bearer hct_a'],
+    ['POST', '/auth/refresh', 'Bearer hct_a'],
+    ['GET', `/attachments/${deviceId}`, 'Bearer hct_a2'],
+  ]);
 });

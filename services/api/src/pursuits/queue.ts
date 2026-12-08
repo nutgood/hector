@@ -14,6 +14,7 @@ export interface QueuePursuitInput {
   why: string;
   parentId?: string | null;
   depth: number;
+  createdTainted?: boolean;
 }
 
 export type QueuePursuitResult = { ok: true; pursuit: Pursuit } | { ok: false; reason: QueueRefusal };
@@ -58,6 +59,7 @@ export async function queuePursuit(
         why: input.why,
         parentId: input.parentId ?? null,
         depth: input.depth,
+        createdTainted: input.createdTainted ?? false,
         createdAt: now,
       })
       .returning();

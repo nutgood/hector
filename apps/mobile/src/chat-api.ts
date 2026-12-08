@@ -95,6 +95,40 @@ export function decodeBase64(text: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+const BASE64_CHUNK = 0x8000;
+
+export function encodeBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += BASE64_CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + BASE64_CHUNK));
+  }
+  return btoa(binary);
+}
+
+export function attachmentDataUrl(mediaType: string, bytes: Uint8Array): string {
+  return `data:${mediaType};base64,${encodeBase64(bytes)}`;
+}
+
+async function sendOk(client: Api, path: string, method: string, body?: unknown, signal?: AbortSignal) {
+  let response = await client.send(path, method, body, signal);
+  if (response.status === 401) {
+    const failure = toApiError(response, await readJsonBody(response));
+    if (failure.code !== 'session_expired') {
+      throw failure;
+    }
+    response = await client.retryAfterSessionExpired(path, method, body, signal);
+  }
+  if (!response.ok) {
+    throw toApiError(response, await readJsonBody(response));
+  }
+  return response;
+}
+
+export async function downloadAttachment(client: Api, id: string): Promise<Uint8Array<ArrayBuffer>> {
+  const response = await sendOk(client, `/attachments/${id}`, 'GET');
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 export function uploadAttachment(client: Api, file: PickedFile): Promise<AttachmentInfo> {
   const form = new FormData();
   if ('data' in file) {
@@ -112,18 +146,7 @@ export async function sendMessage(
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const path = `/threads/${threadId}/messages`;
-  let response = await client.send(path, 'POST', body, signal);
-  if (response.status === 401) {
-    const failure = toApiError(response, await readJsonBody(response));
-    if (failure.code !== 'session_expired') {
-      throw failure;
-    }
-    response = await client.retryAfterSessionExpired(path, 'POST', body, signal);
-  }
-  if (!response.ok) {
-    throw toApiError(response, await readJsonBody(response));
-  }
+  const response = await sendOk(client, `/threads/${threadId}/messages`, 'POST', body, signal);
   const reader = readerOf(response);
   if (reader === null) {
     for (const event of parseSseChunks(await response.text()).events) {

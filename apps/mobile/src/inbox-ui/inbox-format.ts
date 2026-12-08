@@ -1,5 +1,5 @@
-import type { ApprovalKind, InboxItem } from '@hector/protocol';
-import { dateTime } from '../chat-ui/format';
+import type { ApprovalKind, AttachmentInfo, InboxItem } from '@hector/protocol';
+import { dateTime, fileSize } from '../chat-ui/format';
 
 const TAKEOVER_PREFIX = 'Needs you:';
 const CREDENTIAL_PREFIX = 'Needs a credential:';
@@ -92,4 +92,18 @@ export function emptyBody(item: InboxItem, kind: string): string {
     return 'Hector is waiting for your decision in the thread.';
   }
   return 'Nothing more to show.';
+}
+
+export function attachmentMeta(attachment: AttachmentInfo): string {
+  const subtype = attachment.mediaType.split('/')[1] ?? attachment.mediaType;
+  return `${subtype === 'plain' ? 'text' : subtype} · ${fileSize(attachment.size)}`;
+}
+
+// The server writes the attachment names into pursuit bodies for push and digest text; the screen shows rows instead.
+export function bodyWithoutAttachmentList(body: string, attachments: AttachmentInfo[]): string {
+  if (attachments.length === 0) {
+    return body;
+  }
+  const list = ['**Attachments**', ...attachments.map((attachment) => `- ${attachment.name}`)].join('\n');
+  return body.endsWith(list) ? body.slice(0, -list.length).trimEnd() : body;
 }

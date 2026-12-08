@@ -111,7 +111,7 @@ export async function claimDueJobs(deps: Deps, kinds: JobKind[], limit: number):
   });
 }
 
-async function claimOnePursuit(deps: Deps, tx: Tx, candidate: { id: string; userId: string }, now: Date) {
+async function claimOnePursuit(tx: Tx, candidate: { id: string; userId: string }, now: Date, deadlineAt: Date) {
   const locked = await tx.execute<{ locked: boolean }>(
     sql`select pg_try_advisory_xact_lock(hashtextextended(${`pursuit-claim:${candidate.userId}`}, 0)) as locked`,
   );
@@ -124,7 +124,7 @@ async function claimOnePursuit(deps: Deps, tx: Tx, candidate: { id: string; user
   if (running.length > 0) return null;
   const rows = await tx
     .update(pursuits)
-    .set({ status: 'running', startedAt: now })
+    .set({ status: 'running', startedAt: now, deadlineAt })
     .where(and(eq(pursuits.id, candidate.id), eq(pursuits.status, 'queued')))
     .returning();
   return rows[0] ?? null;
@@ -134,7 +134,9 @@ export async function claimQueuedPursuits(deps: Deps, limit: number): Promise<Cl
   if (limit <= 0) return [];
   const now = deps.clock.now();
   return deps.db.auth.transaction(async (tx) => {
-    if ((await readPursuitInstanceSettings(tx)).pursuitsPaused) return [];
+    const instance = await readPursuitInstanceSettings(tx);
+    if (instance.pursuitsPaused) return [];
+    const deadlineAt = new Date(now.getTime() + instance.maxMinutes * MINUTE_MS);
     const runningElsewhere = sql`exists (select 1 from ${pursuits} r where r.user_id = ${pursuits.userId} and r.status = 'running')`;
     const candidates = await tx
       .select({ id: pursuits.id, userId: pursuits.userId, role: users.role })
@@ -150,7 +152,7 @@ export async function claimQueuedPursuits(deps: Deps, limit: number): Promise<Cl
       if (claimed.length >= limit) break;
       if (seenUsers.has(candidate.userId)) continue;
       seenUsers.add(candidate.userId);
-      const row = await claimOnePursuit(deps, tx, candidate, now);
+      const row = await claimOnePursuit(tx, candidate, now, deadlineAt);
       if (row !== null) claimed.push({ ...row, role: Role.parse(candidate.role) });
     }
     return claimed;
@@ -158,17 +160,16 @@ export async function claimQueuedPursuits(deps: Deps, limit: number): Promise<Cl
 }
 
 export async function sweepCrashedPursuits(deps: Deps): Promise<number> {
-  const { maxMinutes } = await deps.db.auth.transaction((tx) => readPursuitInstanceSettings(tx));
-  const cutoff = new Date(deps.clock.now().getTime() - (maxMinutes + PURSUIT_CRASH_GRACE_MINUTES) * MINUTE_MS);
+  const cutoff = new Date(deps.clock.now().getTime() - PURSUIT_CRASH_GRACE_MINUTES * MINUTE_MS);
   const rows = await deps.db.auth
     .select({ pursuit: pursuits, role: users.role, runnerKind: runners.kind })
     .from(pursuits)
     .innerJoin(users, eq(users.id, pursuits.userId))
     .leftJoin(runners, eq(runners.id, pursuits.runnerId))
-    .where(and(eq(pursuits.status, 'running'), lt(pursuits.startedAt, cutoff)));
+    .where(and(eq(pursuits.status, 'running'), lt(pursuits.deadlineAt, cutoff)));
   for (const row of rows) {
     const pursuit: ClaimedPursuit = { ...row.pursuit, role: Role.parse(row.role) };
-    await failPursuit(deps, pursuit, pursuit.threadId, null);
+    await failPursuit(deps, pursuit, null);
     if (row.runnerKind === 'sandbox' && pursuit.runnerId !== null) await stopSandboxPod(deps, pursuit.runnerId);
   }
   return rows.length;

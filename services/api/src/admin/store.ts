@@ -1,7 +1,7 @@
-import { and, type Db, desc, devices, eq, invites, isNull, pursuits, type Tx, users } from '@hector/db';
+import { and, type Db, desc, devices, eq, invites, isNull, pursuits, sql, type Tx, users } from '@hector/db';
 import type { AdminPursuit, PursuitStatus, Role, User } from '@hector/protocol';
 import { generateToken, hashToken } from '../auth/tokens';
-import { PURSUIT_LIST_LIMIT, stoppable, stopRequest, toPursuit } from '../pursuits/store';
+import { PURSUIT_LIST_LIMIT, toPursuit } from '../pursuits/store';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -92,8 +92,11 @@ export async function listAllPursuits(db: Db, status: PursuitStatus | undefined)
   return rows.map((row) => ({ ...toPursuit(row.pursuit), userId: row.pursuit.userId, displayName: row.displayName }));
 }
 
-export async function stopAllPursuits(db: Db, now: Date): Promise<{ stopped: number; stopping: number }> {
-  const rows = await db.update(pursuits).set(stopRequest(now)).where(stoppable).returning({ status: pursuits.status });
-  const stopped = rows.filter((row) => row.status === 'stopped').length;
-  return { stopped, stopping: rows.length - stopped };
+export async function stopRunningPursuits(db: Db, now: Date): Promise<{ stopping: number }> {
+  const rows = await db
+    .update(pursuits)
+    .set({ stopRequestedAt: sql`coalesce(${pursuits.stopRequestedAt}, ${now.toISOString()}::timestamptz)` })
+    .where(eq(pursuits.status, 'running'))
+    .returning({ id: pursuits.id });
+  return { stopping: rows.length };
 }

@@ -1,5 +1,5 @@
-import type { Message, MessagePart, Model } from '@hector/protocol';
-import { Paperclip, X } from 'lucide-react-native';
+import type { AttachmentInfo, Message, MessagePart, Model } from '@hector/protocol';
+import { Download, Paperclip, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { Badge, Ellipsis, Pressable, Text, useTheme } from '../ui';
@@ -7,6 +7,7 @@ import { animatedViewStyle } from '../ui/pressable';
 import { CallBlock, needsOwnBlock } from './call-block';
 import { clockTime, fileSize, modelLabel } from './format';
 import { Markdown } from './markdown';
+import { useOpenAttachment } from './open-attachment';
 import { awaitingNextStep, type Segment, segmentsOf } from './tool-parts';
 import { ToolGroup } from './tool-row';
 import { type TranscriptTools, useTranscriptTools } from './transcript-tools';
@@ -89,29 +90,50 @@ export interface AttachmentChipProps {
   name: string;
   size?: number;
   onRemove?: () => void;
+  onOpen?: () => void;
+  opening?: boolean;
 }
 
-export function AttachmentChip({ name, size, onRemove }: AttachmentChipProps) {
+export function AttachmentChip({ name, size, onRemove, onOpen, opening = false }: AttachmentChipProps) {
   const { c, space, border } = useTheme();
   const label = size === undefined ? name : `${name} · ${fileSize(size)}`;
-  return (
-    <View
-      style={[
-        styles.chip,
-        {
-          borderWidth: border.hairline,
-          borderColor: c.line,
-          backgroundColor: c.bg,
-          gap: space.sm,
-          paddingLeft: space.sm + 2,
-          paddingRight: onRemove === undefined ? space.sm + 2 : space.xs,
-        },
-      ]}
-    >
+  const chipStyle = [
+    styles.chip,
+    {
+      borderWidth: border.hairline,
+      borderColor: c.line,
+      backgroundColor: c.bg,
+      gap: space.sm,
+      paddingLeft: space.sm + 2,
+      paddingRight: onRemove === undefined ? space.sm + 2 : space.xs,
+    },
+  ];
+  const content = (
+    <>
       <Paperclip size={13} color={c.ink3} strokeWidth={1.5} />
       <Text variant="meta" tone="ink2" numberOfLines={1} style={styles.chipLabel}>
         {label}
       </Text>
+    </>
+  );
+  if (onOpen !== undefined) {
+    return (
+      <Pressable
+        onPress={opening ? undefined : onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`Download ${name}`}
+        accessibilityState={{ busy: opening }}
+        hoverStyle={{ backgroundColor: c.wash, borderColor: c.lineStrong }}
+        style={chipStyle}
+      >
+        {content}
+        {opening ? <Ellipsis variant="meta" color={c.ink3} /> : <Download size={13} color={c.ink3} strokeWidth={1.5} />}
+      </Pressable>
+    );
+  }
+  return (
+    <View style={chipStyle}>
+      {content}
       {onRemove !== undefined ? (
         <Pressable
           onPress={onRemove}
@@ -121,6 +143,34 @@ export function AttachmentChip({ name, size, onRemove }: AttachmentChipProps) {
         >
           <X size={13} color={c.ink2} strokeWidth={1.5} />
         </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function MessageAttachments({ attachments }: { attachments: AttachmentInfo[] }) {
+  const { space } = useTheme();
+  const { open, openingId, error } = useOpenAttachment();
+  if (attachments.length === 0) {
+    return null;
+  }
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={[styles.chips, { gap: space.sm }]}>
+        {attachments.map((attachment) => (
+          <AttachmentChip
+            key={attachment.id}
+            name={attachment.name}
+            size={attachment.size}
+            onOpen={() => open(attachment)}
+            opening={openingId === attachment.id}
+          />
+        ))}
+      </View>
+      {error !== null ? (
+        <Text variant="meta" tone="danger" accessibilityRole="alert">
+          {error}
+        </Text>
       ) : null}
     </View>
   );
@@ -157,13 +207,7 @@ export function MessageBlock({ message, models, animate = false }: MessageBlockP
                 {message.content}
               </Text>
             ) : null}
-            {message.attachments.length > 0 ? (
-              <View style={[styles.chips, { gap: space.sm }]}>
-                {message.attachments.map((attachment) => (
-                  <AttachmentChip key={attachment.id} name={attachment.name} size={attachment.size} />
-                ))}
-              </View>
-            ) : null}
+            <MessageAttachments attachments={message.attachments} />
           </View>
         </View>
       </FadeIn>
@@ -189,6 +233,7 @@ export function MessageBlock({ message, models, animate = false }: MessageBlockP
         ) : message.content.length > 0 ? (
           <Markdown value={message.content} />
         ) : null}
+        <MessageAttachments attachments={message.attachments} />
         {failed && message.error !== null ? (
           <Text variant="meta" tone="danger">
             {message.error}

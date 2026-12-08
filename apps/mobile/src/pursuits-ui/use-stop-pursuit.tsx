@@ -63,7 +63,7 @@ export function useStopPursuit(onStopped: (pursuit: Pursuit) => void): StopPursu
       }
     >
       <Text variant="body" tone="ink2">
-        {`${confirming?.title ?? 'This pursuit'} stops within a few seconds. Hector still writes up what it found so far and posts it to your inbox.`}
+        {`${confirming?.title ?? 'This pursuit'} stops within a few seconds and posts what it has so far to your inbox.`}
       </Text>
     </Sheet>
   );

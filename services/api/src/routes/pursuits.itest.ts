@@ -14,6 +14,7 @@ import type {
 import type { Hono } from 'hono';
 import { hashToken } from '../auth/tokens';
 import type { AppEnv } from '../http/env';
+import { claimQueuedPursuits } from '../inbox/scheduler';
 import { defaultPursuitSettings } from '../pursuits/settings';
 import { type TestContext, testApp, testDeps } from '../test-helpers';
 import { seedSession, seedUser } from '../test-seed';
@@ -374,7 +375,7 @@ describe('admin', () => {
   );
 
   test(
-    'pausing stops queued and flags running Pursuits, with audit',
+    'pausing flags running Pursuits to stop and leaves queued ones to run after resume, with audit',
     async () => {
       const admin = await makeActor('admin');
       const erin = await makeActor();
@@ -391,11 +392,8 @@ describe('admin', () => {
       );
       expect(paused.pursuitsPaused).toBe(true);
 
-      expect(await pursuitRow(queued)).toMatchObject({
-        status: 'stopped',
-        stopRequestedAt: new Date(NOW),
-        finishedAt: new Date(NOW),
-      });
+      expect(await pursuitRow(queued)).toMatchObject({ status: 'queued', stopRequestedAt: null, finishedAt: null });
+      expect(await claimQueuedPursuits(admin.ctx.deps, 100)).toEqual([]);
       expect(await pursuitRow(running)).toMatchObject({
         status: 'running',
         stopRequestedAt: new Date(NOW),
@@ -406,7 +404,7 @@ describe('admin', () => {
       const pauses = admin.ctx.auditEvents.filter((event) => event.action === 'pursuits.pause');
       expect(pauses).toHaveLength(1);
       expect(pauses[0]).toMatchObject({ actorUserId: admin.userId });
-      expect(Number(pauses[0]?.data?.stopped)).toBeGreaterThanOrEqual(1);
+      expect(pauses[0]?.data?.stopped).toBeUndefined();
       expect(Number(pauses[0]?.data?.stopping)).toBeGreaterThanOrEqual(1);
 
       await json<AdminSettings>(
@@ -420,6 +418,9 @@ describe('admin', () => {
       expect(resumed.pursuitsPaused).toBe(false);
       expect(admin.ctx.auditEvents.filter((event) => event.action === 'pursuits.resume')).toHaveLength(1);
       expect(await pursuitRow(running)).toMatchObject({ status: 'running' });
+      const claimed = await claimQueuedPursuits(admin.ctx.deps, 100);
+      expect(claimed.map((pursuit) => pursuit.id)).toContain(queued);
+      expect(await pursuitRow(queued)).toMatchObject({ status: 'running', stopRequestedAt: null });
     },
     TIMEOUT_MS,
   );
