@@ -20,7 +20,7 @@ export async function clearEmbeddings(deps: Deps): Promise<void> {
 }
 
 export async function embedTexts(deps: Deps, model: string, texts: string[]): Promise<number[][]> {
-  const providers = await loadProviderConfigs(deps);
+  const providers = await loadProviderConfigs(deps, null);
   return embed({ model: splitModelId(model), providers, texts });
 }
 

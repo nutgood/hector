@@ -50,10 +50,18 @@ export const RunnerRequest = z.discriminatedUnion('type', [
 ]);
 export type RunnerRequest = z.infer<typeof RunnerRequest>;
 
+export const InferHead = z.strictObject({
+  status: z.number().int().min(100).max(599),
+  headers: stringMap,
+});
+export type InferHead = z.infer<typeof InferHead>;
+
+// For an infer request: one 'head' chunk (JSON-encoded InferHead) comes first, then 'body' chunks carrying base64 of
+// the raw response bytes, then an ok result with a null value. exec requests use 'stdout' and 'stderr' as plain text.
 export const RunnerChunk = z.strictObject({
   ...request,
   type: z.literal('chunk'),
-  stream: z.enum(['stdout', 'stderr', 'body']),
+  stream: z.enum(['stdout', 'stderr', 'head', 'body']),
   data: z.string(),
 });
 export type RunnerChunk = z.infer<typeof RunnerChunk>;

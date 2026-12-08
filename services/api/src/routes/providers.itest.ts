@@ -412,13 +412,14 @@ describe('loadProviderConfigs', () => {
         models: ['m3'],
         enabled: false,
       });
-      const configs = await loadProviderConfigs(admin.ctx.deps);
+      const configs = await loadProviderConfigs(admin.ctx.deps, { userId: admin.userId, role: 'admin' });
       expect(configs.get(withKey.provider.id)).toEqual({
         id: withKey.provider.id,
         kind: 'openai',
         baseUrl: null,
         apiKey,
         models: ['m1'],
+        runnerId: null,
       });
       expect(configs.get(withoutKey.provider.id)).toEqual({
         id: withoutKey.provider.id,
@@ -426,6 +427,7 @@ describe('loadProviderConfigs', () => {
         baseUrl: null,
         apiKey: null,
         models: ['m2'],
+        runnerId: null,
       });
       expect(configs.has(disabled.provider.id)).toBe(false);
     },
@@ -442,7 +444,7 @@ describe('loadProviderConfigs', () => {
         models: ['m1'],
         enabled: true,
       });
-      const enabledBefore = await loadProviderConfigs(admin.ctx.deps);
+      const enabledBefore = await loadProviderConfigs(admin.ctx.deps, { userId: admin.userId, role: 'admin' });
       expect(enabledBefore.has(off.provider.id)).toBe(true);
       const patched = await admin.app.request(`/api/v1/admin/providers/${off.provider.id}`, {
         method: 'PATCH',
@@ -451,7 +453,7 @@ describe('loadProviderConfigs', () => {
       });
       expect(patched.status).toBe(200);
       await patched.body?.cancel();
-      const configs = await loadProviderConfigs(admin.ctx.deps);
+      const configs = await loadProviderConfigs(admin.ctx.deps, { userId: admin.userId, role: 'admin' });
       expect(configs.has(off.provider.id)).toBe(false);
     },
     TEST_TIMEOUT_MS,
@@ -472,7 +474,7 @@ describe('loadProviderConfigs', () => {
       const foreign = testDeps({ db: { app: tdb.app, auth: tdb.auth }, secretKey: foreignKey });
       let error: unknown;
       try {
-        await loadProviderConfigs(foreign.deps);
+        await loadProviderConfigs(foreign.deps, null);
       } catch (err) {
         error = err;
       }

@@ -20,7 +20,7 @@ import { rateLimitKey } from '../http/client-ip';
 import type { AppEnv } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
-import { approvePairing, pollPairing, startPairing } from '../runners/store';
+import { approvePairing, deleteRunnerProvider, pollPairing, startPairing } from '../runners/store';
 
 export const runnersRouteSpecs = defineRoutes([
   {
@@ -190,6 +190,7 @@ export function runnersRoutes(deps: Deps): Hono<AppEnv> {
         .returning({ id: runners.id }),
     );
     if (rows.length === 0) return missing();
+    await deleteRunnerProvider(deps.db.auth, id);
     await deps.audit.write({
       action: 'runner.revoked',
       actorUserId: auth.userId,

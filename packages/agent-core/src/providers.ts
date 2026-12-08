@@ -6,11 +6,12 @@ import type { ProviderConfig } from './types';
 
 export function languageModel(config: ProviderConfig, modelId: string, fetchImpl?: typeof fetch): LanguageModel {
   const apiKey = config.apiKey ?? undefined;
+  const fetchFn = config.fetch ?? fetchImpl;
   switch (config.kind) {
     case 'openai':
-      return createOpenAI({ apiKey, fetch: fetchImpl })(modelId);
+      return createOpenAI({ apiKey, fetch: fetchFn })(modelId);
     case 'anthropic':
-      return createAnthropic({ apiKey, fetch: fetchImpl })(modelId);
+      return createAnthropic({ apiKey, fetch: fetchFn })(modelId);
     case 'openai_compatible': {
       if (config.baseUrl === null) {
         throw new Error(`provider ${config.id} is missing baseUrl`);
@@ -19,7 +20,7 @@ export function languageModel(config: ProviderConfig, modelId: string, fetchImpl
         name: config.id,
         baseURL: config.baseUrl,
         apiKey,
-        fetch: fetchImpl,
+        fetch: fetchFn,
         includeUsage: true,
       })(modelId);
     }

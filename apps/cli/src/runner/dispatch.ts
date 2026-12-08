@@ -2,6 +2,7 @@ import { RunnerRequest } from '@hector/protocol';
 import { PathError, type PathResolver } from '../paths';
 import { runExec } from './exec';
 import { fsList, fsRead, fsWrite } from './fs';
+import { type Fetcher, type ModelEndpoint, runInfer } from './infer';
 import { failure, type Outcome } from './outcome';
 
 export const MAX_FRAME_BYTES = 1024 * 1024;
@@ -12,6 +13,9 @@ export interface DispatcherDeps {
   capabilities: string[];
   envAllowlist: string[];
   processEnv: NodeJS.ProcessEnv;
+  models?: ModelEndpoint[];
+  modelsApiKey?: string | undefined;
+  fetcher?: Fetcher;
   log(line: string): void;
   now?: () => number;
 }
@@ -80,7 +84,16 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       case 'mcp.call':
         return failure('not_supported', 'MCP is not supported yet');
       case 'infer':
-        return failure('not_supported', 'Inference is not supported yet');
+        return (
+          requires('models') ??
+          runInfer(request, {
+            models: deps.models ?? [],
+            apiKey: deps.modelsApiKey,
+            fetcher: deps.fetcher ?? ((url, init) => fetch(url, init)),
+            signal,
+            sendChunk: (stream, data) => send({ v: 1, type: 'chunk', id: request.id, stream, data }),
+          })
+        );
     }
   }
 

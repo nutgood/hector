@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { defaultConfigPath, readConfig } from './config';
+import { addModel, listModels, removeModel } from './models';
 import { pair } from './pair';
 import { runRunner } from './runner/loop';
 import {
@@ -34,6 +35,9 @@ export const USAGE = `usage:
   hector runner install [--dry-run] [--config <path>]
   hector runner uninstall [--dry-run] [--config <path>]
   hector runner status [--config <path>]
+  hector runner models add <id> <baseUrl> [--api-key <key>] [--config <path>]
+  hector runner models list [--config <path>]
+  hector runner models remove <id> [--config <path>]
   hector version`;
 
 export async function defaultExec(args: string[]): Promise<{ code: number; stdout: string }> {
@@ -66,6 +70,7 @@ const options = {
   config: { type: 'string' },
   name: { type: 'string' },
   capabilities: { type: 'string' },
+  'api-key': { type: 'string' },
   sandbox: { type: 'boolean', default: false },
   'dry-run': { type: 'boolean', default: false },
   help: { type: 'boolean', short: 'h', default: false },
@@ -119,6 +124,7 @@ export async function run(argv: string[], env: CliEnv): Promise<number> {
       return 0;
     }
     if (command === 'runner' && subcommand !== undefined) {
+      if (subcommand === 'models') return await modelsCommand(positionals.slice(2), values['api-key'], configPath, env);
       return await runnerCommand(subcommand, values, configPath, env);
     }
   } catch (err) {
@@ -177,4 +183,32 @@ async function runnerCommand(
     return 0;
   }
   throw new UsageError(`unknown runner command: ${subcommand}`);
+}
+
+async function modelsCommand(
+  args: string[],
+  apiKey: string | undefined,
+  configPath: string,
+  env: CliEnv,
+): Promise<number> {
+  const [action, id, baseUrl] = args;
+  if (action === 'add') {
+    if (id === undefined || baseUrl === undefined) throw new UsageError('models add needs <id> and <baseUrl>');
+    await addModel(configPath, { id, baseUrl, apiKey });
+    env.print(`added model ${id}; restart the runner to apply`);
+    return 0;
+  }
+  if (action === 'remove') {
+    if (id === undefined) throw new UsageError('models remove needs <id>');
+    if (!(await removeModel(configPath, id))) throw new Error(`no model with id ${id}`);
+    env.print(`removed model ${id}; restart the runner to apply`);
+    return 0;
+  }
+  if (action === 'list') {
+    const models = await listModels(configPath);
+    if (models.length === 0) env.print('no models configured');
+    for (const model of models) env.print(`${model.id}  ${model.baseUrl}`);
+    return 0;
+  }
+  throw new UsageError(`unknown models command: ${action ?? ''}`);
 }

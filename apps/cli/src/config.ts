@@ -13,6 +13,7 @@ export const RunnerConfig = z.object({
   allowedDirs: z.array(z.string()).optional(),
   capabilities: z.array(z.string()),
   models: z.array(z.strictObject({ id: z.string(), baseUrl: z.string() })).default([]),
+  modelsApiKey: z.string().min(1).optional(),
   mcp: z.record(z.string(), z.unknown()).default({}),
   env: z.array(z.string()).default([]),
 });
@@ -36,7 +37,14 @@ export async function writeConfig(path: string, config: RunnerConfig): Promise<v
   await chmod(path, 0o600);
 }
 
-export async function readConfig(path: string, opts: { sandbox: boolean; home?: string }): Promise<ResolvedConfig> {
+export const MODELS_CAPABILITY = 'models';
+
+export function effectiveCapabilities(config: Pick<RunnerConfig, 'capabilities' | 'models'>): string[] {
+  const base = config.capabilities.filter((capability) => capability !== MODELS_CAPABILITY);
+  return config.models.length > 0 ? [...base, MODELS_CAPABILITY] : base;
+}
+
+export async function loadConfigFile(path: string): Promise<RunnerConfig> {
   let raw: string;
   try {
     raw = await readFile(path, 'utf8');
@@ -52,8 +60,13 @@ export async function readConfig(path: string, opts: { sandbox: boolean; home?: 
   const parsed = RunnerConfig.safeParse(json);
   if (!parsed.success)
     throw new Error(`${path} is invalid: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`);
+  return parsed.data;
+}
+
+export async function readConfig(path: string, opts: { sandbox: boolean; home?: string }): Promise<ResolvedConfig> {
+  const config = await loadConfigFile(path);
   const fallback = opts.sandbox ? SANDBOX_WORKSPACE : defaultWorkspace(opts.home);
-  return { ...parsed.data, allowedDirs: parsed.data.allowedDirs ?? [fallback] };
+  return { ...config, allowedDirs: config.allowedDirs ?? [fallback] };
 }
 
 export function brokerUrl(server: string): string {

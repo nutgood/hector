@@ -1,4 +1,4 @@
-import { and, type Db, eq, gt, isNull, runnerPairings, runners } from '@hector/db';
+import { and, type Db, eq, gt, isNull, providers, runnerPairings, runners } from '@hector/db';
 import { generateRunnerUserCode, generateToken, hashToken, normalizeRunnerUserCode } from '../auth/tokens';
 
 export async function startPairing(
@@ -116,21 +116,44 @@ export async function recordHello(
     platform: string;
     capabilities: string[];
     allowedDirs: string[];
+    models?: { id: string; baseUrl: string }[] | undefined;
     now: Date;
   },
 ): Promise<boolean> {
-  const rows = await db
-    .update(runners)
-    .set({
-      version: input.version,
-      platform: input.platform,
-      capabilities: input.capabilities,
-      allowedDirs: input.allowedDirs,
-      lastSeenAt: input.now,
-    })
-    .where(and(eq(runners.id, input.runnerId), isNull(runners.revokedAt)))
-    .returning({ id: runners.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(runners)
+      .set({
+        version: input.version,
+        platform: input.platform,
+        capabilities: input.capabilities,
+        allowedDirs: input.allowedDirs,
+        lastSeenAt: input.now,
+      })
+      .where(and(eq(runners.id, input.runnerId), isNull(runners.revokedAt)))
+      .returning({ id: runners.id, name: runners.name });
+    const runner = rows[0];
+    if (runner === undefined) return false;
+    const first = input.models?.[0];
+    if (first === undefined) {
+      await tx.delete(providers).where(eq(providers.runnerId, runner.id));
+      return true;
+    }
+    const values = {
+      name: `${runner.name} (local)`,
+      baseUrl: first.baseUrl,
+      models: [...new Set(input.models?.map((model) => model.id))],
+    };
+    await tx
+      .insert(providers)
+      .values({ ...values, kind: 'openai_compatible', runnerId: runner.id, enabled: true })
+      .onConflictDoUpdate({ target: providers.runnerId, set: values });
+    return true;
+  });
+}
+
+export async function deleteRunnerProvider(db: Db, runnerId: string): Promise<void> {
+  await db.delete(providers).where(eq(providers.runnerId, runnerId));
 }
 
 export async function touchRunner(db: Db, runnerId: string, now: Date): Promise<boolean> {

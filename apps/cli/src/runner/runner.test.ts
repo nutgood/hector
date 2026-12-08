@@ -91,7 +91,7 @@ describe('dispatcher', () => {
     ],
     'fs.list without the fs capability': [{ type: 'fs.list', path: '/tmp' }, [], 'capability_disabled'],
     'mcp.call': [{ type: 'mcp.call', server: 's', tool: 't', input: {} }, ['shell', 'fs'], 'not_supported'],
-    infer: [{ type: 'infer', method: 'GET', path: '/', headers: {}, body: '' }, ['shell', 'fs'], 'not_supported'],
+    infer: [{ type: 'infer', method: 'GET', path: '/', headers: {}, body: '' }, ['shell', 'fs'], 'capability_disabled'],
     'mcp.list is not in the protocol but still answers not_supported': [
       { type: 'mcp.list' },
       ['shell'],

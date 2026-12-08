@@ -21,14 +21,15 @@ export async function embed(input: {
   if (config === undefined) throw new Error('Embedding provider not found');
   if (config.kind === 'anthropic') throw new EmbeddingUnsupportedError();
   const apiKey = config.apiKey ?? undefined;
+  const fetchFn = config.fetch ?? input.fetch;
   const model =
     config.kind === 'openai'
-      ? createOpenAI({ apiKey, fetch: input.fetch }).textEmbeddingModel(input.model.modelId)
+      ? createOpenAI({ apiKey, fetch: fetchFn }).textEmbeddingModel(input.model.modelId)
       : createOpenAICompatible({
           name: config.id,
           baseURL: config.baseUrl ?? '',
           apiKey,
-          fetch: input.fetch,
+          fetch: fetchFn,
         }).textEmbeddingModel(input.model.modelId);
   if (input.texts.length === 0) return [];
   const result = await embedMany({ model, values: input.texts, abortSignal: input.signal });

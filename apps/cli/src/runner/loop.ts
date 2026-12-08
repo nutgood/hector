@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { brokerUrl, type ResolvedConfig } from '../config';
+import { brokerUrl, effectiveCapabilities, type ResolvedConfig } from '../config';
 import { createPathPolicy, createPathResolver } from '../paths';
 import { createDispatcher } from './dispatch';
 
@@ -69,7 +69,7 @@ function hello(opts: RunnerOptions, allowedDirs: string[]): unknown {
     runnerId: config.runnerId,
     version: opts.version,
     platform: opts.platform,
-    capabilities: config.capabilities,
+    capabilities: effectiveCapabilities(config),
     allowedDirs,
     ...(config.models.length > 0 ? { models: config.models } : {}),
   };
@@ -86,8 +86,10 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
   });
   const dispatcher = createDispatcher({
     resolver: createPathResolver(policy, home),
-    capabilities: config.capabilities,
+    capabilities: effectiveCapabilities(config),
     envAllowlist: config.env,
+    models: config.models,
+    modelsApiKey: config.modelsApiKey,
     processEnv: opts.processEnv ?? process.env,
     log,
   });

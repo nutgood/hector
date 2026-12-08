@@ -1,5 +1,5 @@
 import { open } from '@hector/core';
-import { eq, providers } from '@hector/db';
+import { and, eq, inArray, isNull, providers, withUser } from '@hector/db';
 import { ProviderKind, type ProviderKind as ProviderKindType } from '@hector/protocol';
 import type { Deps } from '../deps';
 
@@ -9,6 +9,7 @@ export interface ProviderRuntimeConfig {
   baseUrl: string | null;
   apiKey: string | null;
   models: string[];
+  runnerId: string | null;
 }
 
 function providerKind(value: string): ProviderKindType {
@@ -19,9 +20,35 @@ function providerKind(value: string): ProviderKindType {
   return parsed.data;
 }
 
-export async function loadProviderConfigs(deps: Deps): Promise<Map<string, ProviderRuntimeConfig>> {
-  const rows = await deps.db.auth.select().from(providers).where(eq(providers.enabled, true));
+export interface ProviderViewer {
+  userId: string;
+  role: 'admin' | 'member';
+}
+
+async function visibleProviderIds(deps: Deps, viewer: ProviderViewer): Promise<string[]> {
+  const rows = await withUser(deps.db.app, { userId: viewer.userId, role: viewer.role }, (tx) =>
+    tx.select({ id: providers.id }).from(providers).where(eq(providers.enabled, true)),
+  );
+  return rows.map((row) => row.id);
+}
+
+export async function loadProviderConfigs(
+  deps: Deps,
+  viewer: ProviderViewer | null,
+): Promise<Map<string, ProviderRuntimeConfig>> {
   const configs = new Map<string, ProviderRuntimeConfig>();
+  let scope: ReturnType<typeof and>;
+  if (viewer === null) {
+    scope = isNull(providers.runnerId);
+  } else {
+    const ids = await visibleProviderIds(deps, viewer);
+    if (ids.length === 0) return configs;
+    scope = inArray(providers.id, ids);
+  }
+  const rows = await deps.db.auth
+    .select()
+    .from(providers)
+    .where(and(eq(providers.enabled, true), scope));
   for (const row of rows) {
     configs.set(row.id, {
       id: row.id,
@@ -29,6 +56,7 @@ export async function loadProviderConfigs(deps: Deps): Promise<Map<string, Provi
       baseUrl: row.baseUrl,
       apiKey: row.apiKeyEnc === null ? null : await open(row.apiKeyEnc, deps.secretKey),
       models: row.models,
+      runnerId: row.runnerId,
     });
   }
   return configs;

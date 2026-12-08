@@ -7,6 +7,7 @@ export type ProviderConfig = {
   kind: 'openai_compatible' | 'openai' | 'anthropic';
   baseUrl: string | null;
   apiKey: string | null;
+  fetch?: typeof fetch;
 };
 
 export type ChatAttachment = { mediaType: string; data: Uint8Array; name: string };

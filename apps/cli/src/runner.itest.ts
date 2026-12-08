@@ -378,12 +378,12 @@ test(
 );
 
 test(
-  'mcp and inference requests answer not_supported',
+  'mcp requests answer not_supported and inference needs the models capability',
   async () => {
     const mcp = await call({ type: 'mcp.call', server: 's', tool: 't', input: {} });
     const infer = await call({ type: 'infer', method: 'POST', path: '/v1/chat/completions', headers: {}, body: '{}' });
     expect(mcp.result).toMatchObject({ ok: false, error: { code: 'not_supported' } });
-    expect(infer.result).toMatchObject({ ok: false, error: { code: 'not_supported' } });
+    expect(infer.result).toMatchObject({ ok: false, error: { code: 'capability_disabled' } });
   },
   TIMEOUT_MS,
 );

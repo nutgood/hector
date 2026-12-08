@@ -13,6 +13,9 @@ export const providers = pgTable(
     baseUrl: text('base_url'),
     apiKeyEnc: bytea('api_key_enc'),
     models: text('models').array().notNull().default(sql`'{}'::text[]`),
+    runnerId: uuid('runner_id')
+      .unique()
+      .references(() => runners.id, { onDelete: 'cascade' }),
     enabled: boolean('enabled').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },

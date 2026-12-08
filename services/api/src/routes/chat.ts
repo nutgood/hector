@@ -20,6 +20,7 @@ import type { Deps } from '../deps';
 import type { AppEnv, AuthContext } from '../http/env';
 import { readJson } from '../http/validate';
 import { defineRoutes } from '../openapi/route-spec';
+import { runnerFetch } from '../runners/runner-fetch';
 import { loadToolSettings } from '../settings/instance';
 import { memoryTools } from '../tools/memory';
 import { createToolExecutor, type ToolDefinition, type TurnToolSetup } from '../tools/registry';
@@ -151,10 +152,16 @@ function usableChain(chain: ModelRef[], configs: Map<string, ProviderRuntimeConf
   });
 }
 
-function modelConfigs(configs: Map<string, ProviderRuntimeConfig>): Map<string, ProviderConfig> {
+function modelConfigs(deps: Deps, configs: Map<string, ProviderRuntimeConfig>): Map<string, ProviderConfig> {
   const models = new Map<string, ProviderConfig>();
   for (const [id, config] of configs) {
-    models.set(id, { id: config.id, kind: config.kind, baseUrl: config.baseUrl, apiKey: config.apiKey });
+    models.set(id, {
+      id: config.id,
+      kind: config.kind,
+      baseUrl: config.baseUrl,
+      apiKey: config.apiKey,
+      ...(config.runnerId === null ? {} : { fetch: runnerFetch(deps, config.runnerId) }),
+    });
   }
   return models;
 }
@@ -453,7 +460,7 @@ async function runTurn(args: RunTurnArgs): Promise<void> {
     const system = await buildSystemPrompt(deps, auth, args.query);
     const result = await runToolLoop({
       chain: args.chain,
-      providers: modelConfigs(args.providers),
+      providers: modelConfigs(deps, args.providers),
       system,
       messages: args.history,
       tools: args.tools.definitions.map((tool) => tool.spec),
@@ -538,7 +545,7 @@ export function chatRoutes(deps: Deps): Hono<AppEnv> {
     const { id: threadId } = IdParam.parse(c.req.param());
     const body = await readJson(c, SendMessageRequest);
     const plan = await planTurn(deps, auth, threadId, body);
-    const providers = await loadProviderConfigs(deps);
+    const providers = await loadProviderConfigs(deps, auth);
     const chain = usableChain(buildChain(plan.threadModel, plan.userChain), providers);
     if (chain.length === 0) {
       throw new HttpError(400, 'bad_request', 'No model configured');
