@@ -6,6 +6,7 @@ export {
   type McpToolInfo,
   type RemoteMcpOptions,
 } from './mcp';
+export { type CompletionProbeResult, probeCompletion } from './providers';
 export { type ProviderErrorInfo, streamChat } from './stream-chat';
 export { runToolLoop, type ToolLoopEvent, type ToolLoopResult, type ToolLoopStopReason } from './tool-loop';
 export type {
