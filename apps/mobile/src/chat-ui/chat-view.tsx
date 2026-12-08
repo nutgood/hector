@@ -1,4 +1,4 @@
-import type { AttachmentInfo, Message, Thread } from '@hector/protocol';
+import type { AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native';
@@ -47,6 +47,7 @@ import { errorText, modelLabel } from './format';
 import { MessageBlock, StreamingBlock } from './message-block';
 import { ModelSheet } from './model-sheet';
 import { NewChat } from './new-chat';
+import { appendStreamEvent } from './tool-parts';
 
 type Pending = PickedFile & { id: string; size?: number };
 
@@ -130,7 +131,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
   const [draftModel, setDraftModel] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<Pending[]>([]);
-  const [streamText, setStreamText] = useState<string | null>(null);
+  const [streamParts, setStreamParts] = useState<MessagePart[] | null>(null);
   const [streamModel, setStreamModel] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [streaming, setStreaming] = useState(false);
@@ -202,16 +203,15 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
       setPending([]);
       setDraft('');
       setMessages((current) => [...current, optimisticUserMessage(content, uploaded)]);
-      setStreamText('');
+      setStreamParts([]);
       setStreamModel(null);
       setSending(false);
       setStreaming(true);
       const threadKey = id;
       await sendMessage(api, threadKey, { content, attachmentIds: uploaded.map((file) => file.id) }, (event) => {
+        setStreamParts((current) => appendStreamEvent(current ?? [], event));
         if (event.type === 'start') {
           setStreamModel(event.model);
-        } else if (event.type === 'delta') {
-          setStreamText((current) => (current ?? '') + event.text);
         } else if (event.type === 'error') {
           setError(event.message);
         }
@@ -241,7 +241,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
     } catch (cause) {
       setError(errorText(cause));
     } finally {
-      setStreamText(null);
+      setStreamParts(null);
     }
   }
 
@@ -303,7 +303,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
 
   const selectedModel = threadId === null ? draftModel : (thread?.model ?? null);
   const modelName = selectedModel === null ? 'Default chain' : modelLabel(selectedModel, models).model;
-  const empty = loaded && messages.length === 0 && streamText === null;
+  const empty = loaded && messages.length === 0 && streamParts === null;
   const gutter = wide ? space.xl : space.lg;
   const column = { width: '100%' as const, maxWidth: layout.readingWidth + gutter * 2, paddingHorizontal: gutter };
 
@@ -366,7 +366,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
           {messages.map((message) => (
             <MessageBlock key={message.id} message={message} models={models} animate={message.id === 'pending-user'} />
           ))}
-          {streamText !== null ? <StreamingBlock text={streamText} model={streamModel} models={models} /> : null}
+          {streamParts !== null ? <StreamingBlock parts={streamParts} model={streamModel} models={models} /> : null}
         </View>
       </ScrollView>
       {error !== null ? (

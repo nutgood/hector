@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Settings, SquarePen } from 'lucide-react-native';
+import { BookText, Settings, SquarePen } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, EmptyState, IconButton, Screen, useTheme, Wordmark } from '../ui';
 import { useAppData } from './app-data';
@@ -18,6 +18,7 @@ export function ThreadListScreen() {
       right={
         <View style={styles.actions}>
           <IconButton icon={SquarePen} accessibilityLabel="New chat" onPress={newChat} />
+          <IconButton icon={BookText} accessibilityLabel="Memory" onPress={() => router.push('/memory')} />
           <IconButton icon={Settings} accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
         </View>
       }

@@ -1,4 +1,4 @@
-import type { Message, Model } from '@hector/protocol';
+import type { Message, MessagePart, Model } from '@hector/protocol';
 import { Paperclip, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
@@ -6,6 +6,59 @@ import { Badge, Ellipsis, Pressable, Text, useTheme } from '../ui';
 import { animatedViewStyle } from '../ui/pressable';
 import { clockTime, fileSize, modelLabel } from './format';
 import { Markdown } from './markdown';
+import { awaitingNextStep, type Segment, segmentsOf } from './tool-parts';
+import { ToolGroup } from './tool-row';
+
+type ToolSegment = Extract<Segment, { kind: 'tool' }>;
+type Block = { kind: 'text'; key: string; text: string } | { kind: 'tools'; key: string; segments: ToolSegment[] };
+
+function blocksOf(segments: Segment[]): Block[] {
+  const blocks: Block[] = [];
+  for (const segment of segments) {
+    const last = blocks.at(-1);
+    if (segment.kind === 'text') {
+      blocks.push(segment);
+    } else if (last?.kind === 'tools') {
+      last.segments.push(segment);
+    } else {
+      blocks.push({ kind: 'tools', key: segment.key, segments: [segment] });
+    }
+  }
+  return blocks;
+}
+
+interface AssistantBodyProps {
+  parts: MessagePart[];
+  streaming: boolean;
+}
+
+function AssistantBody({ parts, streaming }: AssistantBodyProps) {
+  const { c, space } = useTheme();
+  const blocks = blocksOf(segmentsOf(parts));
+  const lastPart = parts.at(-1);
+  const awaitingStep = streaming && awaitingNextStep(parts);
+  return (
+    <View style={{ gap: space.lg }}>
+      {blocks.map((block, index) =>
+        block.kind === 'text' ? (
+          <Markdown
+            key={block.key}
+            value={block.text}
+            streaming={streaming && index === blocks.length - 1 && lastPart?.type === 'text'}
+          />
+        ) : (
+          <ToolGroup key={block.key} segments={block.segments} pending={streaming} />
+        ),
+      )}
+      {awaitingStep ? (
+        <Text variant="meta" tone="ink3">
+          working
+          <Ellipsis variant="meta" color={c.ink3} />
+        </Text>
+      ) : null}
+    </View>
+  );
+}
 
 export function FadeIn({ children, animate }: { children: ReactNode; animate: boolean }) {
   const opacity = useRef(new Animated.Value(animate ? 0 : 1)).current;
@@ -121,7 +174,11 @@ export function MessageBlock({ message, models, animate = false }: MessageBlockP
           {failed ? <Badge label="error" tone="danger" /> : null}
           {cancelled ? <Badge label="cancelled" /> : null}
         </View>
-        {message.content.length > 0 ? <Markdown value={message.content} /> : null}
+        {message.parts.some((part) => part.type !== 'text') ? (
+          <AssistantBody parts={message.parts} streaming={false} />
+        ) : message.content.length > 0 ? (
+          <Markdown value={message.content} />
+        ) : null}
         {failed && message.error !== null ? (
           <Text variant="meta" tone="danger">
             {message.error}
@@ -133,14 +190,14 @@ export function MessageBlock({ message, models, animate = false }: MessageBlockP
 }
 
 export interface StreamingBlockProps {
-  text: string;
+  parts: MessagePart[];
   model: string | null;
   models: Model[];
 }
 
-export function StreamingBlock({ text, model, models }: StreamingBlockProps) {
+export function StreamingBlock({ parts, model, models }: StreamingBlockProps) {
   const { space } = useTheme();
-  const waiting = text.length === 0;
+  const waiting = parts.length === 0;
   const meta = assistantMeta(model, models);
   return (
     <FadeIn animate>
@@ -152,7 +209,7 @@ export function StreamingBlock({ text, model, models }: StreamingBlockProps) {
           {waiting ? ' · thinking' : ` · ${meta.length > 0 ? meta.join(' · ') : 'writing'}`}
           {waiting ? <Ellipsis variant="meta" /> : null}
         </Text>
-        {waiting ? null : <Markdown value={text} streaming />}
+        {waiting ? null : <AssistantBody parts={parts} streaming />}
       </View>
     </FadeIn>
   );

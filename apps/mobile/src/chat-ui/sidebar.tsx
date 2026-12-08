@@ -1,7 +1,7 @@
 import { usePathname, useRouter } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Avatar, Button, IconButton, Rule, Text, useTheme, Wordmark } from '../ui';
+import { Avatar, Button, IconButton, Index, IndexRow, Rule, Text, useTheme, Wordmark } from '../ui';
 import { useAppData } from './app-data';
 import { ThreadIndex } from './thread-index';
 
@@ -32,6 +32,17 @@ export function Sidebar() {
       <View style={{ paddingHorizontal: inset, paddingTop: space.xl, paddingBottom: space.xl, gap: space.xl }}>
         <Wordmark size={28} />
         <Button label="New chat" variant="secondary" arrow fill onPress={() => router.navigate('/threads')} />
+      </View>
+      <View style={{ paddingBottom: space.xl }}>
+        <Index inset={inset}>
+          <IndexRow
+            title="Memory"
+            meta="→"
+            dense
+            selected={pathname.startsWith('/memory')}
+            onPress={() => router.navigate('/memory')}
+          />
+        </Index>
       </View>
       <ScrollView style={styles.flex} contentContainerStyle={{ paddingBottom: space.xl }}>
         {threadsLoaded && threads.length === 0 ? (

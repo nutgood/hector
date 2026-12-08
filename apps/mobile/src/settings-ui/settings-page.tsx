@@ -10,10 +10,22 @@ export interface SettingsPageProps {
   lede?: string;
   action?: ReactNode;
   backLabel?: string;
+  onBack?: () => void;
+  eyebrow?: ReactNode;
+  headerRight?: ReactNode;
   children: ReactNode;
 }
 
-export function SettingsPage({ title, lede, action, backLabel, children }: SettingsPageProps) {
+export function SettingsPage({
+  title,
+  lede,
+  action,
+  backLabel,
+  onBack,
+  eyebrow,
+  headerRight,
+  children,
+}: SettingsPageProps) {
   const { c, space } = useTheme();
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
@@ -24,6 +36,8 @@ export function SettingsPage({ title, lede, action, backLabel, children }: Setti
       {wide ? null : (
         <ScreenHeader
           back
+          onBack={onBack}
+          right={headerRight}
           left={
             <Text variant="mono" tone="ink3" style={styles.flex}>
               {backLabel ?? ''}
@@ -42,6 +56,7 @@ export function SettingsPage({ title, lede, action, backLabel, children }: Setti
       >
         <View style={{ width: '100%', maxWidth: COLUMN_WIDTH, alignSelf: 'center' }}>
           <View style={{ gap: space.md, marginBottom: space.xxxl }}>
+            {eyebrow}
             <Text variant={wide ? 'display' : 'title'} accessibilityRole="header">
               {title}
             </Text>

@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import type { Model, Thread } from '@hector/protocol';
 import { ApiError } from '../api';
 import {
+  dateTime,
   errorText,
   fileSize,
   greeting,
   groupThreads,
   modelLabel,
   ordinal,
+  relativeAge,
   type ThreadGroupKey,
   threadGroup,
   threadTime,
@@ -104,4 +106,21 @@ test('errorText puts the message before the code', () => {
 
 test('ordinal pads to two digits', () => {
   expect([ordinal(0), ordinal(9)]).toEqual(['01', '10']);
+});
+
+describe('relativeAge', () => {
+  const cases: Record<string, [string, string]> = {
+    'under a minute': [new Date(2026, 11, 8, 19, 29, 31).toISOString(), 'now'],
+    minutes: [at(8, 19, 12), '18m'],
+    hours: [at(8, 17, 2), '2h'],
+    days: [at(5, 18, 0), '3d'],
+    'over a week shows the date': [at(1), 'Dec 1'],
+  };
+  for (const [name, [iso, expected]] of Object.entries(cases)) {
+    test(name, () => expect(relativeAge(iso, now)).toBe(expected));
+  }
+});
+
+test('dateTime shows the month, day and clock', () => {
+  expect(dateTime(at(8, 14, 2))).toBe('Dec 8 14:02');
 });
