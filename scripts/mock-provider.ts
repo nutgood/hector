@@ -1,6 +1,8 @@
 const DELTAS = ['Hello', ' from', ' the mock'];
 const USAGE = { input: 5, output: 3 };
 const DELAY_MS = 5;
+const SHELL_MODEL = 'mock-shell';
+const SHELL_COMMAND = 'echo hi && id -u';
 
 const port = Number(process.env.PORT ?? '8080');
 
@@ -14,6 +16,8 @@ const server = Bun.serve({
     }
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const model = typeof body.model === 'string' ? body.model : 'mock-1';
+    const messages = Array.isArray(body.messages) ? (body.messages as { role?: unknown }[]) : [];
+    const lastRole = messages.at(-1)?.role;
     const frame = (delta: unknown, finishReason: string | null = null): string =>
       `data: ${JSON.stringify({
         id: `chatcmpl-${model}`,
@@ -41,11 +45,20 @@ const server = Bun.serve({
           controller.enqueue(new TextEncoder().encode(text));
         };
         send(frame({ role: 'assistant', content: '' }));
-        for (const delta of DELTAS) {
-          await Bun.sleep(DELAY_MS);
-          send(frame({ content: delta }));
+        if (model === SHELL_MODEL && lastRole !== 'tool') {
+          const call = { index: 0, id: 'call-shell', type: 'function' };
+          send(frame({ tool_calls: [{ ...call, function: { name: 'shell_run', arguments: '' } }] }));
+          send(
+            frame({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify({ command: SHELL_COMMAND }) } }] }),
+          );
+          send(frame({}, 'tool_calls'));
+        } else {
+          for (const delta of model === SHELL_MODEL ? ['shell ran'] : DELTAS) {
+            await Bun.sleep(DELAY_MS);
+            send(frame({ content: delta }));
+          }
+          send(frame({}, 'stop'));
         }
-        send(frame({}, 'stop'));
         send(usageFrame());
         send('data: [DONE]\n\n');
         controller.close();

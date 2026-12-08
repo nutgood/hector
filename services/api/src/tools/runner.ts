@@ -14,6 +14,8 @@ export const RUNNER_OUTPUT_CAP_BYTES = 256 * 1024;
 const TRUNCATED_MARKER = '\n[output truncated]';
 
 export interface UsableRunner extends ApprovalRunner {
+  ownerId: string;
+  threadId: string | null;
   capabilities: string[];
   allowedDirs: string[];
   mcpTools: RunnerMcpServer[];
@@ -42,6 +44,8 @@ export async function findUsableRunner(deps: Deps, auth: AuthContext, runnerId: 
     tx
       .select({
         id: runners.id,
+        ownerId: runners.ownerId,
+        threadId: runners.threadId,
         name: runners.name,
         kind: runners.kind,
         capabilities: runners.capabilities,
@@ -93,14 +97,36 @@ function createCapture() {
   };
 }
 
+function isUnavailable(error: unknown): boolean {
+  return error instanceof BrokerError && error.code === 'runner_unavailable';
+}
+
+async function startSandbox(ctx: ToolContext, runner: UsableRunner): Promise<boolean> {
+  const sandbox = ctx.deps.sandbox;
+  if (runner.kind !== 'sandbox' || sandbox === undefined) return false;
+  try {
+    await sandbox.ensureRunning(runner.id, ctx.signal);
+    return true;
+  } catch (error) {
+    ctx.deps.logger.warn({ err: error, runnerId: runner.id }, 'sandbox did not start');
+    return false;
+  }
+}
+
 async function callRunner(
   ctx: ToolContext,
-  runnerId: string,
+  runner: UsableRunner,
   request: BrokerRequest,
   opts: RpcOptions = {},
 ): Promise<RunnerResult | ToolResult> {
+  const rpc = () => ctx.deps.broker.rpc(runner.id, request, { ...opts, signal: ctx.signal });
   try {
-    return await ctx.deps.broker.rpc(runnerId, request, { ...opts, signal: ctx.signal });
+    try {
+      return await rpc();
+    } catch (error) {
+      if (!isUnavailable(error) || !(await startSandbox(ctx, runner))) throw error;
+      return await rpc();
+    }
   } catch (error) {
     if (error instanceof BrokerError) return toolError(error.code);
     throw error;
@@ -133,7 +159,7 @@ function shellTool(runner: UsableRunner, base: string | null): ToolDefinition {
       const capture = createCapture();
       const result = await callRunner(
         ctx,
-        runner.id,
+        runner,
         { type: 'exec', command, cwd: workdir, timeoutMs: (timeoutSec ?? 120) * 1000 },
         {
           onChunk: (chunk) => {
@@ -163,7 +189,7 @@ async function runFs(
 ): Promise<ToolResult> {
   const path = resolvePath(base, rawPath);
   if (path === null) return toolError('Relative path without a thread directory: pass an absolute path');
-  const result = await callRunner(ctx, runner.id, build(path));
+  const result = await callRunner(ctx, runner, build(path));
   return isToolResult(result) ? result : runnerOutput(result);
 }
 

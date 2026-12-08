@@ -16,9 +16,12 @@ import { sweepInterruptedTurns } from './chat/sweep';
 import { runAdminCommand } from './cli/admin';
 import type { Deps } from './deps';
 import { createReadiness } from './http/readiness';
+import { createInClusterK8sClient } from './k8s/client';
 import { sweepEmbeddings } from './memory/embed-sweep';
 import { startBroker } from './runners/broker';
 import { createBrokerClient } from './runners/broker-client';
+import { createSandboxReaper, REAP_INTERVAL_MS } from './runners/reaper';
+import { createSandboxManager } from './runners/sandbox';
 import { createWsRuntime, startServer } from './server';
 import { createWsHub } from './ws/hub';
 
@@ -61,6 +64,19 @@ async function serve(config: Config): Promise<void> {
     broker,
     wsHub: hub,
   };
+  if (config.sandbox.enabled && config.sandbox.image !== undefined) {
+    deps.sandbox = createSandboxManager({
+      db: pools.auth,
+      k8s: createInClusterK8sClient(),
+      broker,
+      clock: systemClock,
+      logger,
+      namespace: config.sandbox.namespace,
+      image: config.sandbox.image,
+      storageClass: config.sandbox.storageClass,
+      serverUrl: config.brokerUrl,
+    });
+  }
   const ws = createWsRuntime({ hub });
   const app = createApp(deps, {
     peerAddress: (c) => getConnInfo(c).remote.address ?? '',
@@ -108,14 +124,34 @@ async function runBroker(config: Config): Promise<void> {
   }
   const logger = createLogger(config);
   const { db, close } = createDb(authUrl, config.dbPoolMax);
-  const broker = startBroker({ db, clock: systemClock, logger, internalToken, port: config.brokerPort });
+  const reaper = config.sandbox.enabled
+    ? createSandboxReaper({
+        db,
+        k8s: createInClusterK8sClient(),
+        clock: systemClock,
+        logger,
+        namespace: config.sandbox.namespace,
+      })
+    : undefined;
+  const broker = startBroker({
+    db,
+    clock: systemClock,
+    logger,
+    internalToken,
+    port: config.brokerPort,
+    onRpc: reaper?.noteActivity,
+  });
   logger.info({ port: broker.port }, 'broker listening');
+  const reapTimer = setInterval(() => {
+    void reaper?.sweep().catch((err: unknown) => logger.error({ err }, 'sandbox reaper failed'));
+  }, REAP_INTERVAL_MS);
   let closing = false;
   const shutdown = (): void => {
     if (closing) {
       return;
     }
     closing = true;
+    clearInterval(reapTimer);
     void (async () => {
       logger.info('broker shutting down');
       await broker.stop();

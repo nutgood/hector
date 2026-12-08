@@ -1,4 +1,4 @@
-import { and, type Db, eq, gt, isNull, providers, runnerPairings, runners } from '@hector/db';
+import { and, type Db, eq, gt, inArray, isNull, providers, runnerPairings, runners } from '@hector/db';
 import type { RunnerMcpServer } from '@hector/protocol';
 import { generateRunnerUserCode, generateToken, hashToken, normalizeRunnerUserCode } from '../auth/tokens';
 
@@ -175,4 +175,72 @@ export async function isRunnerActive(db: Db, runnerId: string): Promise<boolean>
     .where(and(eq(runners.id, runnerId), isNull(runners.revokedAt)))
     .limit(1);
   return rows.length > 0;
+}
+
+export const SANDBOX_CAPABILITIES = ['shell', 'fs'];
+export const SANDBOX_WORKSPACE = '/workspace';
+
+export async function findThreadSandbox(db: Db, input: { ownerId: string; threadId: string }): Promise<string | null> {
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(
+      and(
+        eq(runners.ownerId, input.ownerId),
+        eq(runners.threadId, input.threadId),
+        eq(runners.kind, 'sandbox'),
+        isNull(runners.revokedAt),
+      ),
+    )
+    .limit(1);
+  return rows[0]?.id ?? null;
+}
+
+export async function createSandboxRunner(
+  db: Db,
+  input: { ownerId: string; threadId: string; token: string; now: Date },
+): Promise<string> {
+  const rows = await db
+    .insert(runners)
+    .values({
+      ownerId: input.ownerId,
+      threadId: input.threadId,
+      name: 'sandbox',
+      kind: 'sandbox',
+      platform: 'linux',
+      capabilities: SANDBOX_CAPABILITIES,
+      allowedDirs: [SANDBOX_WORKSPACE],
+      tokenHash: hashToken(input.token),
+      createdAt: input.now,
+    })
+    .returning({ id: runners.id });
+  const row = rows[0];
+  if (row === undefined) throw new Error('sandbox runner insert returned no row');
+  return row.id;
+}
+
+export async function rotateSandboxToken(db: Db, runnerId: string, token: string): Promise<boolean> {
+  const rows = await db
+    .update(runners)
+    .set({ tokenHash: hashToken(token) })
+    .where(and(eq(runners.id, runnerId), eq(runners.kind, 'sandbox'), isNull(runners.revokedAt)))
+    .returning({ id: runners.id });
+  return rows.length > 0;
+}
+
+export async function deleteThreadSandboxes(db: Db, input: { ownerId: string; threadId: string }): Promise<string[]> {
+  const rows = await db
+    .delete(runners)
+    .where(and(eq(runners.ownerId, input.ownerId), eq(runners.threadId, input.threadId), eq(runners.kind, 'sandbox')))
+    .returning({ id: runners.id });
+  return rows.map((row) => row.id);
+}
+
+export async function activeSandboxRunners(db: Db, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(and(inArray(runners.id, ids), eq(runners.kind, 'sandbox'), isNull(runners.revokedAt)));
+  return new Set(rows.map((row) => row.id));
 }

@@ -38,9 +38,15 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "hector.selectorLabels" . | nindent 14 }}
+        {{- if .Values.sandbox.enabled }}
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.sandboxNamespace }}
+              kubernetes.io/metadata.name: {{ .Values.sandbox.namespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: hector
+              app.kubernetes.io/component: sandbox
+        {{- end }}
       ports:
         - protocol: TCP
           port: 8081

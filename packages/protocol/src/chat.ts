@@ -181,7 +181,10 @@ export type CreateThreadRequest = z.infer<typeof CreateThreadRequest>;
 export const UpdateThreadRequest = z.strictObject({
   title: ThreadTitle.optional(),
   model: ModelId.nullable().optional(),
-  runnerId: z.uuid().nullable().optional(),
+  runnerId: z
+    .union([z.uuid(), z.literal('sandbox')])
+    .nullable()
+    .optional(),
   cwd: AbsolutePath.nullable().optional(),
 });
 export type UpdateThreadRequest = z.infer<typeof UpdateThreadRequest>;

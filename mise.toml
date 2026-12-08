@@ -103,6 +103,7 @@ helm lint deploy/helm/hector --set publicUrl=https://hector.example.com
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com | kubeconform -strict -summary -ignore-missing-schemas
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set postgres.mode=external --set postgres.external.existingSecret=db | kubeconform -strict -summary -ignore-missing-schemas
 helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set gateway.enabled=true --set 'gateway.parentRefs[0].name=gw' | kubeconform -strict -summary -ignore-missing-schemas
+helm template t deploy/helm/hector --set publicUrl=https://hector.example.com --set sandbox.enabled=true --set sandbox.createNamespace=true | kubeconform -strict -summary -ignore-missing-schemas
 '''
 
 [tasks.build]
@@ -119,6 +120,9 @@ done
 
 [tasks."image:build"]
 run = "docker build -t hector-server:dev ."
+
+[tasks."image:build:sandbox"]
+run = "docker build --target hector-sandbox -t hector-sandbox:dev ."
 
 [tasks."image:smoke"]
 shell = "bash -c"

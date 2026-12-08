@@ -46,6 +46,7 @@ test('minimal production config applies every default', () => {
     internalToken: undefined,
     brokerUrl: undefined,
     brokerPort: 8081,
+    sandbox: { enabled: false, namespace: 'hector-sandbox', image: undefined, storageClass: undefined },
   });
 });
 
@@ -73,6 +74,10 @@ test('every value can be overridden', () => {
     HECTOR_INTERNAL_TOKEN: internalToken,
     HECTOR_BROKER_URL: 'http://hector-broker:8081/',
     HECTOR_BROKER_PORT: '9091',
+    HECTOR_SANDBOX_ENABLED: 'true',
+    HECTOR_SANDBOX_NAMESPACE: 'sandboxes',
+    HECTOR_SANDBOX_IMAGE: 'hector-sandbox:dev',
+    HECTOR_SANDBOX_STORAGE_CLASS: 'fast',
   });
   expect(config).toEqual({
     env: 'development',
@@ -102,6 +107,7 @@ test('every value can be overridden', () => {
     internalToken,
     brokerUrl: 'http://hector-broker:8081',
     brokerPort: 9091,
+    sandbox: { enabled: true, namespace: 'sandboxes', image: 'hector-sandbox:dev', storageClass: 'fast' },
   });
 });
 
@@ -115,6 +121,9 @@ const invalidCases: [string, Record<string, string>, string][] = [
   ['HECTOR_PUBLIC_URL not a url', { HECTOR_PUBLIC_URL: 'example.com' }, 'HECTOR_PUBLIC_URL'],
   ['HECTOR_PUBLIC_URL wrong scheme', { HECTOR_PUBLIC_URL: 'ftp://example.com' }, 'HECTOR_PUBLIC_URL'],
   ['HECTOR_PUBLIC_URL http in production', { HECTOR_PUBLIC_URL: 'http://example.com' }, 'HECTOR_PUBLIC_URL'],
+  ['HECTOR_SANDBOX_ENABLED invalid', { ...minimal, HECTOR_SANDBOX_ENABLED: 'yes' }, 'HECTOR_SANDBOX_ENABLED'],
+  ['HECTOR_SANDBOX_IMAGE missing', { ...minimal, HECTOR_SANDBOX_ENABLED: 'true' }, 'HECTOR_SANDBOX_IMAGE'],
+  ['HECTOR_SANDBOX_NAMESPACE invalid', { ...minimal, HECTOR_SANDBOX_NAMESPACE: 'Bad_NS' }, 'HECTOR_SANDBOX_NAMESPACE'],
   ['HECTOR_MAX_TOOL_STEPS zero', { ...minimal, HECTOR_MAX_TOOL_STEPS: '0' }, 'HECTOR_MAX_TOOL_STEPS'],
   ['HECTOR_MAX_TOOL_STEPS too big', { ...minimal, HECTOR_MAX_TOOL_STEPS: '201' }, 'HECTOR_MAX_TOOL_STEPS'],
   ['HECTOR_MAX_TOOL_STEPS float', { ...minimal, HECTOR_MAX_TOOL_STEPS: '1.5' }, 'HECTOR_MAX_TOOL_STEPS'],

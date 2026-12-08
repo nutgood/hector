@@ -45,6 +45,30 @@ app.kubernetes.io/component: api
 {{- end -}}
 {{- end -}}
 
+{{- define "hector.sandboxImage" -}}
+{{- $image := .Values.sandbox.image -}}
+{{- if $image.digest -}}
+{{- printf "%s@%s" $image.repository $image.digest -}}
+{{- else -}}
+{{- printf "%s:%s" $image.repository (default .Chart.AppVersion $image.tag) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "hector.sandboxEnv" -}}
+- name: HECTOR_SANDBOX_ENABLED
+  value: {{ .Values.sandbox.enabled | quote }}
+{{- if .Values.sandbox.enabled }}
+- name: HECTOR_SANDBOX_NAMESPACE
+  value: {{ .Values.sandbox.namespace | quote }}
+- name: HECTOR_SANDBOX_IMAGE
+  value: {{ include "hector.sandboxImage" . | quote }}
+{{- with .Values.sandbox.storageClass }}
+- name: HECTOR_SANDBOX_STORAGE_CLASS
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
 {{- define "hector.publicHost" -}}
 {{- regexReplaceAll `^[a-zA-Z][a-zA-Z0-9+.-]*://(\[[0-9a-fA-F:]+\]|[^:/]+)(:[0-9]+)?$` .Values.publicUrl "${1}" -}}
 {{- end -}}
@@ -109,13 +133,16 @@ app.kubernetes.io/component: api
 {{- include "hector.commonEnv" . }}
 {{ include "hector.internalTokenEnv" . }}
 {{- include "hector.authDbEnv" . }}
+{{ include "hector.sandboxEnv" . }}
 {{- end -}}
 
 {{- define "hector.apiEnv" -}}
 {{- include "hector.commonEnv" . }}
 {{ include "hector.internalTokenEnv" . }}
+# fully qualified so sandbox pods in another namespace can use the same URL
 - name: HECTOR_BROKER_URL
-  value: "http://{{ include "hector.fullname" . }}-broker:8081"
+  value: "http://{{ include "hector.fullname" . }}-broker.{{ .Release.Namespace }}.svc:8081"
+{{ include "hector.sandboxEnv" . }}
 - name: HECTOR_SECRET_KEY
   valueFrom:
     secretKeyRef:

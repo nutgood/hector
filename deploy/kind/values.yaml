@@ -20,3 +20,9 @@ networkPolicy:
     matchLabels:
       kubernetes.io/metadata.name: traefik
   cnpgOperatorNamespace: cnpg-system
+sandbox:
+  enabled: true
+  createNamespace: true
+  image:
+    repository: hector-sandbox
+    tag: dev

@@ -30,6 +30,14 @@ export interface Config {
   internalToken: string | undefined;
   brokerUrl: string | undefined;
   brokerPort: number;
+  sandbox: SandboxConfig;
+}
+
+export interface SandboxConfig {
+  enabled: boolean;
+  namespace: string;
+  image: string | undefined;
+  storageClass: string | undefined;
 }
 
 export type Command = 'serve' | 'migrate' | 'admin' | 'broker';
@@ -134,6 +142,13 @@ const envSchema = z
     HECTOR_INTERNAL_TOKEN: z.string().min(32, { error: 'must be at least 32 characters' }).optional(),
     HECTOR_BROKER_URL: z.string().refine(isBareOrigin, { error: originIssue }).optional(),
     HECTOR_BROKER_PORT: integerVar(1, 65535, '8081'),
+    HECTOR_SANDBOX_ENABLED: z.enum(['true', 'false'], { error: 'must be true or false' }).default('false'),
+    HECTOR_SANDBOX_NAMESPACE: z
+      .string()
+      .regex(/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/, { error: 'must be a Kubernetes namespace name' })
+      .default('hector-sandbox'),
+    HECTOR_SANDBOX_IMAGE: z.string().optional(),
+    HECTOR_SANDBOX_STORAGE_CLASS: z.string().optional(),
     HECTOR_SECRET_KEY: z
       .string()
       .refine(
@@ -152,6 +167,13 @@ const envSchema = z
         code: 'custom',
         message: 'must use https when HECTOR_ENV is production',
         path: ['HECTOR_PUBLIC_URL'],
+      });
+    }
+    if (data.HECTOR_SANDBOX_ENABLED === 'true' && data.HECTOR_SANDBOX_IMAGE === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'is required when HECTOR_SANDBOX_ENABLED is true',
+        path: ['HECTOR_SANDBOX_IMAGE'],
       });
     }
   });
@@ -204,6 +226,12 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     internalToken: raw.HECTOR_INTERNAL_TOKEN,
     brokerUrl: raw.HECTOR_BROKER_URL === undefined ? undefined : new URL(raw.HECTOR_BROKER_URL).origin,
     brokerPort: Number(raw.HECTOR_BROKER_PORT),
+    sandbox: {
+      enabled: raw.HECTOR_SANDBOX_ENABLED === 'true',
+      namespace: raw.HECTOR_SANDBOX_NAMESPACE,
+      image: raw.HECTOR_SANDBOX_IMAGE,
+      storageClass: raw.HECTOR_SANDBOX_STORAGE_CLASS,
+    },
   };
 }
 

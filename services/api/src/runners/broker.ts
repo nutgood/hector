@@ -28,6 +28,7 @@ export interface BrokerOptions {
   pongTimeoutMs?: number;
   lastSeenIntervalMs?: number;
   rpcTimeoutMarginMs?: number;
+  onRpc?: (runnerId: string) => void;
 }
 
 export interface RunningBroker {
@@ -199,6 +200,7 @@ export function startBroker(opts: BrokerOptions): RunningBroker {
       conn.socket.close(CLOSE_REVOKED, 'revoked');
       return failure(403, 'runner_revoked', 'Runner is revoked');
     }
+    opts.onRpc?.(runnerId);
     const encoder = new TextEncoder();
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     let open = true;

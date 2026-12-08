@@ -1,0 +1,97 @@
+{{- if .Values.sandbox.enabled }}
+{{- $ns := .Values.sandbox.namespace }}
+{{- if .Values.sandbox.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: restricted
+---
+{{- end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "hector.fullname" . }}-sandbox
+  namespace: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "persistentvolumeclaims", "secrets"]
+    verbs: ["create", "get", "list", "delete", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "hector.fullname" . }}-sandbox
+  namespace: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "hector.fullname" . }}-sandbox
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "hector.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "hector.fullname" . }}-sandbox-reaper
+  namespace: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "hector.fullname" . }}-sandbox
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "hector.fullname" . }}-broker
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hector.fullname" . }}-sandbox
+  namespace: {{ $ns }}
+  labels:
+    {{- include "hector.commonLabels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml .Values.sandbox.blockedCidrs | nindent 14 }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "hector.brokerSelectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8081
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+{{- end }}

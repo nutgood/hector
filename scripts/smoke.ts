@@ -16,6 +16,7 @@ import {
   ProviderResponse,
   page,
   RefreshResponse,
+  RunnerList,
   StreamEvent,
   ThreadDetail,
   ThreadResponse,
@@ -153,6 +154,33 @@ function asRecord(value: unknown): Record<string, unknown> {
     fail(`expected a JSON object, got ${JSON.stringify(value)}`);
   }
   return value as Record<string, unknown>;
+}
+
+function kubectl(args: string[]): { code: number; stdout: string; stderr: string } {
+  const proc = Bun.spawnSync({
+    cmd: ['kubectl', '--context', 'kind-hector', '--request-timeout=60s', ...args],
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return { code: proc.exitCode ?? -1, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
+}
+
+function sandboxCurl(pod: string, curlArgs: string): number {
+  const result = kubectl([
+    '-n',
+    SANDBOX_NAMESPACE,
+    'exec',
+    pod,
+    '--',
+    'bash',
+    '-c',
+    `curl -s -o /dev/null --connect-timeout 3 --max-time 5 ${curlArgs}; echo "curl-exit=$?"`,
+  ]);
+  const match = /curl-exit=(\d+)/.exec(result.stdout);
+  if (match?.[1] === undefined) {
+    fail(`kubectl exec into ${pod} failed (${result.code}): ${result.stderr.trim()} ${result.stdout.trim()}`);
+  }
+  return Number(match[1]);
 }
 
 function cliInviteToken(): string {
@@ -348,6 +376,8 @@ function cookiePair(setCookie: string): string {
 
 const MOCK_PROVIDER_NAME = 'Mock';
 const MOCK_BASE_URL = 'http://mock-provider.hector.svc/v1';
+const SANDBOX_NAMESPACE = 'hector-sandbox';
+const CURL_CONNECT_FAILURES = new Set([7, 28]);
 const HTML_CSP =
   "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
 
@@ -784,6 +814,117 @@ async function runAll(): Promise<void> {
     }
     if (!/<html/i.test(reply.text)) {
       fail('GET / body does not contain an <html> element');
+    }
+  });
+
+  await step(15, 'a sandbox thread runs shell_run in an isolated pod', async () => {
+    const providersPath = '/api/v1/admin/providers';
+    const listed = await api('GET', providersPath, { bearer: adminAccess });
+    expectStatus(listed, 'GET', providersPath, 200);
+    const provider = parseBody(`GET ${providersPath}`, listed, ProviderList).items.find(
+      (item) => item.name === MOCK_PROVIDER_NAME,
+    );
+    if (provider === undefined) {
+      fail('the mock provider is missing');
+    }
+    if (!provider.models.includes('mock-shell')) {
+      const patched = await api('PATCH', `${providersPath}/${provider.id}`, {
+        bearer: adminAccess,
+        body: { models: [...provider.models, 'mock-shell'] },
+      });
+      expectStatus(patched, 'PATCH', `${providersPath}/${provider.id}`, 200);
+    }
+
+    const threadsPath = '/api/v1/threads';
+    const created = await api('POST', threadsPath, { bearer: adminAccess, body: {} });
+    expectStatus(created, 'POST', threadsPath, 201);
+    const threadId = parseBody(`POST ${threadsPath}`, created, ThreadResponse).thread.id;
+    const threadPath = `${threadsPath}/${threadId}`;
+    const bound = await api('PATCH', threadPath, {
+      bearer: adminAccess,
+      body: { runnerId: 'sandbox', model: `${provider.id}/mock-shell` },
+    });
+    expectStatus(bound, 'PATCH', threadPath, 200);
+    const runnerId = requireString(
+      parseBody(`PATCH ${threadPath}`, bound, ThreadResponse).thread.runnerId ?? undefined,
+      'sandbox runner id',
+    );
+    const pod = `sandbox-${runnerId}`;
+
+    const deadline = Date.now() + 180_000;
+    for (;;) {
+      const reply = await api('GET', '/api/v1/runners', { bearer: adminAccess });
+      expectStatus(reply, 'GET', '/api/v1/runners', 200);
+      const runner = parseBody('GET /api/v1/runners', reply, RunnerList).items.find((item) => item.id === runnerId);
+      if (runner?.kind !== 'sandbox') {
+        fail(`runner ${runnerId} is not listed as a sandbox: ${reply.text}`);
+      }
+      if (runner.online) {
+        break;
+      }
+      if (Date.now() > deadline) {
+        const described = kubectl(['-n', SANDBOX_NAMESPACE, 'describe', 'pod', pod]);
+        fail(`sandbox runner never came online:\n${described.stdout}${described.stderr}`);
+      }
+      await Bun.sleep(1000);
+    }
+
+    const events = await streamChatTurn(adminAccess, threadId, 'run the shell');
+    const types = events.map((event) => event.type);
+    if (types.includes('approval-request')) {
+      fail(`a sandbox shell_run asked for approval: ${JSON.stringify(types)}`);
+    }
+    const result = events.find((event) => event.type === 'tool-result');
+    if (result === undefined || result.type !== 'tool-result') {
+      fail(`the sandbox turn produced no tool-result: ${JSON.stringify(events)}`);
+    }
+    const stdout = String(asRecord(result.output).stdout ?? '');
+    if (!/^hi$/m.test(stdout) || !/^10001$/m.test(stdout)) {
+      fail(`shell_run stdout is ${JSON.stringify(stdout)}, expected hi and 10001`);
+    }
+    console.log(`  sandbox shell_run stdout: ${JSON.stringify(stdout)}`);
+
+    const apiServer = sandboxCurl(pod, '-k https://kubernetes.default.svc/version');
+    if (!CURL_CONNECT_FAILURES.has(apiServer)) {
+      fail(`the Kubernetes API is reachable from the sandbox (curl exit ${apiServer})`);
+    }
+    const postgres = sandboxCurl(pod, 'http://hector-db-rw.hector.svc:5432/');
+    if (!CURL_CONNECT_FAILURES.has(postgres)) {
+      fail(`Postgres is reachable from the sandbox (curl exit ${postgres})`);
+    }
+    const broker = sandboxCurl(pod, '-f http://hector-broker.hector.svc:8081/healthz');
+    if (broker !== 0) {
+      fail(`the broker is not reachable from the sandbox (curl exit ${broker})`);
+    }
+    console.log(
+      `  sandbox network: kubernetes api curl-exit=${apiServer}, postgres curl-exit=${postgres}, broker curl-exit=${broker}`,
+    );
+
+    const deleted = await api('DELETE', threadPath, { bearer: adminAccess });
+    expectStatus(deleted, 'DELETE', threadPath, 204);
+    const goneBy = Date.now() + 60_000;
+    for (;;) {
+      const left = kubectl([
+        '-n',
+        SANDBOX_NAMESPACE,
+        'get',
+        'pod,pvc,secret',
+        '-l',
+        `hector.io/runner-id=${runnerId}`,
+        '-o',
+        'name',
+      ]);
+      if (left.code !== 0) {
+        fail(`kubectl get failed: ${left.stderr.trim()}`);
+      }
+      const remaining = left.stdout.split('\n').filter((line) => line.trim() !== '');
+      if (remaining.length === 0) {
+        break;
+      }
+      if (Date.now() > goneBy) {
+        fail(`sandbox resources survived the thread deletion: ${remaining.join(', ')}`);
+      }
+      await Bun.sleep(1000);
     }
   });
 }

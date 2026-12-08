@@ -4,6 +4,7 @@ import type { AuditWriter } from './audit';
 import type { PgRateLimiter } from './auth/rate-limit';
 import type { Readiness } from './http/readiness';
 import type { BrokerClient } from './runners/broker-client';
+import type { SandboxManager } from './runners/sandbox';
 import type { HostResolver } from './web';
 import type { WsHub } from './ws/hub';
 
@@ -30,4 +31,5 @@ export interface Deps {
   wsHub: WsHub;
   approvalTiming?: ApprovalTiming;
   web?: WebOverrides;
+  sandbox?: SandboxManager;
 }

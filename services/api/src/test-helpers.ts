@@ -24,6 +24,7 @@ export interface TestOverrides {
   wsHub?: LiveWsHub;
   approvalTiming?: Deps['approvalTiming'];
   web?: Deps['web'];
+  sandbox?: Deps['sandbox'];
 }
 
 export interface PingState {
@@ -101,6 +102,7 @@ export function testDeps(overrides: TestOverrides = {}): TestContext {
     wsHub: overrides.wsHub ?? createWsHub(),
     approvalTiming: overrides.approvalTiming,
     web: overrides.web,
+    sandbox: overrides.sandbox,
   };
   return { deps, config, clock, logs, pingState, auditEvents };
 }

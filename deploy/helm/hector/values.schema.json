@@ -144,10 +144,32 @@
         "cnpgOperatorNamespace": {
           "type": "string",
           "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
-        },
-        "sandboxNamespace": {
+        }
+      }
+    },
+    "sandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespace": {
           "type": "string",
           "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+        },
+        "createNamespace": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": { "type": "string", "minLength": 1 },
+            "tag": { "type": "string" },
+            "digest": { "type": "string" }
+          }
+        },
+        "storageClass": { "type": "string" },
+        "blockedCidrs": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9.]+/[0-9]+$" }
         }
       }
     }

@@ -16,8 +16,9 @@ spec:
       labels:
         {{- include "hector.brokerLabels" . | nindent 8 }}
     spec:
-      serviceAccountName: {{ include "hector.fullname" . }}
-      automountServiceAccountToken: false
+      serviceAccountName: {{ include "hector.fullname" . }}-broker
+      # the token is only needed to manage sandbox pods
+      automountServiceAccountToken: {{ .Values.sandbox.enabled }}
       # service links would inject HECTOR_BROKER_PORT=tcp://... from the broker Service
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30

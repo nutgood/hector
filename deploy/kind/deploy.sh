@@ -8,6 +8,7 @@ ctx=kind-hector
 cluster=hector
 ns=hector
 image=hector-server:dev
+sandbox_image=hector-sandbox:dev
 
 existed=0
 if helm --kube-context "$ctx" status "$ns" -n "$ns" >/dev/null 2>&1; then
@@ -16,6 +17,8 @@ fi
 
 mise run image:build
 kind load docker-image "$image" --name "$cluster"
+mise run image:build:sandbox
+kind load docker-image "$sandbox_image" --name "$cluster"
 
 if [ "$existed" = 1 ]; then
   kubectl --context "$ctx" -n "$ns" exec "$ns-db-1" -c postgres -- psql -U postgres -d hector -c 'create extension if not exists vector'
@@ -41,6 +44,8 @@ if ! kind load docker-image "$mock_image" --name "$cluster" 2>/dev/null; then
   docker save "$mock_image" | docker exec -i "${cluster}-control-plane" ctr --namespace=k8s.io images import - >/dev/null
 fi
 kubectl --context "$ctx" apply -n "$ns" -f deploy/kind/mock-provider.yaml
-kubectl --context "$ctx" -n "$ns" wait --for=condition=Available deployment/mock-provider --timeout=5m
+# the script is read once at start, so a changed ConfigMap needs a restart
+kubectl --context "$ctx" -n "$ns" rollout restart deployment/mock-provider
+kubectl --context "$ctx" -n "$ns" rollout status deployment/mock-provider --timeout=5m
 
 echo "deployed release $ns from $image on context $ctx"

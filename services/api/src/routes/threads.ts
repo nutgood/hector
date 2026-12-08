@@ -66,7 +66,7 @@ export const threadsRouteSpecs = defineRoutes([
     auth: 'session',
     request: { params: IdParam, body: UpdateThreadRequest },
     responses: { 200: { description: 'The updated thread', schema: ThreadResponse } },
-    errors: [400, 401, 404],
+    errors: [400, 401, 404, 503],
   },
   {
     method: 'delete',
@@ -251,17 +251,30 @@ export function threadsRoutes(deps: Deps): Hono<AppEnv> {
     return c.json(ThreadDetail.parse(detail));
   });
 
+  async function resolveRunner(
+    actor: AuthContext,
+    threadId: string,
+    requested: string | null | undefined,
+  ): Promise<string | null | undefined> {
+    if (requested === undefined || requested === null) return requested;
+    if (requested === 'sandbox') {
+      const sandbox = deps.sandbox;
+      if (sandbox === undefined) throw new HttpError(400, 'validation_failed', 'Sandbox runners are not enabled');
+      await withUser(deps.db.app, actor, (tx) => selectThread(tx, threadId));
+      return sandbox.bind({ ownerId: actor.userId, threadId });
+    }
+    const runner = await findUsableRunner(deps, actor, requested);
+    const boundElsewhere = runner?.threadId !== null && runner?.threadId !== threadId;
+    const foreignSandbox = runner?.kind === 'sandbox' && (runner.ownerId !== actor.userId || boundElsewhere);
+    if (runner === null || foreignSandbox) throw new HttpError(400, 'validation_failed', 'Runner is not available');
+    return requested;
+  }
+
   routes.patch('/api/v1/threads/:id', async (c) => {
     const actor = auth(c);
     const { id } = IdParam.parse(c.req.param());
     const body = await readJson(c, UpdateThreadRequest);
-    if (
-      body.runnerId !== undefined &&
-      body.runnerId !== null &&
-      (await findUsableRunner(deps, actor, body.runnerId)) === null
-    ) {
-      throw new HttpError(400, 'validation_failed', 'Runner is not available');
-    }
+    const runnerId = await resolveRunner(actor, id, body.runnerId);
     const row = await withUser(deps.db.app, { userId: actor.userId, role: actor.role }, async (tx) => {
       const current = await selectThread(tx, id);
       const patch: { title?: string; model?: string | null; runnerId?: string | null; cwd?: string | null } = {};
@@ -274,7 +287,7 @@ export function threadsRoutes(deps: Deps): Hono<AppEnv> {
         }
         patch.model = body.model;
       }
-      if (body.runnerId !== undefined) patch.runnerId = body.runnerId;
+      if (runnerId !== undefined) patch.runnerId = runnerId;
       if (body.cwd !== undefined) patch.cwd = body.cwd;
       if (Object.keys(patch).length === 0) {
         return current;
@@ -298,6 +311,7 @@ export function threadsRoutes(deps: Deps): Hono<AppEnv> {
     if (deleted.length === 0) {
       throw new HttpError(404, 'not_found', 'Thread not found');
     }
+    await deps.sandbox?.destroyForThread({ ownerId: actor.userId, threadId: id });
     return c.body(null, 204);
   });
 

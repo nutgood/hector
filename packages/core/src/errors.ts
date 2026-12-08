@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'recovery_invalid'
   | 'invalid_grant'
   | 'last_passkey'
+  | 'unavailable'
   | 'internal';
 
 export class HttpError extends Error {

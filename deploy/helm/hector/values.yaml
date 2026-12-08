@@ -52,4 +52,21 @@ networkPolicy:
   enabled: true
   ingressNamespaceSelector: {}
   cnpgOperatorNamespace: cnpg-system
-  sandboxNamespace: hector-sandbox
+sandbox:
+  enabled: false
+  namespace: hector-sandbox
+  createNamespace: false
+  image:
+    repository: ghcr.io/nutgood/hector/hector-sandbox
+    tag: ""
+    digest: ""
+  storageClass: ""
+  # sandbox egress may reach the internet but never these ranges; add the cluster pod and service CIDRs when they differ
+  blockedCidrs:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 100.64.0.0/10
+    - 169.254.0.0/16
+    - 10.244.0.0/16
+    - 10.96.0.0/12
