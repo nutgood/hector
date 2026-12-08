@@ -23,3 +23,6 @@ kill $API $MOCK
   that streams a markdown answer. Don't change `scripts/mock-provider.ts`: kind uses a byte copy of it.
 - Sizes: phone 430×932 and desktop 1440×900. Take both color schemes with `colorScheme: 'dark' | 'light'` on the
   Playwright context. Save to `/tmp/hector-ui/<screen>-<scheme>-<size>.png`.
+
+- Many screenshots in one run trip the per-IP rate limit: start the api with `HECTOR_RATE_IP_PER_MIN` raised. The script
+  serves `HECTOR_WEB_DIR` as built, so re-run `bunx expo export -p web --output-dir dist/web` after every app change.
