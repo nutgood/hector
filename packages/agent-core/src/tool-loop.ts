@@ -8,13 +8,14 @@ import type {
   StreamEvent,
   TokenUsage,
   ToolCallRequest,
+  ToolImage,
   ToolResult,
   ToolSpec,
 } from './types';
 
 export type ToolLoopEvent =
   | StreamEvent
-  | { type: 'tool-result'; id: string; name: string; output: unknown; isError: boolean };
+  | { type: 'tool-result'; id: string; name: string; output: unknown; isError: boolean; images?: ToolImage[] };
 
 export type ToolLoopStopReason = 'stop' | 'max-steps' | 'error' | 'aborted';
 
@@ -97,13 +98,15 @@ export async function runToolLoop(input: {
       const result = invalidCalls.has(call.id)
         ? { output: { error: 'Invalid tool input' }, isError: true }
         : await input.executeTool(call);
-      results.push({ id: call.id, name: call.name, output: result.output, isError: result.isError });
+      const images = result.images === undefined || result.images.length === 0 ? {} : { images: result.images };
+      results.push({ id: call.id, name: call.name, output: result.output, isError: result.isError, ...images });
       input.onEvent({
         type: 'tool-result',
         id: call.id,
         name: call.name,
         output: result.output,
         isError: result.isError,
+        ...images,
       });
     }
     messages.push({ role: 'tool', results });

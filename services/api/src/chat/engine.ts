@@ -4,10 +4,11 @@ import {
   type ProviderConfig,
   runToolLoop,
   type TokenUsage,
+  type ToolImage,
   type ToolLoopEvent,
 } from '@hector/agent-core';
 import { eq, messages, threads, withUser } from '@hector/db';
-import type { MessagePart, StreamEvent } from '@hector/protocol';
+import { type MessagePart, type StreamEvent, ToolThumbnail } from '@hector/protocol';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
 import { createToolNamer } from '../mcp/names';
@@ -181,6 +182,17 @@ function clientToolOutput(output: unknown): unknown {
   return truncated;
 }
 
+type ToolResultPart = Extract<MessagePart, { type: 'tool-result' }>;
+
+export function thumbnailFields(
+  images: ToolImage[] | undefined,
+): Pick<ToolResultPart, 'thumbnail' | 'thumbnailOmitted'> {
+  const first = images?.[0];
+  if (first === undefined) return {};
+  const thumbnail = ToolThumbnail.safeParse(first);
+  return thumbnail.success ? { thumbnail: thumbnail.data } : { thumbnailOmitted: true };
+}
+
 export interface TurnToolOptions {
   runner: RunnerBinding;
   bypassApprovals: boolean;
@@ -275,8 +287,16 @@ export async function runTurn(args: RunTurnArgs): Promise<TurnOutcome> {
           parts.push(event);
           args.emit(event);
         } else if (event.type === 'tool-result') {
-          parts.push(event);
-          args.emit({ ...event, output: clientToolOutput(event.output) });
+          const part: ToolResultPart = {
+            type: 'tool-result',
+            id: event.id,
+            name: event.name,
+            output: event.output,
+            isError: event.isError,
+            ...thumbnailFields(event.images),
+          };
+          parts.push(part);
+          args.emit({ ...part, output: clientToolOutput(event.output) });
         } else if (event.type === 'error') {
           error = event.message;
           args.emit(event);

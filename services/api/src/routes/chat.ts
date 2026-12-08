@@ -177,7 +177,8 @@ async function toChatHistory(tx: Tx, rows: HistoryRow[]): Promise<ChatMessage[]>
             history.push({ role: 'assistant', parts: assistant });
             assistant = [];
           }
-          results.push(part);
+          const { thumbnail, thumbnailOmitted: _omitted, type: _type, ...result } = part;
+          results.push(thumbnail === undefined ? result : { ...result, images: [thumbnail] });
         } else {
           if (results.length > 0) {
             history.push({ role: 'tool', results });

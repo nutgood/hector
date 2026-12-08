@@ -1,4 +1,12 @@
-import type { Approval, ApprovalRunner, ApprovalStatus, Message, MessagePart, StreamEvent } from '@hector/protocol';
+import type {
+  Approval,
+  ApprovalKind,
+  ApprovalRunner,
+  ApprovalStatus,
+  Message,
+  MessagePart,
+  StreamEvent,
+} from '@hector/protocol';
 
 export type OutputStream = 'stdout' | 'stderr';
 export type OutputChunk = { stream: OutputStream; data: string };
@@ -6,6 +14,8 @@ export type TerminalLine = { stream: OutputStream; text: string };
 
 export interface ApprovalView {
   id: string;
+  kind: ApprovalKind;
+  reason: string | null;
   tool: string;
   input: unknown;
   tier: number;
@@ -88,6 +98,8 @@ export function applyLiveEvent(live: LiveTools, parts: MessagePart[], event: Str
   if (event.type === 'approval-request') {
     const view: ApprovalView = {
       id: event.approvalId,
+      kind: event.kind,
+      reason: event.reason,
       tool: event.tool,
       input: event.input,
       tier: event.tier,
@@ -129,6 +141,8 @@ export function approvalViews(approvals: Approval[], messages: Message[], runner
     }
     return {
       id: approval.id,
+      kind: approval.kind,
+      reason: approval.reason,
       tool: approval.tool,
       input: approval.input,
       tier: approval.tier,

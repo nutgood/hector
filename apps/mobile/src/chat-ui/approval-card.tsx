@@ -112,11 +112,13 @@ export function ApprovalCard({ approval, busy, onDecide }: ApprovalCardProps) {
 
 export function ApprovalLine({ approval }: { approval: ApprovalView }) {
   const time = approval.decidedAt === null ? null : clockTime(approval.decidedAt);
+  const takeover = approval.kind === 'takeover';
   if (approval.status === 'approved') {
-    return <StatusDot label={time === null ? 'approved' : `approved · ${time}`} tone="success" />;
+    const label = takeover ? 'taken over · done' : 'approved';
+    return <StatusDot label={time === null ? label : `${label} · ${time}`} tone="success" />;
   }
   if (approval.status === 'denied') {
-    return <StatusDot label="denied" tone="danger" />;
+    return <StatusDot label={takeover ? 'takeover cancelled' : 'denied'} tone={takeover ? 'ink3' : 'danger'} />;
   }
   return <StatusDot label="expired" tone="ink3" />;
 }

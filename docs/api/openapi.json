@@ -9384,6 +9384,34 @@
                                     "output": {},
                                     "isError": {
                                       "type": "boolean"
+                                    },
+                                    "thumbnail": {
+                                      "type": "object",
+                                      "properties": {
+                                        "mediaType": {
+                                          "type": "string",
+                                          "enum": [
+                                            "image/png",
+                                            "image/jpeg",
+                                            "image/webp",
+                                            "image/gif"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "string",
+                                          "maxLength": 273068,
+                                          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "mediaType",
+                                        "data"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "thumbnailOmitted": {
+                                      "type": "boolean",
+                                      "const": true
                                     }
                                   },
                                   "required": [
@@ -9990,6 +10018,34 @@
                         "output": {},
                         "isError": {
                           "type": "boolean"
+                        },
+                        "thumbnail": {
+                          "type": "object",
+                          "properties": {
+                            "mediaType": {
+                              "type": "string",
+                              "enum": [
+                                "image/png",
+                                "image/jpeg",
+                                "image/webp",
+                                "image/gif"
+                              ]
+                            },
+                            "data": {
+                              "type": "string",
+                              "maxLength": 273068,
+                              "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+                            }
+                          },
+                          "required": [
+                            "mediaType",
+                            "data"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "thumbnailOmitted": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [

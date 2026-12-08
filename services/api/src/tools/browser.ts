@@ -98,7 +98,7 @@ export function browserTools(runner: UsableRunner): ToolDefinition[] {
           });
           if (isToolResult(result)) return result;
           if (!result.ok) return { output: { error: result.error.code, message: result.error.message }, isError: true };
-          return mcpToolResult(result.value);
+          return mcpToolResult(result.value, { keepImages: true });
         },
       },
     ];

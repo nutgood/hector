@@ -1,6 +1,9 @@
 import { Fragment, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Badge, Ellipsis, Pressable, Rule, Text, useTheme } from '../ui';
+import { useBrowserChat } from './browser-chat';
+import { BrowserThumbnail } from './browser-thumbnail';
+import { thumbnailUri } from './browser-tools';
 import { prettyJson, type Segment, summarizeTool, toolErrorText } from './tool-parts';
 
 type ToolSegment = Extract<Segment, { kind: 'tool' }>;
@@ -32,6 +35,8 @@ export function ToolRow({ segment, pending }: ToolRowProps) {
   const failure = toolErrorText(result);
   const waiting = pending && result === null;
   const unanswered = !pending && result === null;
+  const thumbnail = thumbnailUri(result);
+  const { host } = useBrowserChat();
 
   return (
     <View>
@@ -80,6 +85,9 @@ export function ToolRow({ segment, pending }: ToolRowProps) {
           {open ? '−' : '+'}
         </Text>
       </Pressable>
+      {thumbnail !== null ? (
+        <BrowserThumbnail uri={thumbnail} label={host === null ? 'Screenshot' : `Screenshot · ${host}`} />
+      ) : null}
       {open ? (
         <>
           <Rule />

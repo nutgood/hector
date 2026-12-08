@@ -139,16 +139,32 @@ export const AttachmentInfo = z.object({
 });
 export type AttachmentInfo = z.infer<typeof AttachmentInfo>;
 
+const TOOL_THUMBNAIL_MAX_BYTES = 200 * 1024;
+export const ToolImageMediaType = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+export type ToolImageMediaType = z.infer<typeof ToolImageMediaType>;
+export const ToolThumbnail = z.object({
+  mediaType: ToolImageMediaType,
+  data: z
+    .string()
+    .max(Math.ceil(TOOL_THUMBNAIL_MAX_BYTES / 3) * 4)
+    .regex(/^[A-Za-z0-9+/]*={0,2}$/),
+});
+export type ToolThumbnail = z.infer<typeof ToolThumbnail>;
+
+const toolResultFields = {
+  type: z.literal('tool-result'),
+  id: z.string(),
+  name: z.string(),
+  output: z.unknown(),
+  isError: z.boolean(),
+  thumbnail: ToolThumbnail.optional(),
+  thumbnailOmitted: z.literal(true).optional(),
+};
+
 export const MessagePart = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string() }),
   z.object({ type: z.literal('tool-call'), id: z.string(), name: z.string(), input: z.unknown() }),
-  z.object({
-    type: z.literal('tool-result'),
-    id: z.string(),
-    name: z.string(),
-    output: z.unknown(),
-    isError: z.boolean(),
-  }),
+  z.object(toolResultFields),
 ]);
 export type MessagePart = z.infer<typeof MessagePart>;
 
@@ -206,13 +222,7 @@ export const StreamEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start'), model: z.string() }),
   z.object({ type: z.literal('delta'), text: z.string() }),
   z.object({ type: z.literal('tool-call'), id: z.string(), name: z.string(), input: z.unknown() }),
-  z.object({
-    type: z.literal('tool-result'),
-    id: z.string(),
-    name: z.string(),
-    output: z.unknown(),
-    isError: z.boolean(),
-  }),
+  z.object(toolResultFields),
   z.object({ type: z.literal('tool-output'), id: z.string(), stream: z.enum(['stdout', 'stderr']), data: z.string() }),
   z.object({
     type: z.literal('approval-request'),

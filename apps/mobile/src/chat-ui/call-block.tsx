@@ -1,7 +1,9 @@
 import { View } from 'react-native';
 import { Rule, useTheme } from '../ui';
 import { ApprovalCard, ApprovalLine } from './approval-card';
+import { useBrowserChat } from './browser-chat';
 import { commandOf, exitCodeOf, isWebTool, shellChunks, webSources } from './live-tools';
+import { TakeoverCard } from './takeover-card';
 import { TerminalPanel } from './terminal-panel';
 import type { Segment } from './tool-parts';
 import { toolErrorText } from './tool-parts';
@@ -36,6 +38,7 @@ function WebCall({ segment, pending }: { segment: ToolSegment; pending: boolean 
 export function CallBlock({ segment, pending }: { segment: ToolSegment; pending: boolean }) {
   const { space } = useTheme();
   const tools = useTranscriptTools();
+  const browser = useBrowserChat();
   const { call, result } = segment;
   const approval = approvalForCall(tools, call.id);
   const waiting = approval?.status === 'pending';
@@ -66,7 +69,17 @@ export function CallBlock({ segment, pending }: { segment: ToolSegment; pending:
 
   return (
     <View style={{ gap: space.sm }}>
-      {approval !== undefined && waiting ? (
+      {approval !== undefined && waiting && approval.kind === 'takeover' ? (
+        <TakeoverCard
+          reason={approval.reason}
+          host={browser.host}
+          runnerName={approval.runner?.name ?? null}
+          busy={tools.deciding === approval.id}
+          onTakeOver={() => browser.openTakeover(approval)}
+          onCancel={() => tools.decide(approval.id, 'deny')}
+        />
+      ) : null}
+      {approval !== undefined && waiting && approval.kind !== 'takeover' ? (
         <ApprovalCard
           approval={approval}
           busy={tools.deciding === approval.id}

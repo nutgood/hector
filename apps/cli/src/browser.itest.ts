@@ -46,6 +46,8 @@ interface Part {
   name?: string;
   output?: unknown;
   isError?: boolean;
+  thumbnail?: { mediaType: string; data: string };
+  thumbnailOmitted?: boolean;
 }
 
 interface InboxItem {
@@ -192,7 +194,7 @@ beforeAll(async () => {
         kind: 'openai_compatible',
         baseUrl: `${mock.baseUrl}/v1`,
         apiKey: 'mock-key',
-        models: ['browse', 'takeover-done', 'takeover-cancel'],
+        models: ['browse', 'screenshot', 'takeover-done', 'takeover-cancel'],
         enabled: true,
       },
     }),
@@ -297,6 +299,32 @@ test(
     expect(JSON.stringify(mock.requestBody('browse', 0))).toContain('call browser_request_takeover');
 
     expect(browser?.instances().map((instance) => instance.userId)).toEqual([userId]);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'a screenshot reaches the model as an image and the client as a stored thumbnail',
+  async () => {
+    const threadId = await chatThread('screenshot', [
+      toolCall('s-1', 'browser_navigate', { url: site.url() }),
+      toolCall('s-2', 'browser_take_screenshot', {}),
+      { deltas: ['a test page'] },
+    ]);
+    const stream = await send(threadId);
+    const streamed = (await stream.rest()).filter((event) => event.type === 'tool-result');
+    const shot = streamed.find((event) => event.name === 'browser_take_screenshot');
+    expect(shot).toMatchObject({ isError: false, thumbnail: { mediaType: 'image/png' } });
+    expect(JSON.stringify(shot?.output)).not.toContain('content omitted');
+
+    const stored = (await toolResults(threadId)).find((part) => part.name === 'browser_take_screenshot');
+    expect(stored?.thumbnail?.data).toBe((shot?.thumbnail as { data: string } | undefined)?.data);
+    expect(stored?.thumbnail?.data.startsWith('iVBORw0KGgo')).toBe(true);
+
+    const messages = mock.requestBody('screenshot', 2).messages as { role: string; content: unknown }[];
+    const image = messages.at(-1);
+    expect(image?.role).toBe('user');
+    expect(JSON.stringify(image?.content)).toContain('data:image/png;base64,iVBORw0KGgo');
   },
   TIMEOUT_MS,
 );

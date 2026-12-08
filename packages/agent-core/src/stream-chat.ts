@@ -25,6 +25,7 @@ import type {
   StepFinishReason,
   StreamEvent,
   TokenUsage,
+  ToolImage,
   ToolSpec,
 } from './types';
 
@@ -64,7 +65,7 @@ export async function* streamChat(input: {
       const result = streamText({
         model: languageModel(config, ref.modelId, input.fetch),
         system: input.system,
-        messages: toModelMessages(input.messages),
+        messages: toModelMessages(input.messages, config.kind),
         abortSignal: input.signal,
         maxRetries: 0,
         onError: () => {},
@@ -135,41 +136,84 @@ function toToolSet(tools: ToolSpec[] | undefined): ToolSet | undefined {
   return set;
 }
 
-function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
-  return messages.map(toModelMessage);
+type ProviderKind = ProviderConfig['kind'];
+
+export function toModelMessages(messages: ChatMessage[], kind: ProviderKind): ModelMessage[] {
+  return messages.flatMap((message) => toModelMessage(message, kind));
 }
 
-function toModelMessage(message: ChatMessage): ModelMessage {
+// OpenAI-compatible servers reject images inside tool messages, so their images follow as a user message.
+function imagesInline(kind: ProviderKind): boolean {
+  return kind !== 'openai_compatible';
+}
+
+function toModelMessage(message: ChatMessage, kind: ProviderKind): ModelMessage[] {
   if (message.role === 'tool') {
-    return {
+    const inline = imagesInline(kind);
+    const tool: ModelMessage = {
       role: 'tool',
       content: message.results.map((result) => ({
         type: 'tool-result',
         toolCallId: result.id,
         toolName: result.name,
-        output: toToolResultOutput(result),
+        output: inline ? toToolResultOutput(result) : toPlainToolResultOutput(result),
       })),
     };
+    const trailing = inline ? [] : trailingImages(message.results);
+    return trailing.length === 0 ? [tool] : [tool, { role: 'user', content: trailing }];
   }
   if ('parts' in message) {
-    return {
-      role: 'assistant',
-      content: message.parts.map((part) =>
-        part.type === 'text'
-          ? { type: 'text' as const, text: part.text }
-          : { type: 'tool-call' as const, toolCallId: part.id, toolName: part.name, input: part.input },
-      ),
-    };
+    return [
+      {
+        role: 'assistant',
+        content: message.parts.map((part) =>
+          part.type === 'text'
+            ? { type: 'text' as const, text: part.text }
+            : { type: 'tool-call' as const, toolCallId: part.id, toolName: part.name, input: part.input },
+        ),
+      },
+    ];
   }
   if (message.role === 'assistant') {
-    return { role: 'assistant', content: message.content };
+    return [{ role: 'assistant', content: message.content }];
   }
-  return { role: 'user', content: toUserContent(message) };
+  return [{ role: 'user', content: toUserContent(message) }];
+}
+
+function resultImages(result: ChatToolResult): ToolImage[] {
+  return result.isError ? [] : (result.images ?? []);
+}
+
+function toPlainToolResultOutput(result: ChatToolResult): ToolResultPart['output'] {
+  const value = (result.output ?? null) as JSONValue;
+  return result.isError ? { type: 'error-json', value } : { type: 'json', value };
 }
 
 function toToolResultOutput(result: ChatToolResult): ToolResultPart['output'] {
-  const value = (result.output ?? null) as JSONValue;
-  return result.isError ? { type: 'error-json', value } : { type: 'json', value };
+  const images = resultImages(result);
+  if (images.length === 0) return toPlainToolResultOutput(result);
+  return {
+    type: 'content',
+    value: [
+      { type: 'text', text: JSON.stringify(result.output ?? null) },
+      ...images.map((image) => ({
+        type: 'file' as const,
+        mediaType: image.mediaType,
+        data: { type: 'data' as const, data: image.data },
+      })),
+    ],
+  };
+}
+
+function trailingImages(results: ChatToolResult[]): (TextPart | FilePart)[] {
+  return results.flatMap((result) => {
+    const images = resultImages(result);
+    if (images.length === 0) return [];
+    return [
+      { type: 'text' as const, text: `Image returned by ${result.name} (call ${result.id}):` },
+      ...images.map((image) => ({ type: 'file' as const, mediaType: image.mediaType, data: image.data })),
+    ];
+  });
 }
 
 function toUserContent(message: { content: string; attachments: ChatAttachment[] }): (TextPart | FilePart)[] {

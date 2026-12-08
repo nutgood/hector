@@ -45,6 +45,9 @@ import {
 } from '../ui';
 import { cachedThread, cacheThread, forgetThread, useAppData } from './app-data';
 import { ApprovalCard } from './approval-card';
+import { type BrowserChat, BrowserChatContext } from './browser-chat';
+import { BrowserLiveView } from './browser-live-view';
+import { BROWSER_CAPABILITY, hostOfUrl, lastBrowserUrl, usedBrowser } from './browser-tools';
 import { Composer } from './composer';
 import { errorText, modelLabel } from './format';
 import {
@@ -59,6 +62,7 @@ import { MessageBlock, StreamingBlock } from './message-block';
 import { ModelSheet } from './model-sheet';
 import { NewChat } from './new-chat';
 import { type RunnerBinding, RunnerSheet } from './runner-sheet';
+import { TakeoverCard } from './takeover-card';
 import { appendStreamEvent } from './tool-parts';
 import { type Decision, type TranscriptTools, TranscriptToolsContext } from './transcript-tools';
 
@@ -67,6 +71,7 @@ const SETTLE_POLL_TRIES = 45;
 const NO_BINDING: RunnerBinding = { runnerId: null, cwd: null };
 
 type Pending = PickedFile & { id: string; size?: number };
+type LiveTarget = { runner: { id: string; name: string }; approvalId: string | null };
 
 async function pickedFileOf(asset: DocumentPicker.DocumentPickerAsset): Promise<PickedFile> {
   const mediaType = asset.mimeType ?? 'application/octet-stream';
@@ -178,6 +183,7 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameValue, setRenameValue] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [liveTarget, setLiveTarget] = useState<LiveTarget | null>(null);
   const pickSeq = useRef(0);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const inputRef = useRef<TextInputInstance>(null);
@@ -434,6 +440,32 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
   const binding: RunnerBinding =
     threadId === null ? draftBinding : { runnerId: thread?.runnerId ?? null, cwd: thread?.cwd ?? null };
   const boundRunner = runners.find((runner) => runner.id === binding.runnerId) ?? null;
+  const threadParts = useMemo(
+    () => [...messages.flatMap((message) => message.parts), ...(streamParts ?? [])],
+    [messages, streamParts],
+  );
+  const browserUrl = lastBrowserUrl(threadParts);
+  const canWatch = boundRunner?.capabilities.includes(BROWSER_CAPABILITY) === true && usedBrowser(threadParts);
+  const liveApproval =
+    liveTarget?.approvalId === null || liveTarget === null
+      ? null
+      : (approvals.find((approval) => approval.id === liveTarget.approvalId && approval.status === 'pending') ?? null);
+  const browserChat: BrowserChat = {
+    host: browserUrl === null ? null : hostOfUrl(browserUrl),
+    openTakeover: (approval) => {
+      const runner = approval.runner ?? boundRunner;
+      if (runner !== null) {
+        setLiveTarget({ runner: { id: runner.id, name: runner.name }, approvalId: approval.id });
+      }
+    },
+  };
+
+  async function finishTakeover(decision: Decision): Promise<void> {
+    if (liveApproval !== null) {
+      await decide(liveApproval.id, decision);
+    }
+    setLiveTarget(null);
+  }
   const runnerName = binding.runnerId === null ? 'no runner' : (boundRunner?.name ?? 'unknown runner');
   const runnerOnline = binding.runnerId === null ? undefined : (boundRunner?.online ?? false);
   const selectedModel = threadId === null ? draftModel : (thread?.model ?? null);
@@ -457,6 +489,18 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         }
         right={
           <View style={[styles.headerRight, { gap: space.xs }]}>
+            {canWatch && boundRunner !== null ? (
+              <Button
+                label="Watch"
+                size="sm"
+                variant="secondary"
+                accessibilityLabel={`Watch the browser on ${boundRunner.name}`}
+                onPress={() =>
+                  setLiveTarget({ runner: { id: boundRunner.id, name: boundRunner.name }, approvalId: null })
+                }
+                style={wide ? { marginRight: space.xs } : undefined}
+              />
+            ) : null}
             {wide ? (
               <>
                 <HeaderSelector
@@ -521,25 +565,39 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         >
           {!loaded ? <Ellipsis variant="meta" /> : null}
           {empty ? <NewChat name={me?.displayName ?? null} onSuggest={suggest} /> : null}
-          <TranscriptToolsContext.Provider value={tools}>
-            {messages.map((message) => (
-              <MessageBlock
-                key={message.id}
-                message={message}
-                models={models}
-                animate={message.id === 'pending-user'}
-              />
-            ))}
-            {streamParts !== null ? <StreamingBlock parts={streamParts} model={streamModel} models={models} /> : null}
-            {loose.map((approval) => (
-              <ApprovalCard
-                key={approval.id}
-                approval={approval}
-                busy={deciding === approval.id}
-                onDecide={(decision) => void decide(approval.id, decision)}
-              />
-            ))}
-          </TranscriptToolsContext.Provider>
+          <BrowserChatContext.Provider value={browserChat}>
+            <TranscriptToolsContext.Provider value={tools}>
+              {messages.map((message) => (
+                <MessageBlock
+                  key={message.id}
+                  message={message}
+                  models={models}
+                  animate={message.id === 'pending-user'}
+                />
+              ))}
+              {streamParts !== null ? <StreamingBlock parts={streamParts} model={streamModel} models={models} /> : null}
+              {loose.map((approval) =>
+                approval.kind === 'takeover' ? (
+                  <TakeoverCard
+                    key={approval.id}
+                    reason={approval.reason}
+                    host={browserChat.host}
+                    runnerName={approval.runner?.name ?? boundRunner?.name ?? null}
+                    busy={deciding === approval.id}
+                    onTakeOver={() => browserChat.openTakeover(approval)}
+                    onCancel={() => void decide(approval.id, 'deny')}
+                  />
+                ) : (
+                  <ApprovalCard
+                    key={approval.id}
+                    approval={approval}
+                    busy={deciding === approval.id}
+                    onDecide={(decision) => void decide(approval.id, decision)}
+                  />
+                ),
+              )}
+            </TranscriptToolsContext.Provider>
+          </BrowserChatContext.Provider>
         </View>
       </ScrollView>
       {error !== null ? (
@@ -564,6 +622,19 @@ export function ChatView({ threadId: routeId }: ChatViewProps) {
         />
       </View>
 
+      <BrowserLiveView
+        visible={liveTarget !== null}
+        runner={liveTarget?.runner ?? null}
+        takeover={
+          liveApproval === null
+            ? null
+            : { approvalId: liveApproval.id, reason: liveApproval.reason, host: browserChat.host }
+        }
+        busy={liveApproval !== null && deciding === liveApproval.id}
+        onDone={() => void finishTakeover('approve')}
+        onCancel={() => void finishTakeover('deny')}
+        onClose={() => setLiveTarget(null)}
+      />
       <RunnerSheet
         visible={runnerSheet}
         onDismiss={() => setRunnerSheet(false)}
@@ -643,6 +714,8 @@ const styles = StyleSheet.create({
 function viewOf(approval: Approval): ApprovalView {
   return {
     id: approval.id,
+    kind: approval.kind,
+    reason: approval.reason,
     tool: approval.tool,
     input: approval.input,
     tier: approval.tier,

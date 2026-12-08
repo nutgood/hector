@@ -90,6 +90,8 @@ test('approval-resolved records the decision and time once', () => {
 test('upsertApproval never downgrades a decided approval to pending', () => {
   const decided: ApprovalView = {
     id: approvalId,
+    kind: 'tool',
+    reason: null,
     tool: 'shell_run',
     input: {},
     tier: 4,

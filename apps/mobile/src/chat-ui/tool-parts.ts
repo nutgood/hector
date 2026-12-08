@@ -1,4 +1,5 @@
 import type { MessagePart, StreamEvent } from '@hector/protocol';
+import { isBrowserTool, summarizeBrowserTool } from './browser-tools';
 
 type ToolCallPart = Extract<MessagePart, { type: 'tool-call' }>;
 type ToolResultPart = Extract<MessagePart, { type: 'tool-result' }>;
@@ -105,6 +106,9 @@ export interface ToolSummary {
 }
 
 export function summarizeTool(name: string, input: unknown, result: ToolResultPart | null): ToolSummary {
+  if (isBrowserTool(name)) {
+    return summarizeBrowserTool(name, input, result);
+  }
   const args = record(input);
   const output = result === null || result.isError ? undefined : result.output;
   if (name === 'memory_write' || name === 'memory_read') {

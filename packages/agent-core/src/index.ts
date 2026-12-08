@@ -19,6 +19,7 @@ export type {
   StreamEvent,
   TokenUsage,
   ToolCallRequest,
+  ToolImage,
   ToolResult,
   ToolSpec,
 } from './types';

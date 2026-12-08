@@ -17,9 +17,11 @@ export type ToolSpec = { name: string; description: string; inputSchema: z.ZodTy
 
 export type ToolCallRequest = { id: string; name: string; input: unknown };
 
-export type ToolResult = { output: unknown; isError: boolean };
+export type ToolImage = { mediaType: string; data: string };
 
-export type ChatToolResult = { id: string; name: string; output: unknown; isError: boolean };
+export type ToolResult = { output: unknown; isError: boolean; images?: ToolImage[] };
+
+export type ChatToolResult = { id: string; name: string; output: unknown; isError: boolean; images?: ToolImage[] };
 
 export type AssistantPart =
   | { type: 'text'; text: string }

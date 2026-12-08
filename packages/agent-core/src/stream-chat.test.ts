@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { languageModel } from './providers';
-import { type ProviderErrorInfo, streamChat } from './stream-chat';
+import { type ProviderErrorInfo, streamChat, toModelMessages } from './stream-chat';
 import { startMockModelServer } from './test-mock-server';
 import type { ChatAttachment, ChatMessage, ModelRef, ProviderConfig, StreamEvent } from './types';
 
@@ -195,6 +195,73 @@ test('sends every attachment as a file part with its image or document media typ
   expect(parts[0]).toEqual({ type: 'text', text: 'look' });
   expect(parts[1]?.image_url?.url).toBe('data:image/png;base64,AQID');
   expect(parts[2]?.file).toEqual({ filename: 'paper.pdf', file_data: 'data:application/pdf;base64,JVA=' });
+});
+
+const screenshotTurn: ChatMessage[] = [
+  userMessage('what does the page look like?'),
+  { role: 'assistant', parts: [{ type: 'tool-call', id: 'c1', name: 'browser_take_screenshot', input: {} }] },
+  {
+    role: 'tool',
+    results: [
+      {
+        id: 'c1',
+        name: 'browser_take_screenshot',
+        output: { text: 'Took the screenshot' },
+        isError: false,
+        images: [{ mediaType: 'image/jpeg', data: '/9j/AAAA' }],
+      },
+    ],
+  },
+];
+
+test('sends tool images to an openai-compatible model as a user image after the tool message', async () => {
+  mock.setScript('vision-tools', { deltas: ['a login form'] });
+  await collect([ref('vision-tools')], { messages: screenshotTurn });
+  const messages = mock.requestBody('vision-tools', 0).messages as { role: string; content: unknown }[];
+  expect(messages.map((message) => message.role)).toEqual(['system', 'user', 'assistant', 'tool', 'user']);
+  expect(messages[3]?.content).toBe('{"text":"Took the screenshot"}');
+  const parts = messages[4]?.content as WirePart[];
+  expect(parts[0]).toEqual({ type: 'text', text: 'Image returned by browser_take_screenshot (call c1):' });
+  expect(parts[1]?.image_url?.url).toBe('data:image/jpeg;base64,/9j/AAAA');
+});
+
+const inlineKinds: ProviderConfig['kind'][] = ['anthropic', 'openai'];
+for (const kind of inlineKinds) {
+  test(`keeps tool images inside the tool result for ${kind}`, () => {
+    const messages = toModelMessages(screenshotTurn, kind);
+    expect(messages.map((message) => message.role)).toEqual(['user', 'assistant', 'tool']);
+    expect(messages[2]).toEqual({
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: 'c1',
+          toolName: 'browser_take_screenshot',
+          output: {
+            type: 'content',
+            value: [
+              { type: 'text', text: '{"text":"Took the screenshot"}' },
+              { type: 'file', mediaType: 'image/jpeg', data: { type: 'data', data: '/9j/AAAA' } },
+            ],
+          },
+        },
+      ],
+    });
+  });
+}
+
+test('drops images from failed tool results', () => {
+  const failed = screenshotTurn.map((message) =>
+    message.role === 'tool' ? { ...message, results: message.results.map((r) => ({ ...r, isError: true })) } : message,
+  );
+  expect(toModelMessages(failed, 'openai_compatible').map((message) => message.role)).toEqual([
+    'user',
+    'assistant',
+    'tool',
+  ]);
+  expect(toModelMessages(failed, 'anthropic')[2]).toMatchObject({
+    content: [{ output: { type: 'error-json', value: { text: 'Took the screenshot' } } }],
+  });
 });
 
 test('uses a custom fetch for provider requests', async () => {

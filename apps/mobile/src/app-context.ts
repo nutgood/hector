@@ -66,3 +66,22 @@ export const api = createApi({
 export function webDevice(): DeviceInput {
   return { name: webDeviceName(navigator.userAgent), client: 'web' };
 }
+
+export interface LiveSocketTarget {
+  base: string;
+  headers: Record<string, string> | null;
+}
+
+export async function liveSocketTarget(): Promise<LiveSocketTarget> {
+  // A WebSocket upgrade can't refresh an expired access token, so a cheap request refreshes it first.
+  await api.me();
+  if (isWeb) {
+    return { base: sameOriginBaseUrl(), headers: null };
+  }
+  await serverUrlReady;
+  const tokens = await secureTokenStore.load();
+  return {
+    base: nativeServerUrl,
+    headers: tokens === null ? {} : { Authorization: `Bearer ${tokens.accessToken}` },
+  };
+}

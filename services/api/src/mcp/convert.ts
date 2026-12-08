@@ -1,4 +1,5 @@
-import type { ToolResult, ToolSpec } from '@hector/agent-core';
+import type { ToolImage, ToolResult, ToolSpec } from '@hector/agent-core';
+import { ToolImageMediaType } from '@hector/protocol';
 import { z } from 'zod';
 import type { ToolNamer } from './names';
 
@@ -6,6 +7,7 @@ type JSONSchema7 = NonNullable<ToolSpec['jsonSchema']>;
 
 export const MCP_TOOL_TIER = 3;
 export const MCP_RESULT_MAX_CHARS = 100_000;
+export const MCP_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const MAX_DESCRIPTION_CHARS = 1000;
 const MAX_SCHEMA_CHARS = 32 * 1024;
 
@@ -23,8 +25,18 @@ export interface ReportedMcpTool {
 const anyObject = z.record(z.string(), z.unknown());
 const PERMISSIVE_SCHEMA: JSONSchema7 = { type: 'object', additionalProperties: true };
 
+const ContentPart = z.looseObject({
+  type: z.string(),
+  text: z.string().optional(),
+  data: z.string().optional(),
+  mimeType: z.string().optional(),
+});
+type ContentPart = z.infer<typeof ContentPart>;
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
 const CallResult = z.looseObject({
-  content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })).optional(),
+  content: z.array(ContentPart).optional(),
   structuredContent: z.unknown().optional(),
   isError: z.boolean().optional(),
 });
@@ -49,12 +61,40 @@ export function mcpToolSpec(name: string, server: string, tool: ReportedMcpTool)
   };
 }
 
-export function mcpToolResult(raw: unknown): ToolResult {
+export function base64Bytes(data: string): number {
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  return Math.floor((data.length * 3) / 4) - padding;
+}
+
+function imageOf(part: ContentPart): ToolImage | 'too-large' | null {
+  if (part.type !== 'image' || part.data === undefined || !BASE64.test(part.data)) return null;
+  const mediaType = ToolImageMediaType.safeParse(part.mimeType);
+  if (!mediaType.success) return null;
+  if (base64Bytes(part.data) > MCP_IMAGE_MAX_BYTES) return 'too-large';
+  return { mediaType: mediaType.data, data: part.data };
+}
+
+function partText(part: ContentPart, keepImages: boolean, images: ToolImage[]): string | null {
+  if (part.type === 'text' && part.text !== undefined) return part.text;
+  if (keepImages) {
+    const image = imageOf(part);
+    if (image === 'too-large') return '[image omitted: too large]';
+    if (image !== null) {
+      images.push(image);
+      return null;
+    }
+  }
+  return `[${part.type} content omitted]`;
+}
+
+export function mcpToolResult(raw: unknown, options: { keepImages?: boolean } = {}): ToolResult {
   const parsed = CallResult.safeParse(raw);
   if (!parsed.success) return { output: { error: 'invalid_mcp_result' }, isError: true };
   const { content = [], structuredContent, isError = false } = parsed.data;
+  const images: ToolImage[] = [];
   const text = content
-    .map((part) => (part.type === 'text' && part.text !== undefined ? part.text : `[${part.type} content omitted]`))
+    .map((part) => partText(part, options.keepImages === true, images))
+    .filter((value): value is string => value !== null)
     .join('\n');
   const truncated = text.length > MCP_RESULT_MAX_CHARS;
   return {
@@ -64,5 +104,6 @@ export function mcpToolResult(raw: unknown): ToolResult {
       ...(structuredContent === undefined ? {} : { structuredContent }),
     },
     isError,
+    ...(images.length === 0 ? {} : { images }),
   };
 }

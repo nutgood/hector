@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MCP_RESULT_MAX_CHARS, mcpToolResult, mcpToolSpec } from './convert';
+import { base64Bytes, MCP_IMAGE_MAX_BYTES, MCP_RESULT_MAX_CHARS, mcpToolResult, mcpToolSpec } from './convert';
 
 describe('mcpToolSpec', () => {
   const tool = (inputSchema: unknown, description = 'Does a thing') => ({ name: 'do-it', description, inputSchema });
@@ -57,6 +57,47 @@ describe('mcpToolResult', () => {
         isError: true,
       },
     );
+  });
+
+  test('keeps image parts out of the text and returns them as images when asked', () => {
+    const result = mcpToolResult(
+      {
+        content: [
+          { type: 'text', text: 'Took the screenshot' },
+          { type: 'image', data: '/9j/AAAA', mimeType: 'image/jpeg' },
+        ],
+      },
+      { keepImages: true },
+    );
+    expect(result).toEqual({
+      output: { text: 'Took the screenshot' },
+      isError: false,
+      images: [{ mediaType: 'image/jpeg', data: '/9j/AAAA' }],
+    });
+  });
+
+  const dropped: Record<string, [unknown, string]> = {
+    'an unsupported media type': [
+      { type: 'image', data: 'AAAA', mimeType: 'image/svg+xml' },
+      '[image content omitted]',
+    ],
+    'data that is not base64': [
+      { type: 'image', data: 'not base64!', mimeType: 'image/png' },
+      '[image content omitted]',
+    ],
+    'an image over the cap': [
+      { type: 'image', data: 'A'.repeat(Math.ceil((MCP_IMAGE_MAX_BYTES + 3) / 3) * 4), mimeType: 'image/png' },
+      '[image omitted: too large]',
+    ],
+  };
+  for (const [name, [part, text]] of Object.entries(dropped)) {
+    test(`drops ${name}`, () => {
+      expect(mcpToolResult({ content: [part] }, { keepImages: true })).toEqual({ output: { text }, isError: false });
+    });
+  }
+
+  test('measures decoded base64 sizes', () => {
+    expect([base64Bytes(''), base64Bytes('AQID'), base64Bytes('AQI='), base64Bytes('AQ==')]).toEqual([0, 3, 2, 1]);
   });
 
   test('rejects malformed results', () => {
