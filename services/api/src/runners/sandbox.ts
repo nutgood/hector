@@ -258,15 +258,20 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
   }
 
   async function waitOnline(runnerId: string, signal: AbortSignal | undefined): Promise<boolean> {
-    let remainingMs = connectTimeoutMs;
-    while (remainingMs > 0) {
+    const deadline = clock.now().getTime() + connectTimeoutMs;
+    for (;;) {
       signal?.throwIfAborted();
+      const remainingMs = deadline - clock.now().getTime();
+      if (remainingMs <= 0) return false;
       const waitMs = Math.min(remainingMs, MAX_ONLINE_WAIT_MS);
-      remainingMs -= waitMs;
-      if (await broker.waitForOnline(runnerId, waitMs, signal).catch(() => false)) return true;
+      try {
+        if (await broker.waitForOnline(runnerId, waitMs, signal)) return true;
+      } catch (err) {
+        signal?.throwIfAborted();
+        logger.warn({ err, runnerId }, 'broker online wait failed; retrying');
+        await Bun.sleep(Math.min(pollMs, remainingMs));
+      }
     }
-    signal?.throwIfAborted();
-    return false;
   }
 
   async function ensure(runnerId: string, signal: AbortSignal | undefined): Promise<void> {
