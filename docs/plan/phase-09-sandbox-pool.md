@@ -1,0 +1,27 @@
+# M9 · Fast sandboxes
+
+Design: [17-sandbox-pool.md](../design/17-sandbox-pool.md). Exit: sandboxes run under gVisor on the real cluster; a warm
+bind is online in < 500 ms p95, a cold bind in < 3 s p95 and a resume in < 3 s p95 on the real cluster (measured from
+the `sandbox ready` log over 20 binds each); kind smoke covers warm and cold.
+
+```
+SB-01 runtime class + online wait + pre-pull ──► SB-02 volume pool ──► SB-03 warm pod pool
+```
+
+### SB-01 · Runtime class, online wait, pre-pull
+- **Deps:** none
+- **Read:** 17-sandbox-pool D63–D65, D68; 09-runners D37; `services/api/src/runners/sandbox.ts`, `integration-pods.ts`, `broker.ts`, `broker-client.ts`; `packages/core/src/config.ts`; `deploy/helm/hector` (`_helpers.tpl` sandbox env, `sandbox.yaml`, values + schema); `mise.toml` `helm:check`
+- **Do:** `HECTOR_SANDBOX_RUNTIME_CLASS` config + `runtimeClassName` on every pod the API creates in the sandbox namespace; the broker `GET /internal/runners/:id/online?waitMs=` long-poll and `ensureRunning` using it; the `sandbox ready` log with `path` and `ms`; Helm `sandbox.runtimeClassName` and the `sandbox.prePull` DaemonSet + its deny-all NetworkPolicy.
+- **Accept:** unit tests: pod specs carry the runtime class only when set; the long-poll resolves on hello and times out. Itest: `ensureRunning` returns within 200 ms of a fake runner's hello. `helm:check` gains renders with `sandbox.runtimeClassName=gvisor` and pre-pull on/off. kind smoke green.
+
+### SB-02 · Volume pool
+- **Deps:** SB-01
+- **Read:** D66; `runners/sandbox.ts`, `store.ts`, `reaper.ts`; `packages/db` runner schema; the runner CLI entry (`apps/cli`, `runner run --sandbox`)
+- **Do:** `runners.workspace_claim` migration; `runner format-workspace` CLI subcommand (writes `/workspace/.hector-workspace` and exits 0); pool volume creation via formatter pods, claim by labelled PVC with optimistic concurrency, fallback to the old path; refill to `sandbox.pool.volumes` (Helm → `HECTOR_SANDBOX_POOL_VOLUMES`, default 3) under an advisory lock; reaper ignores unclaimed pool PVCs and cleans failed formatter pods.
+- **Accept:** itests with the fake k8s client: two concurrent binds never get the same volume; a 409 on the label patch moves to the next volume; an empty pool falls back; refill tops up to the target and skips while the lock is held elsewhere. kind smoke green.
+
+### SB-03 · Warm pod pool
+- **Deps:** SB-02
+- **Read:** D67, D68; `runners/sandbox.ts`, `store.ts`, `reaper.ts`, `broker.ts`; RLS migrations for `runners`; `scripts/smoke.ts` sandbox steps
+- **Do:** `owner_id` nullable + `pooled_at` + check constraint migration (RLS unchanged; add an itest that a pool row is invisible to every user); pool pod creation with a pool volume; claim in `bind` (skip-locked, online ids from the broker); label patching after claim; refill loop (`sandbox.pool.pods`, default 2) with image/age recycling; reaper skips pool pods. Smoke: a warm bind online < 500 ms, then with the pool drained a cold bind < 10 s.
+- **Accept:** itests: concurrent binds claim distinct pool runners; an offline pool runner is never claimed; a claimed runner is bound to exactly one owner and thread; pool rows invisible under RLS; recycling replaces a pool pod with a stale image. kind smoke green with the new timing assertions.

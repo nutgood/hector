@@ -1,0 +1,78 @@
+# 17 · Fast sandboxes: gVisor, warm pool, fast cold start (M9)
+
+Measured on the first real cluster (3 nodes, Ceph RBD, image already on the node), binding a thread to a new sandbox
+took 12 s until the runner was online:
+
+| step | time |
+|---|---|
+| PVC provisioned, pod scheduled, volume attached | ~1 s |
+| first mount: RBD map + `mkfs.ext4` of the fresh 5 Gi image | ~9 s |
+| container start | ~1 s |
+| API notices the runner (polls the broker every 1 s) | 1–2 s |
+
+Targets: a **warm** bind (pool not empty) has the runner usable in **< 500 ms** p95; a **cold** bind (pool empty, image
+cached) in **< 3 s** p95; reopening a thread whose pod was reaped (its volume exists) in **< 3 s**.
+
+## D63 · Runtime class
+
+`sandbox.runtimeClassName` (Helm, default empty) → `HECTOR_SANDBOX_RUNTIME_CLASS` → `spec.runtimeClassName` on every
+pod the API creates in the sandbox namespace (thread sandboxes, pool pods, integration pods, Pursuit sandboxes). Clusters
+that have gVisor set it to `gvisor` (the RuntimeClass and runsc live in the cluster's own config, not in the chart).
+
+## D64 · Seeing the runner come online
+
+The broker gains `GET /internal/runners/:id/online?waitMs=N` (internal token, same as the other internal routes): it
+answers `200 {online: true}` as soon as that runner's hello completes, or `{online: false}` after `waitMs` (≤ 30 000).
+`ensureRunning` uses it instead of polling `/internal/runners/online`. The broker resolves waiters from the same place it
+logs `runner online`.
+
+## D65 · Image pre-pull
+
+`sandbox.prePull.enabled` (default true) adds a DaemonSet in the sandbox namespace: an init container with the sandbox
+image and `command: ["/bin/true"]`, then `registry.k8s.io/pause:3.10` pinned by digest. Restricted pod security, tiny
+requests, no runtime class (it runs no untrusted code). Every node then has the image before any sandbox lands there,
+and a new chart rolls the DaemonSet, which pulls the new image. The sandbox NetworkPolicy must not select it
+(label it `hector.io/role: prepull` and give it a deny-all policy).
+
+## D66 · Volume pool
+
+Formatting is the cold-start cost, so volumes are formatted ahead of time.
+
+- `runners.workspace_claim text null`: the PVC name a sandbox runner mounts. Today's sandboxes keep
+  `sandbox-<runnerId>` (null means that name, so existing rows keep working).
+- Pool volumes are PVCs named `pool-<uuid>` labelled `hector.io/pool=volume`. A pool volume is made by creating the PVC,
+  then a one-shot **formatter** pod (sandbox image, runtime class, restricted, `args: ["runner", "format-workspace"]`
+  which writes a marker file and exits) that mounts it so the CSI driver formats it. When the pod succeeds it's deleted and
+  the PVC is labelled `hector.io/pool-state=ready`.
+- Claiming a volume: list `ready` pool PVCs, then claim one by patching its labels with `resourceVersion` set
+  (optimistic concurrency; a 409 means another replica won, try the next). The claimed PVC gets the sandbox labels
+  (`hector.io/runner-id`) and its name goes into `runners.workspace_claim`. When none are ready, fall back to today's path
+  (create `sandbox-<runnerId>` and pay the format cost).
+- `sandbox.pool.volumes` (default 3) ready volumes are kept.
+
+## D67 · Warm pod pool
+
+- Pool runners are `runners` rows with `kind = 'sandbox'`, **`owner_id` null**, `thread_id` null and
+  `pooled_at` set. `owner_id` becomes nullable with `check (owner_id is not null or pooled_at is not null)`. RLS policies
+  compare `owner_id = hector_uid()`, so pool rows are invisible to users. Nothing routes a tool call to a runner that has
+  no thread, so an unclaimed pool runner is inert.
+- A pool pod is an ordinary sandbox pod (same spec, runtime class, a pool volume from D66) with label
+  `hector.io/pool=pod`, its runner config already minted, connected to the broker and idle.
+- **Claim** (in `bind`): one transaction
+  `update runners set owner_id = $owner, thread_id = $thread, pooled_at = null where id = (select id from runners where
+  pooled_at is not null and <online per broker> order by pooled_at limit 1 for update skip locked) returning id`. The
+  online check happens before the transaction (ask the broker for online ids, pass them as `id = any($ids)`). Labels on the
+  pod and PVC are patched afterwards (best effort; the DB row is the truth). If nothing is claimable, fall back to the
+  cold path. A claimed pod is never returned to the pool; pods are single-use, so there's no cross-user residue.
+- **Refill**: a loop in the API (one replica, `pg_try_advisory_lock('hector.sandbox.pool')`) keeps
+  `sandbox.pool.pods` (default 2, 0 disables) pool pods: it starts the missing ones right after a claim (`notify`
+  in-process plus a 10 s tick), and it replaces pool pods whose image differs from the configured image or that are
+  older than 24 h. The reaper skips `hector.io/pool=pod` pods.
+- Pool pods count toward the per-cluster sandbox capacity; a full cluster just means an empty pool.
+- The runner process doesn't know its owner; the API and broker enforce ownership per call, as today.
+
+## D68 · Measuring it
+
+`bind` + `ensureRunning` log `sandbox ready` with `{runnerId, path: 'warm'|'cold'|'resume', ms}`. The kind smoke
+asserts a warm bind is online in < 500 ms and a cold one (pool size 0 for that step) in < 10 s (kind is slower than
+real nodes; the 3 s target is checked on the real cluster, see `docs/plan/phase-09-sandbox-pool.md`).
