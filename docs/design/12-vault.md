@@ -55,8 +55,8 @@ inside a request the proxy sends to an allowed host.
        `{{basic:<name>}}` expands to base64(`username:password`) for a `fields` secret with exactly those two fields
        (HTTP Basic, e.g. CalDAV); responses redact the base64 value and the password, not the username.
     2. **Tunnel (for unmodified community MCP servers):** standard `CONNECT host:443` through the proxy, allowed only to
-       the manifest's `allowedHosts`. No injection: such servers get their secrets as environment variables at launch
-       (SPEC's fallback), and only secrets whose `allowed_hosts` cover the manifest's hosts.
+       the manifest's `allowedHosts`, and the TLS ClientHello's SNI must name the same host. No injection and, for now,
+       no secrets: SPEC's environment-variable fallback is deferred until a community server needs it.
   - Both paths resolve DNS once and refuse private, loopback and link-local addresses (the M3 SSRF guard).
   - Non-HTTP protocols (IMAP, SMTP) are deferred; CalDAV is HTTP.
   - Test-only: `egress.testOriginMap` (Helm, empty by default, set only by `deploy/kind`) maps a public origin to an
