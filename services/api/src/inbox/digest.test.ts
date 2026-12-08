@@ -15,12 +15,12 @@ test('renderDigest groups items by kind with local times', () => {
     body: [
       '**Jobs**',
       '',
-      '- [Morning brief](/inbox/j-1) · 07:30',
+      '- [Morning brief](/inbox/j-1) · `07:30`',
       '',
       '**Watches**',
       '',
-      '- [Airbnb price drop](/inbox/w-1) · 09:15',
-      '- [VPS disk warning](/inbox/w-2) · 11:40',
+      '- [Airbnb price drop](/inbox/w-1) · `09:15`',
+      '- [VPS disk warning](/inbox/w-2) · `11:40`',
     ].join('\n'),
   });
 });
@@ -44,6 +44,6 @@ test('renderDigest uses the summer offset for item times', () => {
   ];
   expect(renderDigest(summer, TORONTO, new Date('2026-07-09T22:00:00.000Z'))).toEqual({
     title: 'Digest · Thu Jul 9, 18:00',
-    body: ['**Heartbeats**', '', '- [Weekly review](/inbox/h-1) · 12:40'].join('\n'),
+    body: ['**Heartbeats**', '', '- [Weekly review](/inbox/h-1) · `12:40`'].join('\n'),
   });
 });

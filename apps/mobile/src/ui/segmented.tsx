@@ -54,7 +54,7 @@ export function Segmented<T extends string>({ options, value, onChange, style }:
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: space.xs,
-                minHeight: layout.controlHeightSm,
+                minHeight: layout.controlHeightSm - 2 * border.hairline,
                 paddingHorizontal: space.md,
                 backgroundColor: selected ? c.ink : 'transparent',
               }}

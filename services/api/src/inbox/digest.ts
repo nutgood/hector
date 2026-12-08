@@ -48,7 +48,7 @@ function renderBody(items: DigestItem[], timezone: string): string {
     const group = groups.get(kind) ?? [];
     const lines = [...group]
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-      .map((item) => `- [${item.title}](/inbox/${item.id}) · ${formatClock(timezone, item.createdAt)}`);
+      .map((item) => `- [${item.title}](/inbox/${item.id}) · \`${formatClock(timezone, item.createdAt)}\``);
     sections.push(`**${labelFor(kind)}**\n\n${lines.join('\n')}`);
   }
   return sections.join('\n\n');

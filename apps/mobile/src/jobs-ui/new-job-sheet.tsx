@@ -1,6 +1,6 @@
 import type { Job, JobCreate } from '@hector/protocol';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { api } from '../app-context';
 import { errorText } from '../chat-ui/format';
 import { createJob, type FieldErrors, fieldErrors } from '../jobs-api';
@@ -179,108 +179,115 @@ export function NewJobSheet({
       title="New job"
       footer={
         <>
-          <Button label="Create job" arrow loading={busy} onPress={() => void submit()} />
           <Button label="Cancel" variant="ghost" onPress={onDismiss} />
+          <View style={styles.spacer} />
+          <Button label="Create job" arrow loading={busy} onPress={() => void submit()} />
         </>
       }
     >
-      <View style={{ gap: space.sm }}>
-        <Segmented options={KINDS} value={draft.kind} onChange={(kind) => update({ kind })} />
-        <Text variant="meta" tone="ink3">
-          {KIND_NOTES[draft.kind]}
-        </Text>
-      </View>
-      <TextField
-        label="Title"
-        placeholder={draft.kind === 'cron' ? 'Morning brief' : 'Concert tickets'}
-        value={draft.title}
-        onChangeText={(title) => update({ title })}
-        error={field('title')}
-      />
-      {draft.kind === 'cron' ? (
-        <>
-          <TextField
-            label="Prompt"
-            placeholder="Summarise today's calendar, the weather and anything due."
-            multiline
-            value={draft.prompt}
-            onChangeText={(prompt) => update({ prompt })}
-            error={field('prompt')}
-          />
-          <View style={{ gap: space.sm }}>
-            <Text variant="label" tone={field('schedule') === null ? 'ink2' : 'danger'}>
-              Schedule
-            </Text>
-            <ChoiceRow
-              choices={PRESET_CHOICES}
-              selected={preset?.key ?? CUSTOM}
-              onSelect={(key) => {
-                const chosen = SCHEDULE_PRESETS.find((entry) => entry.key === key);
-                if (chosen !== undefined) {
-                  update({ schedule: chosen.schedule });
-                }
-              }}
+      <View style={{ gap: space.lg, paddingBottom: space.sm }}>
+        <View style={{ gap: space.sm }}>
+          <Segmented options={KINDS} value={draft.kind} onChange={(kind) => update({ kind })} />
+          <Text variant="meta" tone="ink3">
+            {KIND_NOTES[draft.kind]}
+          </Text>
+        </View>
+        <TextField
+          label="Title"
+          placeholder={draft.kind === 'cron' ? 'Morning brief' : 'Concert tickets'}
+          value={draft.title}
+          onChangeText={(title) => update({ title })}
+          error={field('title')}
+        />
+        {draft.kind === 'cron' ? (
+          <>
+            <TextField
+              label="Prompt"
+              placeholder="Summarise today's calendar, the weather and anything due."
+              multiline
+              value={draft.prompt}
+              onChangeText={(prompt) => update({ prompt })}
+              error={field('prompt')}
             />
-          </View>
-          <TextField
-            label="Cron expression"
-            mono
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={draft.schedule}
-            onChangeText={(schedule) => update({ schedule })}
-            error={field('schedule')}
-            hint={schedulePreview}
-          />
-          <TextField
-            label="Timezone"
-            mono
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder={timezone}
-            value={draft.timezone}
-            onChangeText={(value) => update({ timezone: value })}
-            error={field('timezone')}
-            hint="IANA name, from your notification settings"
-          />
-        </>
-      ) : (
-        <>
-          <TextField
-            label="Page URL"
-            placeholder="https://tickets.example.com/tour"
-            mono
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            value={draft.url}
-            onChangeText={(url) => update({ url })}
-            error={field('url')}
-          />
-          <TextField
-            label="Condition"
-            placeholder="Tickets for the Montreal date are on sale"
-            multiline
-            value={draft.condition}
-            onChangeText={(condition) => update({ condition })}
-            error={field('condition')}
-          />
-          <TextField
-            label="Check every (minutes)"
-            mono
-            keyboardType="number-pad"
-            value={draft.every}
-            onChangeText={(value) => update({ every: value })}
-            error={field('everyMinutes')}
-            hint={watchPreview}
-          />
-        </>
-      )}
-      {errors.general !== null ? (
-        <Text variant="meta" tone="danger" accessibilityRole="alert">
-          {errors.general}
-        </Text>
-      ) : null}
+            <View style={{ gap: space.sm }}>
+              <Text variant="label" tone={field('schedule') === null ? 'ink2' : 'danger'}>
+                Schedule
+              </Text>
+              <ChoiceRow
+                choices={PRESET_CHOICES}
+                selected={preset?.key ?? CUSTOM}
+                onSelect={(key) => {
+                  const chosen = SCHEDULE_PRESETS.find((entry) => entry.key === key);
+                  if (chosen !== undefined) {
+                    update({ schedule: chosen.schedule });
+                  }
+                }}
+              />
+            </View>
+            <TextField
+              label="Cron expression"
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+              value={draft.schedule}
+              onChangeText={(schedule) => update({ schedule })}
+              error={field('schedule')}
+              hint={schedulePreview}
+            />
+            <TextField
+              label="Timezone"
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder={timezone}
+              value={draft.timezone}
+              onChangeText={(value) => update({ timezone: value })}
+              error={field('timezone')}
+              hint="IANA name, from your notification settings"
+            />
+          </>
+        ) : (
+          <>
+            <TextField
+              label="Page URL"
+              placeholder="https://tickets.example.com/tour"
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              value={draft.url}
+              onChangeText={(url) => update({ url })}
+              error={field('url')}
+            />
+            <TextField
+              label="Condition"
+              placeholder="Tickets for the Montreal date are on sale"
+              multiline
+              value={draft.condition}
+              onChangeText={(condition) => update({ condition })}
+              error={field('condition')}
+            />
+            <TextField
+              label="Check every (minutes)"
+              mono
+              keyboardType="number-pad"
+              value={draft.every}
+              onChangeText={(value) => update({ every: value })}
+              error={field('everyMinutes')}
+              hint={watchPreview}
+            />
+          </>
+        )}
+        {errors.general !== null ? (
+          <Text variant="meta" tone="danger" accessibilityRole="alert">
+            {errors.general}
+          </Text>
+        ) : null}
+      </View>
     </Sheet>
   );
 }
+
+const styles = StyleSheet.create({
+  spacer: { flex: 1 },
+});
