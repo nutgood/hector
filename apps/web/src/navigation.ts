@@ -25,4 +25,3 @@ export const SIDEBAR_DESTINATIONS: readonly Destination[] = [
   DESTINATIONS.pursuits,
   DESTINATIONS.memory,
 ];
-
