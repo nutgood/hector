@@ -49,6 +49,8 @@ test('minimal production config applies every default', () => {
     internalToken: undefined,
     brokerUrl: undefined,
     brokerPort: 8081,
+    egressUrl: undefined,
+    egressPort: 8090,
     sandbox: { enabled: false, namespace: 'hector-sandbox', image: undefined, storageClass: undefined },
     push: { vapid: undefined, expoAccessToken: undefined },
   });
@@ -78,6 +80,8 @@ test('every value can be overridden', () => {
     HECTOR_INTERNAL_TOKEN: internalToken,
     HECTOR_BROKER_URL: 'http://hector-broker:8081/',
     HECTOR_BROKER_PORT: '9091',
+    HECTOR_EGRESS_URL: 'http://hector-egress:8090/',
+    HECTOR_EGRESS_PORT: '9092',
     HECTOR_SANDBOX_ENABLED: 'true',
     HECTOR_SANDBOX_NAMESPACE: 'sandboxes',
     HECTOR_SANDBOX_IMAGE: 'hector-sandbox:dev',
@@ -111,6 +115,8 @@ test('every value can be overridden', () => {
     internalToken,
     brokerUrl: 'http://hector-broker:8081',
     brokerPort: 9091,
+    egressUrl: 'http://hector-egress:8090',
+    egressPort: 9092,
     sandbox: { enabled: true, namespace: 'sandboxes', image: 'hector-sandbox:dev', storageClass: 'fast' },
     push: { vapid: undefined, expoAccessToken: undefined },
   });
@@ -195,6 +201,8 @@ const invalidCases: [string, Record<string, string>, string][] = [
   ['HECTOR_BROKER_URL wrong scheme', { ...minimal, HECTOR_BROKER_URL: 'ws://broker:8081' }, 'HECTOR_BROKER_URL'],
   ['HECTOR_BROKER_PORT zero', { ...minimal, HECTOR_BROKER_PORT: '0' }, 'HECTOR_BROKER_PORT'],
   ['HECTOR_BROKER_PORT too big', { ...minimal, HECTOR_BROKER_PORT: '65536' }, 'HECTOR_BROKER_PORT'],
+  ['HECTOR_EGRESS_URL with path', { ...minimal, HECTOR_EGRESS_URL: 'http://egress:8090/fetch' }, 'HECTOR_EGRESS_URL'],
+  ['HECTOR_EGRESS_PORT zero', { ...minimal, HECTOR_EGRESS_PORT: '0' }, 'HECTOR_EGRESS_PORT'],
   [
     'HECTOR_VAPID_PRIVATE_KEY missing',
     { ...minimal, HECTOR_VAPID_PUBLIC_KEY: vapidPublic },
@@ -373,6 +381,8 @@ const requireCases: [string, Command, Record<string, string>, string[]][] = [
     { HECTOR_DATABASE_URL_AUTH: 'postgres://b', HECTOR_INTERNAL_TOKEN: internalToken },
     [],
   ],
+  ['egress without anything', 'egress', {}, ['HECTOR_DATABASE_URL_AUTH', 'HECTOR_SECRET_KEY']],
+  ['egress with everything', 'egress', { HECTOR_DATABASE_URL_AUTH: 'postgres://b', HECTOR_SECRET_KEY: secretKey }, []],
 ];
 
 for (const [name, command, urls, missing] of requireCases) {

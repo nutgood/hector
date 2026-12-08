@@ -26,9 +26,10 @@ import { createBrokerClient } from './runners/broker-client';
 import { createSandboxReaper, REAP_INTERVAL_MS } from './runners/reaper';
 import { createSandboxManager } from './runners/sandbox';
 import { createWsRuntime, startServer } from './server';
+import { startEgress } from './vault/egress';
 import { createWsHub } from './ws/hub';
 
-const usage = 'usage: hector-server [serve|broker|migrate|admin|push]';
+const usage = 'usage: hector-server [serve|broker|egress|migrate|admin|push]';
 const TURN_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 function reportConfigError(err: ConfigError): void {
@@ -169,6 +170,41 @@ async function runBroker(config: Config): Promise<void> {
   process.once('SIGINT', shutdown);
 }
 
+async function runEgress(config: Config): Promise<void> {
+  requireFor(config, 'egress');
+  const authUrl = config.databaseUrlAuth;
+  if (authUrl === undefined || config.secretKey === undefined) {
+    throw new ConfigError(['HECTOR_DATABASE_URL_AUTH and HECTOR_SECRET_KEY: required for egress']);
+  }
+  const logger = createLogger(config);
+  const secretKey = await importSecretKey(config.secretKey);
+  const { db, close } = createDb(authUrl, config.dbPoolMax);
+  const egress = await startEgress({
+    db,
+    clock: systemClock,
+    logger,
+    secretKey,
+    audit: createAuditWriter(db, systemClock, logger),
+    port: config.egressPort,
+  });
+  logger.info({ port: egress.port }, 'egress listening');
+  let closing = false;
+  const shutdown = (): void => {
+    if (closing) {
+      return;
+    }
+    closing = true;
+    void (async () => {
+      logger.info('egress shutting down');
+      await egress.stop();
+      await close();
+      process.exit(0);
+    })();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+}
+
 async function runMigrate(config: Config): Promise<number> {
   requireFor(config, 'migrate');
   const url = config.databaseUrlMigrate;
@@ -213,6 +249,10 @@ async function main(): Promise<void> {
     }
     if (command === 'broker') {
       await runBroker(config);
+      return;
+    }
+    if (command === 'egress') {
+      await runEgress(config);
       return;
     }
     if (command === 'migrate') {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createRedactor, type RedactionEntry } from './redact';
+import { createRedactor, createStreamRedactor, type RedactionEntry } from './redact';
 
 const entries: RedactionEntry[] = [
   { handle: 'secret://mail', values: ['hunter22-app-pass'] },
@@ -43,4 +43,33 @@ test('redacts streamed text', () => {
 test('an empty vault returns values unchanged', () => {
   const output = { nested: ['hunter22-app-pass'] };
   expect(createRedactor([]).value(output)).toBe(output);
+});
+
+const streamEntries = [{ handle: 'secret://mail', values: ['hunter22-pass'] }];
+
+function streamThrough(chunks: string[]): string {
+  const redactor = createStreamRedactor(streamEntries);
+  const parts = chunks.map((chunk) => redactor.push(Buffer.from(chunk)));
+  return Buffer.concat([...parts, redactor.flush()]).toString('utf8');
+}
+
+const streamCases: Record<string, { chunks: string[]; output: string }> = {
+  'single chunk': { chunks: ['a hunter22-pass b'], output: 'a secret://mail b' },
+  'split across chunks': { chunks: ['a hunter', '22-pa', 'ss b'], output: 'a secret://mail b' },
+  'one byte at a time': { chunks: [...'xhunter22-passy'], output: 'xsecret://maily' },
+  'no secret': { chunks: ['hello ', 'world'], output: 'hello world' },
+  'partial prefix at end': { chunks: ['tail hunter22'], output: 'tail hunter22' },
+  empty: { chunks: [], output: '' },
+};
+
+for (const [name, tc] of Object.entries(streamCases)) {
+  test(`stream redactor: ${name}`, () => {
+    expect(streamThrough(tc.chunks)).toBe(tc.output);
+  });
+}
+
+test('stream redactor passes bytes through untouched without entries', () => {
+  const redactor = createStreamRedactor([]);
+  const bytes = Uint8Array.from([0, 255, 1, 128]);
+  expect([...Buffer.concat([redactor.push(bytes), redactor.flush()])]).toEqual([0, 255, 1, 128]);
 });

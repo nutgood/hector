@@ -51,6 +51,29 @@ function assertAllowedPort(url: URL): void {
   }
 }
 
+export interface PublicAddress {
+  address: string;
+  family: 4 | 6;
+}
+
+export async function resolvePublicAddress(
+  hostname: string,
+  resolver: HostResolver = defaultResolver,
+): Promise<PublicAddress> {
+  const host = unbracket(hostname.replace(/\.$/, ''));
+  if (host === '' || host === 'localhost' || host.endsWith('.localhost')) {
+    throw new SsrfError(`host ${host} is not allowed`);
+  }
+  const addresses = parseIp(host) === null ? (await resolver(host)).map((entry) => entry.address) : [host];
+  if (addresses.length === 0) throw new SsrfError(`host ${host} resolves to no address`);
+  const blocked = addresses.find(isBlockedAddress);
+  if (blocked !== undefined) throw new SsrfError(`address ${blocked} for host ${host} is not allowed`);
+  const first = addresses[0] ?? '';
+  const ip = parseIp(first);
+  if (ip === null) throw new SsrfError(`address ${first} for host ${host} is not allowed`);
+  return { address: first, family: ip.family };
+}
+
 export async function assertPublicUrl(url: string, resolver: HostResolver = defaultResolver): Promise<URL> {
   let parsed: URL;
   try {

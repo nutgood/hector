@@ -1,0 +1,518 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import net from 'node:net';
+import { createLogger, FakeClock, importSecretKey, seal } from '@hector/core';
+import { auditEvents, egressTokens, eq, secrets } from '@hector/db';
+import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
+import type { Server } from 'bun';
+import { createAuditWriter } from '../audit';
+import { testSecretKeyBase64 } from '../test-helpers';
+import { seedUser } from '../test-seed';
+import type { HostResolver } from '../web';
+import { EGRESS_ERROR_HEADER, type RunningEgress, startEgress } from './egress';
+import { mintEgressToken, revokeEgressTokens } from './egress-tokens';
+
+const TIMEOUT_MS = 60_000;
+const INTEGRATION = 'fastmail-calendar';
+const LOCAL_HOST = '127.0.0.1';
+const PRIVATE_HOST = 'internal.example.com';
+const MAIL_PASSWORD = 'hunter22-fastmail-app-pass';
+const CALDAV_USER = 'alice.caldav@example.com';
+const CALDAV_PASSWORD = 'caldav-field-pass-777';
+const OAUTH_ACCESS = 'ya29.oauth-access-token-abc';
+const OAUTH_REFRESH = 'oauth-refresh-token-never-sent';
+const OTHER_USER_VALUE = 'bob-only-password-424242';
+const ALL_VALUES = [MAIL_PASSWORD, CALDAV_USER, CALDAV_PASSWORD, OAUTH_ACCESS, OAUTH_REFRESH, OTHER_USER_VALUE];
+
+interface ReceivedRequest {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  body: string;
+}
+
+let tdb: TestDatabase;
+let egress: RunningEgress;
+let target: Server<undefined>;
+let targetOrigin = '';
+let secretKey: CryptoKey;
+let aliceId = '';
+let bobId = '';
+const clock = new FakeClock();
+const logs: string[] = [];
+const received: ReceivedRequest[] = [];
+const resolver: HostResolver = async (host) =>
+  host === PRIVATE_HOST ? [{ address: '10.0.0.5', family: 4 }] : [{ address: '93.184.216.34', family: 4 }];
+
+function chunkedBody(chunks: number, size: number): ReadableStream<Uint8Array> {
+  let sent = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (sent === chunks) return controller.close();
+      sent += 1;
+      controller.enqueue(new Uint8Array(size).fill(120));
+    },
+  });
+}
+
+async function insertSecret(
+  ownerId: string,
+  name: string,
+  kind: string,
+  plaintext: string,
+  options: { allowedHosts?: string[]; integrations?: string[]; revoked?: boolean } = {},
+): Promise<void> {
+  await tdb.auth.insert(secrets).values({
+    ownerId,
+    name,
+    kind,
+    valueEnc: options.revoked === true ? null : await seal(plaintext, secretKey),
+    allowedHosts: options.allowedHosts ?? [LOCAL_HOST],
+    integrations: options.integrations ?? [INTEGRATION],
+    revokedAt: options.revoked === true ? clock.now() : null,
+  });
+}
+
+async function tokenFor(userId: string, allowedHosts: string[] = [LOCAL_HOST], ttlMs?: number): Promise<string> {
+  const minted = await mintEgressToken(tdb.auth, clock, { userId, integration: INTEGRATION, allowedHosts, ttlMs });
+  return minted.token;
+}
+
+interface FetchInput {
+  url?: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+async function proxyFetch(token: string, input: FetchInput): Promise<Response> {
+  return fetch(`http://${LOCAL_HOST}:${egress.port}/fetch`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ url: input.url ?? `${targetOrigin}/dav/calendars?token=query-secret`, ...input }),
+    redirect: 'manual',
+  });
+}
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  secretKey = await importSecretKey(testSecretKeyBase64);
+  aliceId = await seedUser(tdb.auth, { role: 'member' });
+  bobId = await seedUser(tdb.auth, { role: 'member' });
+  target = Bun.serve({
+    hostname: LOCAL_HOST,
+    port: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      const body = await req.text();
+      received.push({ method: req.method, path: `${url.pathname}${url.search}`, headers: req.headers.toJSON(), body });
+      if (url.pathname === '/redirect') return new Response(null, { status: 302, headers: { location: '/elsewhere' } });
+      if (url.pathname === '/big') return new Response('x'.repeat(11 * 1024 * 1024));
+      if (url.pathname === '/big-stream') return new Response(chunkedBody(11, 1024 * 1024));
+      return Response.json(
+        { method: req.method, authorization: req.headers.get('authorization'), body },
+        {
+          status: req.method === 'PROPFIND' ? 207 : 200,
+          headers: { 'x-echo': req.headers.get('authorization') ?? '' },
+        },
+      );
+    },
+  });
+  targetOrigin = `http://${LOCAL_HOST}:${target.port}`;
+  const logger = createLogger({ logLevel: 'trace', logFormat: 'json' }, { write: (line) => logs.push(line) });
+  egress = await startEgress({
+    db: tdb.auth,
+    clock,
+    logger,
+    secretKey,
+    audit: createAuditWriter(tdb.auth, clock, logger),
+    port: 0,
+    hostname: LOCAL_HOST,
+    resolver,
+    trustedOrigins: [targetOrigin],
+  });
+  await insertSecret(aliceId, 'mail', 'password', MAIL_PASSWORD);
+  await insertSecret(aliceId, 'caldav', 'fields', JSON.stringify({ username: CALDAV_USER, password: CALDAV_PASSWORD }));
+  await insertSecret(
+    aliceId,
+    'google',
+    'oauth',
+    JSON.stringify({ access_token: OAUTH_ACCESS, refresh_token: OAUTH_REFRESH, token_type: 'Bearer' }),
+  );
+  await insertSecret(aliceId, 'wronghost', 'password', 'wrong-host-password-1', {
+    allowedHosts: ['caldav.fastmail.com'],
+  });
+  await insertSecret(aliceId, 'unbound', 'password', 'unbound-password-2', { integrations: ['other-integration'] });
+  await insertSecret(aliceId, 'revoked', 'password', '', { revoked: true });
+  await insertSecret(bobId, 'bobmail', 'password', OTHER_USER_VALUE);
+}, TIMEOUT_MS);
+
+afterAll(async () => {
+  await egress.stop();
+  await target.stop(true);
+  await tdb.close();
+}, TIMEOUT_MS);
+
+test(
+  'healthz answers without a token',
+  async () => {
+    const res = await fetch(`http://${LOCAL_HOST}:${egress.port}/healthz`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'substitutes secrets for an allowed host and integration, redacts the response and audits without values',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const before = received.length;
+    const res = await proxyFetch(token, {
+      method: 'PROPFIND',
+      headers: {
+        Authorization: 'Basic {{secret:caldav.username}}:{{secret:caldav.password}}',
+        'X-Mail': '{{secret:mail}}',
+        'X-OAuth': 'Bearer {{secret:google.access_token}}',
+        Depth: '1',
+      },
+      body: '<propfind>{{secret:mail}}</propfind>',
+    });
+    expect(res.status).toBe(207);
+    const upstream = received.slice(before);
+    expect(upstream).toHaveLength(1);
+    const sent = upstream[0];
+    expect(sent?.method).toBe('PROPFIND');
+    expect(sent?.path).toBe('/dav/calendars?token=query-secret');
+    expect(sent?.headers.authorization).toBe(`Basic ${CALDAV_USER}:${CALDAV_PASSWORD}`);
+    expect(sent?.headers['x-mail']).toBe(MAIL_PASSWORD);
+    expect(sent?.headers['x-oauth']).toBe(`Bearer ${OAUTH_ACCESS}`);
+    expect(sent?.headers.depth).toBe('1');
+    expect(sent?.headers.host).toBe(`${LOCAL_HOST}:${target.port}`);
+    expect(sent?.headers['accept-encoding']).toBe('identity');
+    expect(sent?.headers['proxy-authorization']).toBeUndefined();
+    expect(sent?.body).toBe(`<propfind>${MAIL_PASSWORD}</propfind>`);
+
+    const text = await res.text();
+    const echoHeader = res.headers.get('x-echo') ?? '';
+    for (const value of ALL_VALUES) {
+      expect(text).not.toContain(value);
+      expect(echoHeader).not.toContain(value);
+    }
+    expect(JSON.parse(text)).toEqual({
+      method: 'PROPFIND',
+      authorization: 'Basic secret://caldav:secret://caldav',
+      body: '<propfind>secret://mail</propfind>',
+    });
+    expect(echoHeader).toBe('Basic secret://caldav:secret://caldav');
+
+    const used = await tdb.auth.select({ name: secrets.name, lastUsedAt: secrets.lastUsedAt }).from(secrets);
+    const lastUsed = Object.fromEntries(used.map((row) => [row.name, row.lastUsedAt]));
+    expect(lastUsed.mail).toEqual(clock.now());
+    expect(lastUsed.caldav).toEqual(clock.now());
+    expect(lastUsed.google).toEqual(clock.now());
+    expect(lastUsed.bobmail).toBeNull();
+
+    const audits = await tdb.auth.select().from(auditEvents).where(eq(auditEvents.action, 'secret.use'));
+    expect(audits).toHaveLength(1);
+    const audit = audits[0];
+    expect(audit?.subjectUserId).toBe(aliceId);
+    expect(audit?.data).toEqual({ integration: INTEGRATION, host: LOCAL_HOST, names: ['caldav', 'mail', 'google'] });
+    const auditJson = JSON.stringify(audits);
+    for (const value of ALL_VALUES) expect(auditJson).not.toContain(value);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'requests without placeholders pass through and redirects are returned as-is',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const res = await proxyFetch(token, { url: `${targetOrigin}/redirect` });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/elsewhere');
+    expect(received.at(-1)?.path).toBe('/redirect');
+    expect(received.some((request) => request.path === '/elsewhere')).toBe(false);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'responses over 10 MiB are cut off',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const res = await proxyFetch(token, { url: `${targetOrigin}/big` });
+    expect(res.status).toBe(502);
+    expect(res.headers.get(EGRESS_ERROR_HEADER)).toBe('response_too_large');
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'streamed responses are cut off after 10 MiB',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const res = await proxyFetch(token, { url: `${targetOrigin}/big-stream` });
+    expect(res.status).toBe(200);
+    let length = 0;
+    try {
+      length = (await res.arrayBuffer()).byteLength;
+    } catch {
+      length = -1;
+    }
+    expect(length).toBeLessThanOrEqual(10 * 1024 * 1024);
+  },
+  TIMEOUT_MS,
+);
+
+interface RefusalCase {
+  token: () => Promise<string>;
+  input: FetchInput;
+  status: number;
+  code: string;
+}
+
+const refusals: Record<string, RefusalCase> = {
+  'host not allowed for the token': {
+    token: () => tokenFor(aliceId, ['caldav.fastmail.com']),
+    input: { headers: { 'X-Mail': '{{secret:mail}}' } },
+    status: 403,
+    code: 'host_not_allowed',
+  },
+  'secret not allowed for the host': {
+    token: () => tokenFor(aliceId),
+    input: { headers: { 'X-Key': '{{secret:wronghost}}' } },
+    status: 403,
+    code: 'secret_not_allowed',
+  },
+  "another user's secret": {
+    token: () => tokenFor(aliceId),
+    input: { headers: { 'X-Key': '{{secret:bobmail}}' } },
+    status: 403,
+    code: 'secret_not_allowed',
+  },
+  'secret not bound to the integration': {
+    token: () => tokenFor(aliceId),
+    input: { body: '{{secret:unbound}}' },
+    status: 403,
+    code: 'secret_not_allowed',
+  },
+  'revoked secret': {
+    token: () => tokenFor(aliceId),
+    input: { headers: { 'X-Key': '{{secret:revoked}}' } },
+    status: 403,
+    code: 'secret_not_allowed',
+  },
+  'unknown field of a fields secret': {
+    token: () => tokenFor(aliceId),
+    input: { headers: { 'X-Key': '{{secret:caldav.token}}' } },
+    status: 403,
+    code: 'secret_not_allowed',
+  },
+  'oauth refresh token': {
+    token: () => tokenFor(aliceId),
+    input: { headers: { 'X-Key': '{{secret:google.refresh_token}}' } },
+    status: 403,
+    code: 'secret_not_allowed',
+  },
+  'expired token': {
+    token: async () => {
+      const token = await tokenFor(aliceId, [LOCAL_HOST], 1000);
+      clock.advance(2000);
+      return token;
+    },
+    input: { headers: { 'X-Mail': '{{secret:mail}}' } },
+    status: 401,
+    code: 'invalid_token',
+  },
+  'revoked token': {
+    token: async () => {
+      const userId = await seedUser(tdb.auth, { role: 'member' });
+      const token = await tokenFor(userId);
+      expect(await revokeEgressTokens(tdb.auth, clock, userId, INTEGRATION)).toBe(1);
+      return token;
+    },
+    input: {},
+    status: 401,
+    code: 'invalid_token',
+  },
+  'not an egress token': {
+    token: async () => 'hcr_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    input: {},
+    status: 401,
+    code: 'invalid_token',
+  },
+  'private address target': {
+    token: () => tokenFor(aliceId, [PRIVATE_HOST]),
+    input: { url: `https://${PRIVATE_HOST}/dav` },
+    status: 403,
+    code: 'address_not_allowed',
+  },
+  'plain http outside the test allowlist': {
+    token: () => tokenFor(aliceId, ['caldav.fastmail.com']),
+    input: { url: 'http://caldav.fastmail.com/dav' },
+    status: 403,
+    code: 'url_not_allowed',
+  },
+  'header injection through a secret-free value': {
+    token: () => tokenFor(aliceId),
+    input: { headers: { 'X-A': 'a\r\nX-B: b' } },
+    status: 400,
+    code: 'invalid_request',
+  },
+  'invalid header name': {
+    token: () => tokenFor(aliceId),
+    input: { headers: { 'Bad Header': 'x' } },
+    status: 400,
+    code: 'invalid_request',
+  },
+  'body over 1 MiB': {
+    token: () => tokenFor(aliceId),
+    input: { body: 'x'.repeat(1024 * 1024 + 1) },
+    status: 413,
+    code: 'body_too_large',
+  },
+};
+
+for (const [name, tc] of Object.entries(refusals)) {
+  test(
+    `refuses: ${name}`,
+    async () => {
+      const token = await tc.token();
+      const before = received.length;
+      const res = await proxyFetch(token, tc.input);
+      expect(res.status).toBe(tc.status);
+      expect(res.headers.get(EGRESS_ERROR_HEADER)).toBe(tc.code);
+      expect(received.length).toBe(before);
+      const body = await res.text();
+      for (const value of ALL_VALUES) expect(body).not.toContain(value);
+    },
+    TIMEOUT_MS,
+  );
+}
+
+interface TunnelResult {
+  status: string;
+  response: string;
+}
+
+async function tunnel(authority: string, proxyAuthorization: string | undefined): Promise<TunnelResult> {
+  const socket = net.connect(egress.port, LOCAL_HOST);
+  let buffer = '';
+  let status = '';
+  return await new Promise<TunnelResult>((resolve, reject) => {
+    socket.on('error', reject);
+    socket.on('connect', () => {
+      const auth = proxyAuthorization === undefined ? '' : `Proxy-Authorization: ${proxyAuthorization}\r\n`;
+      socket.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n${auth}\r\n`);
+    });
+    socket.on('data', (data) => {
+      buffer += data.toString('utf8');
+      if (status === '' && buffer.includes('\r\n\r\n')) {
+        status = buffer.split('\r\n')[0] ?? '';
+        buffer = buffer.slice(buffer.indexOf('\r\n\r\n') + 4);
+        if (status.includes(' 200 ')) {
+          socket.write(`GET /tunnelled HTTP/1.1\r\nHost: ${authority}\r\nConnection: close\r\n\r\n`);
+        }
+      }
+    });
+    socket.on('close', () => resolve({ status, response: buffer }));
+  });
+}
+
+test(
+  'CONNECT tunnels to an allowed host without injecting anything',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const result = await tunnel(`${LOCAL_HOST}:${target.port}`, `Bearer ${token}`);
+    expect(result.status).toBe('HTTP/1.1 200 Connection Established');
+    expect(result.response).toContain('HTTP/1.1 200');
+    expect(received.at(-1)?.path).toBe('/tunnelled');
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'CONNECT accepts the token as the Basic password of a proxy URL',
+  async () => {
+    const token = await tokenFor(aliceId);
+    const basic = Buffer.from(`hector:${token}`).toString('base64');
+    const result = await tunnel(`${LOCAL_HOST}:${target.port}`, `Basic ${basic}`);
+    expect(result.status).toBe('HTTP/1.1 200 Connection Established');
+  },
+  TIMEOUT_MS,
+);
+
+const tunnelRefusals: Record<
+  string,
+  { allowedHosts: string[]; authority: () => string; auth: boolean; status: string }
+> = {
+  'host not allowed': {
+    allowedHosts: ['caldav.fastmail.com'],
+    authority: () => `${LOCAL_HOST}:${target.port}`,
+    auth: true,
+    status: 'HTTP/1.1 403 Forbidden',
+  },
+  'port other than 443': {
+    allowedHosts: ['caldav.fastmail.com'],
+    authority: () => 'caldav.fastmail.com:8443',
+    auth: true,
+    status: 'HTTP/1.1 403 Forbidden',
+  },
+  'private address': {
+    allowedHosts: [PRIVATE_HOST],
+    authority: () => `${PRIVATE_HOST}:443`,
+    auth: true,
+    status: 'HTTP/1.1 403 Forbidden',
+  },
+  'missing token': {
+    allowedHosts: [LOCAL_HOST],
+    authority: () => `${LOCAL_HOST}:${target.port}`,
+    auth: false,
+    status: 'HTTP/1.1 407 Proxy Authentication Required',
+  },
+};
+
+for (const [name, tc] of Object.entries(tunnelRefusals)) {
+  test(
+    `CONNECT refuses: ${name}`,
+    async () => {
+      const token = await tokenFor(aliceId, tc.allowedHosts);
+      const before = received.length;
+      const result = await tunnel(tc.authority(), tc.auth ? `Bearer ${token}` : undefined);
+      expect(result.status).toBe(tc.status);
+      expect(received.length).toBe(before);
+    },
+    TIMEOUT_MS,
+  );
+}
+
+test(
+  'tokens are stored hashed with the integration and hosts',
+  async () => {
+    const minted = await mintEgressToken(tdb.auth, clock, {
+      userId: aliceId,
+      integration: INTEGRATION,
+      allowedHosts: ['caldav.fastmail.com'],
+    });
+    expect(minted.token).toMatch(/^hce_[A-Za-z0-9_-]{43}$/);
+    const rows = await tdb.auth.select().from(egressTokens).where(eq(egressTokens.id, minted.id));
+    expect(rows[0]?.integration).toBe(INTEGRATION);
+    expect(rows[0]?.versionId).toBeNull();
+    expect(rows[0]?.allowedHosts).toEqual(['caldav.fastmail.com']);
+    expect(Buffer.from(rows[0]?.tokenHash ?? new Uint8Array()).toString('utf8')).not.toContain(minted.token);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'logs never contain secret values, query strings or request headers',
+  () => {
+    const joined = logs.join('\n');
+    expect(joined).toContain('egress fetch');
+    for (const value of ALL_VALUES) expect(joined).not.toContain(value);
+    expect(joined).not.toContain('query-secret');
+    expect(joined).not.toContain('hce_');
+    expect(joined).not.toContain('propfind');
+  },
+  TIMEOUT_MS,
+);

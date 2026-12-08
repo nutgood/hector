@@ -48,3 +48,17 @@ export const oauthStates = pgTable(
   },
   (t) => [index('oauth_states_expires_at_idx').on(t.expiresAt)],
 );
+
+export const egressTokens = pgTable('egress_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tokenHash: bytea('token_hash').notNull().unique(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  integration: text('integration').notNull(),
+  versionId: text('version_id'),
+  allowedHosts: text('allowed_hosts').array().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+});

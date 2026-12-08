@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { assertPublicUrl, type HostResolver, SsrfError } from './ssrf';
+import { assertPublicUrl, type HostResolver, resolvePublicAddress, SsrfError } from './ssrf';
 
 interface SsrfCase {
   url: string;
@@ -75,3 +75,32 @@ describe('assertPublicUrl', () => {
     });
   }
 });
+
+const pinCases: Record<
+  string,
+  { host: string; addresses: string[]; pinned: { address: string; family: 4 | 6 } | null }
+> = {
+  'public v4 pins the first address': {
+    host: 'api.example.test',
+    addresses: [PUBLIC_V4, '1.1.1.1'],
+    pinned: { address: PUBLIC_V4, family: 4 },
+  },
+  'public v6': { host: 'api.example.test', addresses: [PUBLIC_V6], pinned: { address: PUBLIC_V6, family: 6 } },
+  'one private address refuses all': { host: 'api.example.test', addresses: [PUBLIC_V4, '10.0.0.5'], pinned: null },
+  loopback: { host: 'api.example.test', addresses: ['127.0.0.1'], pinned: null },
+  'ip literal private': { host: '192.168.1.1', addresses: [], pinned: null },
+  'ip literal public': { host: PUBLIC_V4, addresses: [], pinned: { address: PUBLIC_V4, family: 4 } },
+  localhost: { host: 'localhost', addresses: [PUBLIC_V4], pinned: null },
+  'no addresses': { host: 'api.example.test', addresses: [], pinned: null },
+};
+
+for (const [name, tc] of Object.entries(pinCases)) {
+  test(`resolvePublicAddress: ${name}`, async () => {
+    const result = resolvePublicAddress(tc.host, resolverFor(tc.addresses));
+    if (tc.pinned === null) {
+      await expect(result).rejects.toBeInstanceOf(SsrfError);
+    } else {
+      expect(await result).toEqual(tc.pinned);
+    }
+  });
+}

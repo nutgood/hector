@@ -28,7 +28,8 @@ export type AuditAction =
   | 'secret.store'
   | 'secret.rotate'
   | 'secret.update'
-  | 'secret.revoke';
+  | 'secret.revoke'
+  | 'secret.use';
 
 export interface AuditEventInput {
   action: AuditAction;

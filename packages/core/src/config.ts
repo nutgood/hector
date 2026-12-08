@@ -30,6 +30,8 @@ export interface Config {
   internalToken: string | undefined;
   brokerUrl: string | undefined;
   brokerPort: number;
+  egressUrl: string | undefined;
+  egressPort: number;
   sandbox: SandboxConfig;
   push: PushConfig;
 }
@@ -52,7 +54,7 @@ export interface SandboxConfig {
   storageClass: string | undefined;
 }
 
-export type Command = 'serve' | 'migrate' | 'admin' | 'broker';
+export type Command = 'serve' | 'migrate' | 'admin' | 'broker' | 'egress';
 
 export class ConfigError extends Error {
   readonly issues: string[];
@@ -166,6 +168,8 @@ const envSchema = z
     HECTOR_INTERNAL_TOKEN: z.string().min(32, { error: 'must be at least 32 characters' }).optional(),
     HECTOR_BROKER_URL: z.string().refine(isBareOrigin, { error: originIssue }).optional(),
     HECTOR_BROKER_PORT: integerVar(1, 65535, '8081'),
+    HECTOR_EGRESS_URL: z.string().refine(isBareOrigin, { error: originIssue }).optional(),
+    HECTOR_EGRESS_PORT: integerVar(1, 65535, '8090'),
     HECTOR_SANDBOX_ENABLED: z.enum(['true', 'false'], { error: 'must be true or false' }).default('false'),
     HECTOR_SANDBOX_NAMESPACE: z
       .string()
@@ -272,6 +276,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     internalToken: raw.HECTOR_INTERNAL_TOKEN,
     brokerUrl: raw.HECTOR_BROKER_URL === undefined ? undefined : new URL(raw.HECTOR_BROKER_URL).origin,
     brokerPort: Number(raw.HECTOR_BROKER_PORT),
+    egressUrl: raw.HECTOR_EGRESS_URL === undefined ? undefined : new URL(raw.HECTOR_EGRESS_URL).origin,
+    egressPort: Number(raw.HECTOR_EGRESS_PORT),
     sandbox: {
       enabled: raw.HECTOR_SANDBOX_ENABLED === 'true',
       namespace: raw.HECTOR_SANDBOX_NAMESPACE,
@@ -305,6 +311,10 @@ const commandRequirements: Record<Command, { variable: string; value: (config: C
   broker: [
     { variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth },
     { variable: 'HECTOR_INTERNAL_TOKEN', value: (config) => config.internalToken },
+  ],
+  egress: [
+    { variable: 'HECTOR_DATABASE_URL_AUTH', value: (config) => config.databaseUrlAuth },
+    { variable: 'HECTOR_SECRET_KEY', value: (config) => config.secretKey },
   ],
 };
 

@@ -103,6 +103,7 @@ test('every table in public has row level security enabled', async () => {
     'attachments',
     'audit_events',
     'devices',
+    'egress_tokens',
     'inbox_items',
     'instance_settings',
     'invites',

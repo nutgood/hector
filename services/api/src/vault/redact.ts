@@ -39,3 +39,46 @@ export function createRedactor(entries: RedactionEntry[]): Redactor {
   };
   return { text: pairs.length === 0 ? (value) => value : text, value: pairs.length === 0 ? (value) => value : walk };
 }
+
+export interface StreamRedactor {
+  push(chunk: Uint8Array): Buffer;
+  flush(): Buffer;
+}
+
+function replaceBytes(input: Buffer, needle: Buffer, replacement: Buffer): Buffer {
+  let index = input.indexOf(needle);
+  if (index === -1) return input;
+  const parts: Buffer[] = [];
+  let start = 0;
+  while (index !== -1) {
+    parts.push(input.subarray(start, index), replacement);
+    start = index + needle.length;
+    index = input.indexOf(needle, start);
+  }
+  parts.push(input.subarray(start));
+  return Buffer.concat(parts);
+}
+
+export function createStreamRedactor(entries: RedactionEntry[]): StreamRedactor {
+  const pairs = replacementPairs(entries).map(
+    ([secret, handle]) => [Buffer.from(secret), Buffer.from(handle)] as const,
+  );
+  // A value split across two chunks is only caught if its prefix is held back until the next chunk arrives.
+  const holdBack = Math.max(0, ...pairs.map(([secret]) => secret.length - 1));
+  let carry: Buffer = Buffer.alloc(0);
+  const redact = (input: Buffer): Buffer =>
+    pairs.reduce((result, [secret, handle]) => replaceBytes(result, secret, handle), input);
+  return {
+    push(chunk) {
+      const output = redact(Buffer.concat([carry, chunk]));
+      const cut = Math.max(0, output.length - holdBack);
+      carry = output.subarray(cut);
+      return output.subarray(0, cut);
+    },
+    flush() {
+      const rest = carry;
+      carry = Buffer.alloc(0);
+      return rest;
+    },
+  };
+}

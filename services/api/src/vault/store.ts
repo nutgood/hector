@@ -62,7 +62,7 @@ function encodeMaterial(material: SecretMaterial): string {
   return 'value' in material ? material.value : JSON.stringify(material.fields);
 }
 
-function decodeMaterial(kind: string, plaintext: string): SecretMaterial {
+export function decodeMaterial(kind: string, plaintext: string): SecretMaterial {
   if (kind === 'password' || kind === 'api_key') return { value: plaintext };
   const parsed: unknown = JSON.parse(plaintext);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {

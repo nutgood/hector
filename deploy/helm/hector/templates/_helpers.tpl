@@ -26,6 +26,17 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: broker
 {{- end -}}
 
+{{- define "hector.egressLabels" -}}
+{{ include "hector.commonLabels" . }}
+app.kubernetes.io/component: egress
+{{- end -}}
+
+{{- define "hector.egressSelectorLabels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: egress
+{{- end -}}
+
 {{- define "hector.dbLabels" -}}
 {{ include "hector.commonLabels" . }}
 app.kubernetes.io/component: database
@@ -136,6 +147,20 @@ app.kubernetes.io/component: api
 {{ include "hector.sandboxEnv" . }}
 {{- end -}}
 
+{{- define "hector.secretKeyEnv" -}}
+- name: HECTOR_SECRET_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.secretKey.existingSecret | default (printf "%s-secret-key" (include "hector.fullname" .)) | quote }}
+      key: key
+{{- end -}}
+
+{{- define "hector.egressEnv" -}}
+{{- include "hector.commonEnv" . }}
+{{ include "hector.secretKeyEnv" . }}
+{{- include "hector.authDbEnv" . }}
+{{- end -}}
+
 {{- define "hector.pushSecretName" -}}
 {{- $push := .Values.push }}
 {{- if $push.existingSecret }}
@@ -169,13 +194,11 @@ app.kubernetes.io/component: api
 # fully qualified so sandbox pods in another namespace can use the same URL
 - name: HECTOR_BROKER_URL
   value: "http://{{ include "hector.fullname" . }}-broker.{{ .Release.Namespace }}.svc:8081"
+- name: HECTOR_EGRESS_URL
+  value: "http://{{ include "hector.fullname" . }}-egress.{{ .Release.Namespace }}.svc:8090"
 {{ include "hector.sandboxEnv" . }}
 {{- include "hector.pushEnv" . }}
-- name: HECTOR_SECRET_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.secretKey.existingSecret | default (printf "%s-secret-key" (include "hector.fullname" .)) | quote }}
-      key: key
+{{ include "hector.secretKeyEnv" . }}
 - name: HECTOR_TRUSTED_PROXIES
   value: {{ join "," .Values.trustedProxies | quote }}
 {{- if eq .Values.postgres.mode "cnpg" }}

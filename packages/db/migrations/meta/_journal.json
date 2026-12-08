@@ -176,6 +176,20 @@
       "when": 1796703320858,
       "tag": "0024_oauth_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796703948635,
+      "tag": "0025_faithful_kang",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796703948899,
+      "tag": "0026_egress_rls",
+      "breakpoints": true
     }
   ]
 }

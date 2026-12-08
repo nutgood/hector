@@ -11,7 +11,15 @@ import {
   tokenKind,
 } from './tokens';
 
-const allKinds: readonly TokenKind[] = ['access', 'refresh', 'invite', 'native_code', 'runner', 'runner_poll'];
+const allKinds: readonly TokenKind[] = [
+  'access',
+  'refresh',
+  'invite',
+  'native_code',
+  'runner',
+  'runner_poll',
+  'egress',
+];
 
 function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('hex');
@@ -25,6 +33,7 @@ describe('generateToken and tokenKind', () => {
     native_code: 'hcn_',
     runner: 'hcr_',
     runner_poll: 'hcp_',
+    egress: 'hce_',
   };
 
   for (const kind of allKinds) {
