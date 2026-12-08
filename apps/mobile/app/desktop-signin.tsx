@@ -71,6 +71,21 @@ export default function DesktopSignInScreen() {
     void start().then(setStep);
   }, []);
 
+  // The shell hands the code over by navigating to this same page with a new hash, which doesn't reload it.
+  useEffect(() => {
+    if (Platform.OS !== 'web') {
+      return;
+    }
+    const onHashChange = (): void => {
+      if (location.hash.length > 1) {
+        setStep({ kind: 'working' });
+        void start().then(setStep);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   function retry(): void {
     setStep({ kind: 'working' });
     void openBrowser().then(setStep);

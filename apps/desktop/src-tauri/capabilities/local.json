@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local",
+  "description": "The bundled setup and settings pages. The server origin gets its own capability at runtime.",
+  "windows": ["main", "settings"],
+  "permissions": [
+    "allow-save-server",
+    "allow-shell-state",
+    "allow-save-shortcut",
+    "allow-set-autostart",
+    "allow-change-server",
+    "allow-leave-setup"
+  ]
+}

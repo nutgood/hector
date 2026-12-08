@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hector</title>
+    <link rel="stylesheet" href="pages.css" />
+    <script type="module" src="setup.js"></script>
+  </head>
+  <body class="setup">
+    <main>
+      <div class="column">
+        <div class="wordmark">hector</div>
+        <form id="form" class="stack" novalidate>
+          <h1 id="hero" class="hero">Connect your server.</h1>
+          <p class="lede">
+            Hector for Mac opens the app from your own Hector server. Enter the address you use in the browser.
+          </p>
+          <label class="field">
+            <span class="label">Server</span>
+            <input
+              id="url"
+              class="input"
+              type="text"
+              inputmode="url"
+              autocomplete="url"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="https://hector.example.org"
+              aria-describedby="error"
+            />
+          </label>
+          <p id="error" class="error" role="alert" hidden></p>
+          <div class="actions">
+            <button id="connect" class="button primary" type="submit">Connect <span aria-hidden="true">→</span></button>
+            <button id="cancel" class="button secondary" type="button" hidden>Cancel</button>
+          </div>
+        </form>
+      </div>
+    </main>
+    <footer class="footer">
+      <span class="grow"><span class="accent">hector</span>@mac:~$ <span id="status">connect a server</span></span>
+      <span>https only · checks /healthz</span>
+    </footer>
+  </body>
+</html>

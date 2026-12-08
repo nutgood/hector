@@ -1,0 +1,12 @@
+{
+  "name": "@hector/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@expo-google-fonts/jetbrains-mono": "0.4.1",
+    "@expo-google-fonts/manrope": "0.4.3",
+    "@expo-google-fonts/space-grotesk": "0.4.1",
+    "@tauri-apps/cli": "2.12.6"
+  }
+}

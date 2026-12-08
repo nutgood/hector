@@ -5,6 +5,7 @@ kubectl = "1.37.3"
 kind = "0.33.0"
 kubeconform = "0.8.0"
 actionlint = "1.7.12"
+rust = "1.99.1"
 
 [env]
 HECTOR_ENV = "development"
@@ -28,7 +29,7 @@ run = "bunx biome ci ."
 run = "bunx biome check --write ."
 
 [tasks.typecheck]
-run = "bunx tsc --noEmit -p tsconfig.json && bunx tsc --noEmit -p apps/mobile"
+run = "bunx tsc --noEmit -p tsconfig.json && bunx tsc --noEmit -p apps/mobile && bunx tsc --noEmit -p apps/desktop"
 
 [tasks.test]
 run = "bun test --pass-with-no-tests"
@@ -147,6 +148,21 @@ run = "bun scripts/package-cli.ts darwin-arm64 darwin-x64 linux-x64 linux-arm64"
 
 [tasks."cli:package:check"]
 run = "bun scripts/check-cli-package.ts"
+
+[tasks."desktop:dev"]
+dir = "apps/desktop/src-tauri"
+env = { HECTOR_DESKTOP_ALLOW_HTTP_LOCALHOST = "1" }
+run = 'HECTOR_DESKTOP_SERVER="${HECTOR_DESKTOP_SERVER:-$HECTOR_PUBLIC_URL}" cargo run'
+
+[tasks."desktop:test"]
+dir = "apps/desktop/src-tauri"
+run = "cargo test"
+
+[tasks."desktop:build"]
+dir = "apps/desktop"
+# CI=true makes the dmg step skip its Finder AppleScript, which times out without automation permission.
+env = { CI = "true" }
+run = "bunx tauri build --bundles app,dmg"
 
 [tasks."image:build"]
 run = "docker build -t hector-server:dev ."

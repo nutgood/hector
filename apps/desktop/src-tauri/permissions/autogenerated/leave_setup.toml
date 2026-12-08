@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-leave-setup"
+description = "Enables the leave_setup command without any pre-configured scope."
+commands.allow = ["leave_setup"]
+
+[[permission]]
+identifier = "deny-leave-setup"
+description = "Denies the leave_setup command without any pre-configured scope."
+commands.deny = ["leave_setup"]

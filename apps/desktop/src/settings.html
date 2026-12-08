@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hector Settings</title>
+    <link rel="stylesheet" href="pages.css" />
+    <script type="module" src="settings.js"></script>
+  </head>
+  <body class="settings">
+    <main>
+      <h1 class="title">Settings</h1>
+
+      <section class="section" aria-labelledby="server-label">
+        <h2 id="server-label" class="label"><span class="ordinal">01</span> · Server</h2>
+        <div class="index">
+          <div class="row">
+            <div class="row-main">
+              <span id="server" class="row-title mono">Not connected</span>
+              <span class="meta">The app loads from this server.</span>
+            </div>
+            <button id="change-server" class="button secondary sm" type="button">
+              Change server <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="shortcut-label">
+        <h2 id="shortcut-label" class="label"><span class="ordinal">02</span> · Shortcut</h2>
+        <p class="body2">Shows Hector on a new chat from any app. Press it again to hide the window.</p>
+        <div class="index">
+          <div class="row">
+            <div id="keys" class="keys" aria-live="polite"></div>
+            <div class="row-actions">
+              <button id="record" class="button secondary sm" type="button">Record</button>
+              <button id="reset" class="button ghost sm" type="button">Reset</button>
+            </div>
+          </div>
+        </div>
+        <p id="shortcut-error" class="error" role="alert" hidden></p>
+      </section>
+
+      <section class="section" aria-labelledby="startup-label">
+        <h2 id="startup-label" class="label"><span class="ordinal">03</span> · Startup</h2>
+        <div class="index">
+          <div class="row">
+            <div class="row-main">
+              <span class="row-title">Start at login</span>
+              <span class="meta">Hector waits in the menu bar.</span>
+            </div>
+            <button id="autostart" class="switch" type="button" role="switch" aria-checked="false" aria-label="Start at login">
+              <span class="thumb"></span>
+            </button>
+          </div>
+        </div>
+        <p id="autostart-error" class="error" role="alert" hidden></p>
+      </section>
+    </main>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <footer class="footer">
+      <span id="footer-status" class="grow"><span class="accent">hector</span> for mac · 0.1.0</span>
+      <span>⌘, settings</span>
+    </footer>
+  </body>
+</html>
