@@ -20,3 +20,5 @@
 | B-03 polish | later | phone live view: no pinch or double-tap zoom; at 1:1 you switch to fit to scroll the page; on phone web a pan stops when the finger leaves the frame. |
 | M3.5 fix | later | browser URL guard checks only the requested URL (a public page redirecting to loopback gets through); `browser_tabs new` accepts an unguarded `isolatedContext`; the 2-live-view cap is per pod; the app shows a generic error for close code 4429; Linux personal runners run Playwright Chromium with `--no-sandbox`. |
 | M4 fix | later | a digest's own push isn't un-marked when every send fails. |
+| V-01 review | later | streamed tool-output redaction is per chunk (a value split across chunks gets through; the final result is redacted); encoded forms (URL/base64/JSON-escaped) and images aren't redacted. |
+| V-01 review | V-04/V-07 | `fields` secrets don't keep their field names (rotate sheet needs them); block generic approve for `install` approvals like `secret`. |
