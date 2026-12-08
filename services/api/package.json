@@ -8,6 +8,8 @@
     "@simplewebauthn/server": "14.1.0",
     "zod": "4.6.7",
     "pino": "10.4.0",
+    "@mozilla/readability": "0.6.0",
+    "linkedom": "0.18.15",
     "@hector/core": "workspace:*",
     "@hector/db": "workspace:*",
     "@hector/protocol": "workspace:*",
