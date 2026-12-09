@@ -831,6 +831,14 @@ async function awaitPursuitDone(bearer: string, pursuitId: string, deadline: num
   }
 }
 
+// A warm pool pod can run a mock Pursuit and be stopped between two polls, so a runner hello also proves a pod ran it.
+async function runnerHasConnected(bearer: string, runnerId: string): Promise<boolean> {
+  const reply = await api('GET', '/api/v1/runners', { bearer });
+  expectStatus(reply, 'GET', '/api/v1/runners', 200);
+  const runner = parseBody('GET /api/v1/runners', reply, RunnerList).items.find((item) => item.id === runnerId);
+  return runner?.lastSeenAt != null;
+}
+
 async function awaitPodGone(runnerId: string): Promise<void> {
   const deadline = Date.now() + 60_000;
   while (sandboxPodExists(runnerId)) {
@@ -1406,7 +1414,9 @@ async function runAll(): Promise<void> {
     const { pursuit, deliverable } = detail;
     const runnerId = requireString(pursuit.runnerId ?? undefined, 'Pursuit runner id');
     const threadId = requireString(pursuit.threadId ?? undefined, 'Pursuit thread id');
-    if (!podSeen) fail(`no sandbox pod was seen for the Pursuit runner ${runnerId}`);
+    if (!podSeen && !(await runnerHasConnected(adminAccess, runnerId))) {
+      fail(`no sandbox pod was seen for the Pursuit runner ${runnerId}`);
+    }
     await awaitPodGone(runnerId);
 
     const threadPath = `/api/v1/threads/${threadId}`;
