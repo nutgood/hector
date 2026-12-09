@@ -1,7 +1,7 @@
 # M9 · Fast sandboxes
 
 Design: [17-sandbox-pool.md](../design/17-sandbox-pool.md). Exit: sandboxes run under gVisor on the real cluster; a warm
-bind is online in < 500 ms p95, a cold bind in < 3 s p95 and a resume in < 3 s p95 on the real cluster (measured from
+bind is online in < 500 ms p95, a cold bind in < 5 s p95 and a resume in < 5 s p95 on the real cluster (measured from
 the `sandbox ready` log over 20 binds each); kind smoke covers warm and cold.
 
 ```

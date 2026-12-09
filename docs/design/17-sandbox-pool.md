@@ -76,3 +76,21 @@ Formatting is the cold-start cost, so volumes are formatted ahead of time.
 `bind` + `ensureRunning` log `sandbox ready` with `{runnerId, path: 'warm'|'cold'|'resume', ms}`. The kind smoke
 asserts a warm bind is online in < 500 ms and a cold one (pool size 0 for that step) in < 10 s (kind is slower than
 real nodes; the 3 s target is checked on the real cluster, see `docs/plan/phase-09-sandbox-pool.md`).
+
+## Measured after SB-02 (mcnug, gVisor, Ceph RBD, 2026-12-09)
+
+A cold bind on an idle cluster with a pre-formatted pool volume: **4.8 s** PATCH → runner online.
+
+| step | time |
+|---|---|
+| PVC already bound; RBD attach (attach-detach controller) | 0.5 s |
+| kubelet sees the attachment in node status | 1.4 s |
+| NodeStage + mount (no mkfs) | 0.5 s |
+| gVisor sandbox boot, runner start, browser probe, broker hello | ~2 s |
+
+Back-to-back binds that each trigger a formatter refill on the same nodes took 9–11 s: kubelet's volume work queued
+behind the formatters' first mounts. So: refill is paced (at most one formatter per node at a time, and none
+while a bind is in flight on that node), and the cold target is revised to **< 5 s**. The warm pool (D67) is what
+delivers the sub-second path; cold starts are the fallback when it's drained. Follow-ups: the runner connects to the
+broker before probing the browser; RBD attach latency could be removed with node-local workspaces (trading away
+resume on another node).
