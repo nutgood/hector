@@ -139,13 +139,12 @@ async function refill(opts: PodPoolOptions): Promise<void> {
     else ready += 1;
   }
   let started = 0;
-  for (let index = target - ready; index > 0; index -= 1) {
+  if (ready < target) {
     try {
       await createPoolPod(opts);
-      started += 1;
+      started = 1;
     } catch (err) {
       logger.warn({ err }, 'sandbox pool pod creation failed');
-      break;
     }
   }
   if (recycled > 0 || started > 0) {

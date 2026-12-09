@@ -368,7 +368,7 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
   }
 
   const timing = { timeoutMs: connectTimeoutMs, pollMs };
-  const coldStartedAt = new Map<string, number>();
+  const boundRunners = new Map<string, { startedAt: number; path: 'cold' | 'adopted' }>();
 
   async function waitPodGone(name: string): Promise<void> {
     if (!(await pollUntil(async () => (await k8s.get('pods', namespace, name)) === null, timing))) throw unavailable();
@@ -411,10 +411,11 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     const recreated = await startPod(runnerId);
     if (await waitOnline(runnerId, signal)) {
       const readyAt = clock.now().getTime();
-      const boundAt = coldStartedAt.get(runnerId);
-      coldStartedAt.delete(runnerId);
+      const bound = boundRunners.get(runnerId);
+      boundRunners.delete(runnerId);
       if (recreated) logger.info({ runnerId, path: 'resume', ms: readyAt - startedAt }, 'sandbox ready');
-      else if (boundAt !== undefined) logger.info({ runnerId, path: 'cold', ms: readyAt - boundAt }, 'sandbox ready');
+      else if (bound !== undefined)
+        logger.info({ runnerId, path: bound.path, ms: readyAt - bound.startedAt }, 'sandbox ready');
       return;
     }
     logger.warn({ runnerId }, 'sandbox runner did not connect in time; deleting its pod');
@@ -444,7 +445,7 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
       try {
         await k8s.patch(resource, namespace, target, { metadata: { labels: { [POOL_LABEL]: null } } });
       } catch (err) {
-        logger.warn({ err, runnerId, resource }, 'pool labels could not be removed after a warm claim');
+        logger.warn({ err, runnerId, resource }, 'pool labels could not be removed after a pool claim');
       }
     }
   }
@@ -455,6 +456,20 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     if (claimed === null) return null;
     await releasePoolLabels(claimed.id, claimed.workspaceClaim);
     return claimed;
+  }
+
+  async function adoptPoolRunner(ownerId: string, threadId: string): Promise<ClaimedPoolRunner | null> {
+    const claimed = await claimPoolRunner(db, { ownerId, threadId, onlineIds: null });
+    if (claimed === null) return null;
+    const pod = await k8s.get('pods', namespace, sandboxName(claimed.id)).catch(() => null);
+    if (isPodLive(pod)) {
+      await releasePoolLabels(claimed.id, claimed.workspaceClaim);
+      return claimed;
+    }
+    logger.warn({ runnerId: claimed.id, threadId }, 'pool runner had no live pod; using the cold path');
+    await deleteThreadSandboxes(db, { ownerId, threadId });
+    await removeResources(claimed.id, claimed.workspaceClaim).catch(() => undefined);
+    return null;
   }
 
   return {
@@ -474,6 +489,15 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
             'sandbox ready',
           );
           return claimed.id;
+        }
+        const adopted = await adoptPoolRunner(ownerId, threadId).catch((err: unknown) => {
+          logger.warn({ err, threadId }, 'pool runner adoption failed; using the cold path');
+          return null;
+        });
+        if (adopted !== null) {
+          opts.onPoolClaimed?.();
+          boundRunners.set(adopted.id, { startedAt: bindStartedAt, path: 'adopted' });
+          return adopted.id;
         }
       }
       const token = generateToken('runner');
@@ -500,7 +524,7 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
         throw unavailable();
       }
       logger.info({ runnerId, threadId, poolVolume: workspaceClaim !== null }, 'sandbox created');
-      coldStartedAt.set(runnerId, clock.now().getTime());
+      boundRunners.set(runnerId, { startedAt: clock.now().getTime(), path: 'cold' });
       return runnerId;
     },
     async ensureRunning(runnerId, signal) {
@@ -514,7 +538,7 @@ export function createSandboxManager(opts: SandboxManagerOptions): SandboxManage
     async destroyForThread({ ownerId, threadId }) {
       const deleted = await deleteThreadSandboxes(db, { ownerId, threadId });
       for (const { id, workspaceClaim } of deleted) {
-        coldStartedAt.delete(id);
+        boundRunners.delete(id);
         try {
           await removeResources(id, workspaceClaim);
           logger.info({ runnerId: id, threadId }, 'sandbox deleted');

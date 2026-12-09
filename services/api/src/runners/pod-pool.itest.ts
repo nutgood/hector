@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { FakeClock, systemClock } from '@hector/core';
+import { FakeClock, type Logger, systemClock } from '@hector/core';
 import { eq, isNull, runners, tryAdvisorySessionLock, withUser } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { K8sObject, K8sResource } from '../k8s/client';
@@ -40,22 +40,27 @@ function runnerConfigOf(secret: unknown): { server: string; runnerId: string; to
   return data === undefined ? undefined : (JSON.parse(data) as { server: string; runnerId: string; token: string });
 }
 
+function bootRunner(fake: FakeK8s, runnerId: string): void {
+  const config = runnerConfigOf(fake.find('secrets', sandboxName(runnerId)));
+  if (config === undefined) return;
+  const runner = connectTestRunner({
+    url: `${config.server.replace(/^http/, 'ws')}/runner/ws`,
+    token: config.token,
+    runnerId: config.runnerId,
+    capabilities: ['shell', 'fs'],
+    allowedDirs: ['/workspace'],
+    exec: () => ({ chunks: [], value: { exitCode: 0 } }),
+  });
+  pods.set(config.runnerId, runner);
+}
+
 function bootingFakeK8s(opts: { boot?: boolean } = {}): FakeK8s {
   let fake: FakeK8s;
   const hooks: FakeK8sHooks = {
     onCreate: (resource: K8sResource, object: K8sObject) => {
       if (resource !== 'pods' || opts.boot === false) return;
-      const config = runnerConfigOf(fake.find('secrets', object.metadata.name));
-      if (config === undefined) return;
-      const runner = connectTestRunner({
-        url: `${config.server.replace(/^http/, 'ws')}/runner/ws`,
-        token: config.token,
-        runnerId: config.runnerId,
-        capabilities: ['shell', 'fs'],
-        allowedDirs: ['/workspace'],
-        exec: () => ({ chunks: [], value: { exitCode: 0 } }),
-      });
-      pods.set(config.runnerId, runner);
+      const runnerId = object.metadata.labels?.[RUNNER_ID_LABEL];
+      if (runnerId !== undefined) bootRunner(fake, runnerId);
     },
     onDelete: (resource: K8sResource, object: K8sObject) => {
       const runnerId = object.metadata.labels?.[RUNNER_ID_LABEL];
@@ -84,13 +89,16 @@ function poolOptsFor(fake: FakeK8s, target: number, image = IMAGE): PodPoolOptio
   };
 }
 
-function managerFor(fake: FakeK8s, opts: { poolPods?: boolean; onPoolClaimed?: () => void } = {}): SandboxManager {
+function managerFor(
+  fake: FakeK8s,
+  opts: { poolPods?: boolean; onPoolClaimed?: () => void; logger?: Logger } = {},
+): SandboxManager {
   return createSandboxManager({
     db: tdb.auth,
     k8s: fake,
     broker: createBrokerClient({ url: brokerUrl, token: testInternalToken }),
     clock: systemClock,
-    logger: testDeps().deps.logger,
+    logger: opts.logger ?? testDeps().deps.logger,
     namespace: NAMESPACE,
     image: IMAGE,
     storageClass: undefined,
@@ -172,6 +180,10 @@ function unclaimedRows(): Promise<{ id: string }[]> {
   return tdb.auth.select({ id: runners.id }).from(runners).where(isNull(runners.ownerId));
 }
 
+function logRecords(lines: string[]): Record<string, unknown>[] {
+  return lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
 async function drainPoolState(): Promise<void> {
   for (const [runnerId, runner] of pods) {
     runner.close();
@@ -200,6 +212,7 @@ test(
     const fake = bootingFakeK8s();
     await seedReadyVolume(fake, 'pool-warm-a');
     await seedReadyVolume(fake, 'pool-warm-b');
+    await refillPoolPods(poolOptsFor(fake, 2));
     await refillPoolPods(poolOptsFor(fake, 2));
     const poolPods = await waitPoolPods(fake, 2);
     const ids = poolPods.map(podRunnerId);
@@ -237,6 +250,7 @@ test(
     await drainPoolState();
     const fake = bootingFakeK8s();
     await refillPoolPods(poolOptsFor(fake, 2));
+    await refillPoolPods(poolOptsFor(fake, 2));
     const poolPods = await waitPoolPods(fake, 2);
     await tdb.auth.delete(runners).where(eq(runners.id, podRunnerId(poolPods[0])));
     await fake.delete('pods', NAMESPACE, poolPods[0]?.metadata.name ?? '');
@@ -255,6 +269,20 @@ test(
     }
     await refillPoolPods(poolOptsFor(fake, 2));
     expect(await fake.list('pods', NAMESPACE, POOL_POD_SELECTOR)).toHaveLength(2);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'a refill pass starts at most one pool pod and later passes top the pool up',
+  async () => {
+    await drainPoolState();
+    const fake = bootingFakeK8s();
+    await refillPoolPods(poolOptsFor(fake, 2));
+    expect(await fake.list('pods', NAMESPACE, POOL_POD_SELECTOR)).toHaveLength(1);
+    await refillPoolPods(poolOptsFor(fake, 2));
+    const poolPods = await waitPoolPods(fake, 2);
+    expect(new Set(poolPods.map(podRunnerId)).size).toBe(2);
   },
   TIMEOUT_MS,
 );
@@ -289,6 +317,7 @@ test(
     await drainPoolState();
     const fake = bootingFakeK8s();
     await refillPoolPods(poolOptsFor(fake, 2));
+    await refillPoolPods(poolOptsFor(fake, 2));
     const poolPods = await waitPoolPods(fake, 2);
     const ids = poolPods.map(podRunnerId);
     await waitOnline(...ids);
@@ -321,20 +350,75 @@ test(
 );
 
 test(
-  'an offline pool runner is never claimed and a bind falls back to the cold path',
+  'two concurrent binds with one booting pool pod adopt it or fall back to the cold path',
   async () => {
     await drainPoolState();
     const fake = bootingFakeK8s({ boot: false });
     await refillPoolPods(poolOptsFor(fake, 1));
-    const poolPods = await waitPoolPods(fake, 1);
-    const offlineId = podRunnerId(poolPods[0]);
-    const manager = managerFor(fake, { poolPods: true });
+    const bootingId = podRunnerId((await waitPoolPods(fake, 1))[0]);
+    let notified = 0;
+    const manager = managerFor(fake, {
+      poolPods: true,
+      onPoolClaimed: () => {
+        notified += 1;
+      },
+    });
+
+    const [first, second] = await Promise.all([bindOne(manager), bindOne(manager)]);
+    const adopted = [first, second].find((bound) => bound.runnerId === bootingId);
+    const cold = [first, second].find((bound) => bound.runnerId !== bootingId);
+    if (adopted === undefined || cold === undefined) throw new Error('expected one adopted and one cold bind');
+    expect(notified).toBe(1);
+
+    const adoptedRow = await runnerRow(bootingId);
+    expect(adoptedRow).toMatchObject({ ownerId: adopted.ownerId, threadId: adopted.threadId });
+    expect(adoptedRow?.pooledAt).toBeNull();
+    for (const resource of ['pods', 'secrets', 'persistentvolumeclaims'] as const) {
+      expect(fake.find(resource, sandboxName(bootingId))?.metadata.labels?.[POOL_LABEL]).toBeUndefined();
+    }
+    expect(fake.calls.filter((call) => call === `create pods ${sandboxName(bootingId)}`)).toHaveLength(1);
+    expect(fake.find('pods', sandboxName(cold.runnerId))).toBeDefined();
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'an adopted runner comes online without a new pod and logs sandbox ready with path adopted',
+  async () => {
+    await drainPoolState();
+    const fake = bootingFakeK8s({ boot: false });
+    await refillPoolPods(poolOptsFor(fake, 1));
+    const bootingId = podRunnerId((await waitPoolPods(fake, 1))[0]);
+    const ctx = testDeps();
+    const manager = managerFor(fake, { poolPods: true, logger: ctx.deps.logger });
 
     const bound = await bindOne(manager);
-    expect(bound.runnerId).not.toBe(offlineId);
-    const offlineRow = await runnerRow(offlineId);
-    expect(offlineRow?.pooledAt).not.toBeNull();
-    expect(offlineRow?.ownerId).toBeNull();
+    expect(bound.runnerId).toBe(bootingId);
+    bootRunner(fake, bootingId);
+    await waitOnline(bootingId);
+    await manager.ensureRunning(bootingId);
+    expect(fake.calls.filter((call) => call === `create pods ${sandboxName(bootingId)}`)).toHaveLength(1);
+    const ready = logRecords(ctx.logs).filter((entry) => entry.msg === 'sandbox ready');
+    expect(ready).toEqual([expect.objectContaining({ runnerId: bootingId, path: 'adopted', ms: expect.any(Number) })]);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'a bind falls back to the cold path when the claimed pool runner has no live pod',
+  async () => {
+    await drainPoolState();
+    const fake = bootingFakeK8s({ boot: false });
+    await refillPoolPods(poolOptsFor(fake, 1));
+    const poolPod = (await waitPoolPods(fake, 1))[0];
+    const goneId = podRunnerId(poolPod);
+    await fake.delete('pods', NAMESPACE, poolPod?.metadata.name ?? '');
+
+    const manager = managerFor(fake, { poolPods: true });
+    const bound = await bindOne(manager);
+    expect(bound.runnerId).not.toBe(goneId);
+    expect(await runnerRow(goneId)).toBeUndefined();
+    expect(fake.find('secrets', sandboxName(goneId))).toBeUndefined();
     expect(fake.find('pods', sandboxName(bound.runnerId))).toBeDefined();
   },
   TIMEOUT_MS,

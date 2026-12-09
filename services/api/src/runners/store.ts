@@ -278,10 +278,11 @@ export interface ClaimedPoolRunner {
 
 export async function claimPoolRunner(
   db: Db,
-  input: { ownerId: string; threadId: string; onlineIds: readonly string[] },
+  input: { ownerId: string; threadId: string; onlineIds: readonly string[] | null },
 ): Promise<ClaimedPoolRunner | null> {
-  if (input.onlineIds.length === 0) return null;
-  const onlineCsv = input.onlineIds.join(',');
+  if (input.onlineIds !== null && input.onlineIds.length === 0) return null;
+  const onlineFilter =
+    input.onlineIds === null ? sql`` : sql`and id = any(string_to_array(${input.onlineIds.join(',')}, ',')::uuid[])`;
   const rows = await db.execute<{ id: string; workspace_claim: string | null }>(sql`
     update runners
     set owner_id = ${input.ownerId}, thread_id = ${input.threadId}, pooled_at = null
@@ -289,7 +290,7 @@ export async function claimPoolRunner(
       select id from runners
       where pooled_at is not null and owner_id is null and kind = 'sandbox'
         and revoked_at is null
-        and id = any(string_to_array(${onlineCsv}, ',')::uuid[])
+        ${onlineFilter}
       order by pooled_at
       limit 1
       for update skip locked
