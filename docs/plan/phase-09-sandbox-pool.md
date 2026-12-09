@@ -37,3 +37,19 @@ SB-01 runtime class + online wait + pre-pull ──► SB-02 volume pool ──�
 - **Read:** 17-sandbox-pool § "Measured after SB-04", D69; `runners/store.ts` (`claimPoolRunner`), `runners/sandbox.ts` (`bind`, `claimWarmRunner`, `waitOnline`), `runners/pod-pool.ts`
 - **Do:** `bind` tries an online pool runner first; else claims the oldest unclaimed pool runner with a live pod (not online yet), removes its pool labels, logs `sandbox ready path:'adopted'` once online, and returns it (the caller already waits for online). Only with no pool runner at all does it take the cold path. Pod refill starts at most one pool pod per pass (the debounce and tick drive further passes); the never-online recycle must not delete a claimed runner (already guarded by `deleteUnclaimedPoolRunner`).
 - **Accept:** itests: with only a booting pool pod, two concurrent binds get distinct runners, one adopted and one cold; adopted runner comes online without a new pod being created; refill starts one pod per pass. Smoke drained-pool step still green. On mcnug: 7 sequential binds with pool 2, every bind < 5 s.
+
+### SB-06 · Pick a sandbox from the runner picker
+- **Deps:** SB-05
+- **Read:** 09-runners § D37; `services/api/src/routes/threads.ts` (`resolveRunner`, `runnerId: 'sandbox'`), `services/api/src/routes/runners.ts` (runner list), `packages/protocol/src/runner.ts` (`RunnerList`), `packages/protocol/src/chat.ts` (`UpdateThreadRequest.runnerId`), `apps/web/src/chat/Pickers.tsx` (`RunnerPicker`), `apps/web/src/chat/ChatView.tsx` (draft binding), `apps/mobile/src/features/threads/RunnerPickerScreen.tsx`, `packages/client/src/runner-format.ts`
+- **Problem:** the API binds a thread to a new sandbox with `runnerId: 'sandbox'`, but no client offers it. The pickers list only existing runners, so a user without a personal runner sees none, and sandboxes bound to other threads show up but fail with 400.
+- **Do:**
+  - `GET /api/v1/runners` also returns `sandboxEnabled: boolean` (true when the API has a sandbox manager). Run `mise run gen` after changing the shape.
+  - The web and mobile pickers show a "Sandbox" entry (cloud icon, subtitle "Isolated Linux workspace with a browser") when `sandboxEnabled`. Selecting it saves `runnerId: 'sandbox'` with `cwd` null; it works for drafts (applied when the thread is created) and existing threads.
+  - A thread bound to its own sandbox shows that runner as the selected "Sandbox" entry, with its online dot.
+  - Sandbox runners bound to other threads, and integration runners, are hidden from the picker; Settings › Runners still lists the user's sandboxes.
+  - Skip the cwd check for sandbox: a sandbox has no folder field, and it works in its own workspace.
+- **Accept:**
+  - Unit tests for the picker filtering in `@hector/client`.
+  - An api itest for `sandboxEnabled` true and false.
+  - Web build green.
+  - Selecting "Sandbox" on a new thread binds it, and the thread's runner shows as Sandbox.
