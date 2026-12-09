@@ -43,6 +43,7 @@ export interface RunnerOptions {
   reconnect?: ReconnectPolicy;
   random?: () => number;
   onBrowser?: (host: BrowserHost) => void;
+  createBrowser?: (root: string, processEnv: NodeJS.ProcessEnv) => BrowserHost | undefined;
   browserTrustedOrigins?: string[];
 }
 
@@ -122,7 +123,10 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
     random,
     log,
   });
-  const browser = startBrowserHost(opts, browserDir, processEnv);
+  const browser =
+    opts.createBrowser !== undefined
+      ? opts.createBrowser(browserDir, processEnv)
+      : startBrowserHost(opts, browserDir, processEnv);
   if (browser !== undefined) opts.onBrowser?.(browser);
   const dispatcher = createDispatcher({
     resolver,
@@ -136,6 +140,7 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
     log,
   });
   const url = brokerUrl(config.server);
+  let publish: (() => void) | undefined;
 
   function session(): Promise<SessionEnd> {
     return new Promise((resolve) => {
@@ -149,14 +154,16 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
         if (Date.now() - lastFrameAt > BROKER_SILENCE_MS) socket.close(4000, 'broker silent');
       }, WATCHDOG_INTERVAL_MS);
       const stop = (): void => socket.close(1000, 'runner stopping');
-      const stopWatchingMcp = mcp.onChange(() => {
+      const announce = (): void => {
         if (openedAt !== undefined) send(hello(opts, policy.allowedDirs, mcp, browser));
-      });
+      };
+      publish = announce;
+      const stopWatchingMcp = mcp.onChange(announce);
 
       socket.addEventListener('open', () => {
         openedAt = Date.now();
         lastFrameAt = openedAt;
-        send(hello(opts, policy.allowedDirs, mcp, browser));
+        announce();
         log(`connected server=${config.server}`);
       });
       socket.addEventListener('message', (event) => {
@@ -172,6 +179,7 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
       socket.addEventListener('close', (event) => {
         clearInterval(watchdog);
         stopWatchingMcp();
+        if (publish === announce) publish = undefined;
         signal.removeEventListener('abort', stop);
         dispatcher.abortAll();
         resolve({ code: event.code, openedAt });
@@ -184,7 +192,10 @@ export async function runRunner(opts: RunnerOptions): Promise<void> {
   mcp.start();
   signal.addEventListener('abort', () => mcp.stop(), { once: true });
   try {
-    await Promise.all([mcp.ready(), probeBrowser(browser, log)]);
+    void probeBrowser(browser, log).then((ready) => {
+      if (ready) publish?.();
+    });
+    await mcp.ready();
     while (!signal.aborted) {
       const end = await session();
       if (signal.aborted) return;
@@ -228,12 +239,14 @@ function startBrowserHost(opts: RunnerOptions, root: string, processEnv: NodeJS.
   });
 }
 
-async function probeBrowser(browser: BrowserHost | undefined, log: (line: string) => void): Promise<void> {
-  if (browser === undefined) return;
+async function probeBrowser(browser: BrowserHost | undefined, log: (line: string) => void): Promise<boolean> {
+  if (browser === undefined) return false;
   try {
     const tools = await browser.probe();
     log(`browser status=ready tools=${tools.length}`);
+    return tools.length > 0;
   } catch {
     log('browser status=down reason=probe_failed');
+    return false;
   }
 }

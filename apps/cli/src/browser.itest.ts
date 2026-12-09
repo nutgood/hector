@@ -237,6 +237,11 @@ beforeAll(async () => {
     browserTrustedOrigins: [site.origin],
   });
   await eventually(() => broker.online().includes(runnerId));
+  await eventually(async () => {
+    const rows = await tdb.auth.select().from(runners).where(eq(runners.id, runnerId));
+    const servers = rows[0]?.mcpTools as { server: string }[] | null;
+    return servers?.some((entry) => entry.server === 'browser') ?? false;
+  });
 }, TIMEOUT_MS);
 
 afterAll(async () => {
