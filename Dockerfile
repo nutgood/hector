@@ -65,13 +65,21 @@ RUN echo '{"private":true,"dependencies":{"@playwright/mcp":"0.0.86","playwright
 FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS hector-sandbox
 LABEL org.opencontainers.image.source="https://github.com/nutgood/hector" org.opencontainers.image.title="hector-sandbox"
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates curl git python3 jq bash && \
+    apt-get install -y --no-install-recommends ca-certificates curl wget git python3 python3-pip python3-venv jq bash \
+      ripgrep zip unzip xz-utils procps file less gnupg sqlite3 ffmpeg && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd --gid 10001 hector && \
     useradd --uid 10001 --gid 10001 --home-dir /workspace --no-create-home --shell /bin/bash hector && \
     install -d -o 10001 -g 10001 /workspace
 COPY --from=playwright-mcp /opt/hector/playwright-mcp /opt/hector/playwright-mcp
 COPY --from=cli /out/hector /usr/local/bin/hector
+# the root filesystem is read-only, so installs go to the user site and bun's global dir in the /workspace volume
+RUN printf '[global]\nuser = true\nbreak-system-packages = true\n' > /etc/pip.conf && \
+    printf '#!/bin/sh\nBUN_BE_BUN=1 exec /usr/local/bin/hector "$@"\n' > /usr/local/bin/bun && \
+    printf '#!/bin/sh\nBUN_BE_BUN=1 exec /usr/local/bin/hector x "$@"\n' > /usr/local/bin/bunx && \
+    ln -s bun /usr/local/bin/node && \
+    chmod 755 /usr/local/bin/bun /usr/local/bin/bunx
+ENV PATH=/workspace/.local/bin:/workspace/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ENV HECTOR_PLAYWRIGHT_MCP=/opt/hector/playwright-mcp/node_modules/@playwright/mcp/cli.js \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 # Playwright's debian12 chromium library list, without its xvfb and font-pack extras
