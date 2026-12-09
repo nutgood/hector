@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { generateToken } from '../auth/tokens';
 import type { K8sClient, K8sObject } from '../k8s/client';
 import type { BrokerClient } from './broker-client';
+import { type PoolTimerScheduler, startPacedRefillLoop } from './pool-loop';
 import {
   claimPoolVolume,
   ignoreConflict,
@@ -19,7 +20,6 @@ import {
   sandboxPvc,
 } from './sandbox';
 import { createPoolRunner, deleteUnclaimedPoolRunner, setWorkspaceClaim } from './store';
-import { POOL_REFILL_TICK_MS } from './volume-pool';
 export const POOL_POD_LOCK_KEY = 'hector.sandbox.pool.pods';
 
 export interface PodPoolOptions extends SandboxSpec {
@@ -30,6 +30,7 @@ export interface PodPoolOptions extends SandboxSpec {
   logger: Logger;
   target: number;
   tickMs?: number;
+  schedule?: PoolTimerScheduler;
 }
 
 export interface PodPool {
@@ -164,24 +165,10 @@ export async function refillPoolPods(opts: PodPoolOptions): Promise<void> {
 }
 
 export function startPoolPodLoop(opts: PodPoolOptions): PodPool {
-  let running = false;
-  let stopped = false;
-  const tick = (): void => {
-    if (stopped || running) return;
-    running = true;
-    void refillPoolPods(opts)
-      .catch((err: unknown) => opts.logger.warn({ err }, 'sandbox pod pool refill failed'))
-      .finally(() => {
-        running = false;
-      });
-  };
-  tick();
-  const timer = setInterval(tick, opts.tickMs ?? POOL_REFILL_TICK_MS);
-  return {
-    notify: tick,
-    stop() {
-      stopped = true;
-      clearInterval(timer);
-    },
-  };
+  return startPacedRefillLoop({
+    tickMs: opts.tickMs,
+    schedule: opts.schedule,
+    refill: () => refillPoolPods(opts),
+    onFail: (err: unknown) => opts.logger.warn({ err }, 'sandbox pod pool refill failed'),
+  });
 }

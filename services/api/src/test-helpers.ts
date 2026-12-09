@@ -9,6 +9,7 @@ import type { AppEnv } from './http/env';
 import type { IpRateLimiter } from './http/ip-rate-limit';
 import { createReadiness } from './http/readiness';
 import { type BrokerClient, BrokerError } from './runners/broker-client';
+import type { PoolTimerScheduler } from './runners/pool-loop';
 import { createWsHub, type LiveWsHub } from './ws/hub';
 
 export const testSecretKeyBase64 = 'QEb0qMe4/eyM+9uAoJICUwa23GwTft4N8y1dAmK/OjA=';
@@ -124,3 +125,40 @@ export function testApp(ctx: TestContext, opts?: { peer?: string; limiter?: IpRa
 }
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export interface PoolTimers {
+  schedule: PoolTimerScheduler;
+  advance(ms: number): void;
+  pendingTimers(): number;
+}
+
+export function createPoolTimers(clock: FakeClock): PoolTimers {
+  const due: { id: number; at: number; fn: () => void }[] = [];
+  let nextId = 0;
+  return {
+    schedule(fn, delayMs) {
+      const id = nextId;
+      nextId += 1;
+      due.push({ id, at: clock.now().getTime() + delayMs, fn });
+      return () => {
+        const index = due.findIndex((timer) => timer.id === id);
+        if (index !== -1) due.splice(index, 1);
+      };
+    },
+    advance(ms) {
+      const target = clock.now().getTime() + ms;
+      for (;;) {
+        const next = due.filter((timer) => timer.at <= target).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+        if (next === undefined) break;
+        due.splice(
+          due.findIndex((timer) => timer.id === next.id),
+          1,
+        );
+        clock.set(new Date(next.at));
+        next.fn();
+      }
+      clock.set(new Date(target));
+    },
+    pendingTimers: () => due.length,
+  };
+}

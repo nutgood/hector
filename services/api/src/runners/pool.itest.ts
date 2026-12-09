@@ -4,7 +4,7 @@ import { eq, runners, tryAdvisorySessionLock } from '@hector/db';
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { K8sClient, K8sObject, K8sResource } from '../k8s/client';
 import { createFakeK8s, type FakeK8s, type FakeK8sHooks } from '../k8s/fake-client';
-import { testDeps, testInternalToken } from '../test-helpers';
+import { createPoolTimers, testDeps, testInternalToken } from '../test-helpers';
 import { seedUser } from '../test-seed';
 import { type RunningBroker, startBroker } from './broker';
 import { createBrokerClient } from './broker-client';
@@ -24,7 +24,7 @@ import {
 } from './sandbox';
 import { createSandboxRunner } from './store';
 import { connectTestRunner, type TestRunner } from './test-runner';
-import { POOL_LOCK_KEY, refillPoolVolumes, type VolumePoolOptions } from './volume-pool';
+import { POOL_LOCK_KEY, refillPoolVolumes, startPoolVolumeLoop, type VolumePoolOptions } from './volume-pool';
 
 const TIMEOUT_MS = 60_000;
 const NAMESPACE = 'hector-sandbox';
@@ -143,6 +143,15 @@ function workspaceClaimOf(pod: unknown): unknown {
   return volumes.find((volume) => volume.persistentVolumeClaim !== undefined)?.persistentVolumeClaim?.claimName;
 }
 
+async function waitUntil(cond: () => boolean | Promise<boolean>, timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (await cond()) return;
+    if (Date.now() > deadline) throw new Error('condition did not hold in time');
+    await Bun.sleep(10);
+  }
+}
+
 beforeAll(async () => {
   tdb = await createTestDatabase();
   const logger = testDeps().deps.logger;
@@ -157,20 +166,36 @@ afterAll(async () => {
 }, TIMEOUT_MS);
 
 test(
-  'refill tops the pool up to the target and labels volumes ready when their formatters succeed',
+  'refill keeps at most one formatter pod in flight and tops the pool up to the target one format at a time',
   async () => {
     const fake = bootingFakeK8s();
     await refillPoolVolumes(poolOptsFor(fake, 3));
-    const volumes = fake.names('persistentvolumeclaims');
-    expect(volumes).toHaveLength(3);
-    expect(volumes.every((name) => name.startsWith('pool-'))).toBe(true);
-    const formatters = fake.names('pods');
-    expect(formatters).toEqual(volumes);
-    expect(fake.find('pods', formatters[0] ?? '')).toMatchObject({
+    const first = fake.names('persistentvolumeclaims');
+    expect(first).toHaveLength(1);
+    expect(first[0]?.startsWith('pool-')).toBe(true);
+    expect(fake.names('pods')).toEqual(first);
+    expect(fake.find('pods', first[0] ?? '')).toMatchObject({
       spec: { restartPolicy: 'Never', containers: [{ args: ['runner', 'format-workspace'] }] },
     });
 
-    for (const name of formatters) fake.setPhase('pods', name, 'Succeeded');
+    await refillPoolVolumes(poolOptsFor(fake, 3));
+    expect(fake.names('persistentvolumeclaims')).toHaveLength(1);
+
+    fake.setPhase('pods', first[0] ?? '', 'Succeeded');
+    await refillPoolVolumes(poolOptsFor(fake, 3));
+    const second = fake.names('persistentvolumeclaims').filter((name) => !first.includes(name));
+    expect(second).toHaveLength(1);
+    expect(fake.names('pods')).toEqual(second);
+
+    fake.setPhase('pods', second[0] ?? '', 'Succeeded');
+    await refillPoolVolumes(poolOptsFor(fake, 3));
+    const third = fake
+      .names('persistentvolumeclaims')
+      .filter((name) => !first.includes(name) && !second.includes(name));
+    expect(third).toHaveLength(1);
+    expect(fake.names('pods')).toEqual(third);
+
+    fake.setPhase('pods', third[0] ?? '', 'Succeeded');
     await refillPoolVolumes(poolOptsFor(fake, 3));
     expect(fake.names('pods')).toEqual([]);
     expect(
@@ -180,6 +205,46 @@ test(
     await refillPoolVolumes(poolOptsFor(fake, 3));
     expect(fake.names('persistentvolumeclaims')).toHaveLength(3);
     expect(fake.names('pods')).toEqual([]);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'claim bursts debounce the refill to 2 s after the last claim while periodic ticks keep running',
+  async () => {
+    const fake = bootingFakeK8s();
+    const timers = createPoolTimers(clusterClock);
+    const pool = startPoolVolumeLoop({ ...poolOptsFor(fake, 2), schedule: timers.schedule });
+    try {
+      await waitUntil(() => fake.names('persistentvolumeclaims').length === 1);
+      const firstFormatter = fake.names('pods')[0] ?? '';
+      pool.notify();
+      timers.advance(700);
+      pool.notify();
+      timers.advance(700);
+      pool.notify();
+      fake.setPhase('pods', firstFormatter, 'Succeeded');
+      timers.advance(1_599);
+      expect(fake.names('persistentvolumeclaims')).toHaveLength(1);
+      expect(fake.find('pods', firstFormatter)).toBeDefined();
+
+      timers.advance(402);
+      await waitUntil(() => fake.names('persistentvolumeclaims').length === 2);
+      expect(
+        await fake.list('persistentvolumeclaims', NAMESPACE, `${POOL_SELECTOR},${POOL_STATE_LABEL}=${POOL_READY}`),
+      ).toHaveLength(1);
+
+      fake.setPhase('pods', fake.names('pods')[0] ?? '', 'Succeeded');
+      timers.advance(6_601);
+      await waitUntil(
+        async () =>
+          (await fake.list('persistentvolumeclaims', NAMESPACE, `${POOL_SELECTOR},${POOL_STATE_LABEL}=${POOL_READY}`))
+            .length === 2,
+      );
+      expect(fake.names('pods')).toEqual([]);
+    } finally {
+      pool.stop();
+    }
   },
   TIMEOUT_MS,
 );
@@ -218,7 +283,7 @@ test(
     }
     expect(fake.names('persistentvolumeclaims')).toEqual([]);
     await refillPoolVolumes(poolOptsFor(fake, 2));
-    expect(fake.names('persistentvolumeclaims')).toHaveLength(2);
+    expect(fake.names('persistentvolumeclaims')).toHaveLength(1);
   },
   TIMEOUT_MS,
 );

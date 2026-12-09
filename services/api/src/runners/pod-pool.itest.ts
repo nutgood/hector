@@ -4,11 +4,11 @@ import { eq, isNull, runners, tryAdvisorySessionLock, withUser } from '@hector/d
 import { createTestDatabase, type TestDatabase } from '@hector/db/testing';
 import type { K8sObject, K8sResource } from '../k8s/client';
 import { createFakeK8s, type FakeK8s, type FakeK8sHooks } from '../k8s/fake-client';
-import { testDeps, testInternalToken } from '../test-helpers';
+import { createPoolTimers, testDeps, testInternalToken } from '../test-helpers';
 import { seedUser } from '../test-seed';
 import { type RunningBroker, startBroker } from './broker';
 import { createBrokerClient } from './broker-client';
-import { POOL_POD_LOCK_KEY, type PodPoolOptions, refillPoolPods } from './pod-pool';
+import { POOL_POD_LOCK_KEY, type PodPoolOptions, refillPoolPods, startPoolPodLoop } from './pod-pool';
 import { createSandboxReaper, type SandboxReaper } from './reaper';
 import {
   createSandboxManager,
@@ -255,6 +255,30 @@ test(
     }
     await refillPoolPods(poolOptsFor(fake, 2));
     expect(await fake.list('pods', NAMESPACE, POOL_POD_SELECTOR)).toHaveLength(2);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  'claim notifies debounce the pod refill to 2 s after the last claim',
+  async () => {
+    await drainPoolState();
+    const fake = bootingFakeK8s();
+    const timers = createPoolTimers(clusterClock);
+    const pool = startPoolPodLoop({ ...poolOptsFor(fake, 1), schedule: timers.schedule });
+    try {
+      const podName = (await waitPoolPods(fake, 1))[0]?.metadata.name ?? '';
+      await fake.delete('pods', NAMESPACE, podName);
+      pool.notify();
+      timers.advance(1_500);
+      pool.notify();
+      timers.advance(1_999);
+      expect(await fake.list('pods', NAMESPACE, POOL_POD_SELECTOR)).toHaveLength(0);
+      timers.advance(2);
+      await waitPoolPods(fake, 1);
+    } finally {
+      pool.stop();
+    }
   },
   TIMEOUT_MS,
 );

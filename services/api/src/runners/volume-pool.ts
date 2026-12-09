@@ -1,6 +1,7 @@
 import type { Logger } from '@hector/core';
 import { type Db, tryAdvisorySessionLock } from '@hector/db';
 import { isK8sConflict, type K8sClient, type K8sObject } from '../k8s/client';
+import { type PoolTimerScheduler, startPacedRefillLoop } from './pool-loop';
 import {
   formatterPod,
   ignoreConflict,
@@ -14,8 +15,11 @@ import {
   type SandboxSpec,
 } from './sandbox';
 
-export const POOL_REFILL_TICK_MS = 10_000;
+export { POOL_REFILL_TICK_MS } from './pool-loop';
 export const POOL_LOCK_KEY = 'hector.sandbox.pool';
+
+// the design paces formatters per schedulable node; the k8s client cannot list nodes yet, so one is in flight in total
+const MAX_FORMATTERS_IN_FLIGHT = 1;
 
 export interface VolumePoolOptions
   extends Pick<SandboxSpec, 'namespace' | 'image' | 'storageClass' | 'runtimeClassName'> {
@@ -24,6 +28,7 @@ export interface VolumePoolOptions
   logger: Logger;
   target: number;
   tickMs?: number;
+  schedule?: PoolTimerScheduler;
 }
 
 export interface VolumePool {
@@ -54,9 +59,11 @@ async function refill(opts: VolumePoolOptions): Promise<void> {
   const volumes = await k8s.list('persistentvolumeclaims', namespace, POOL_SELECTOR);
   let active = 0;
   let ready = 0;
+  let inFlight = 0;
   let completed = 0;
   let started = 0;
   let failed = 0;
+  const unformatted: string[] = [];
   for (const volume of volumes) {
     if (volume.metadata.labels?.[RUNNER_ID_LABEL] !== undefined) continue;
     const name = volume.metadata.name;
@@ -68,8 +75,7 @@ async function refill(opts: VolumePoolOptions): Promise<void> {
       continue;
     }
     if (pod === null) {
-      await ignoreConflict(k8s.create('pods', namespace, formatterPod(opts, name)));
-      started += 1;
+      unformatted.push(name);
       active += 1;
       continue;
     }
@@ -84,17 +90,25 @@ async function refill(opts: VolumePoolOptions): Promise<void> {
       active += 1;
       continue;
     }
+    inFlight += 1;
     active += 1;
   }
-  const missing = target - active;
-  for (let index = 0; index < missing; index += 1) {
+  let room = MAX_FORMATTERS_IN_FLIGHT - inFlight;
+  for (const name of unformatted) {
+    if (room <= 0) break;
+    await ignoreConflict(k8s.create('pods', namespace, formatterPod(opts, name)));
+    started += 1;
+    room -= 1;
+  }
+  for (let index = target - active; index > 0 && room > 0; index -= 1) {
     const name = poolVolumeName();
     await ignoreConflict(k8s.create('persistentvolumeclaims', namespace, poolVolumePvc(opts, name)));
     await ignoreConflict(k8s.create('pods', namespace, formatterPod(opts, name)));
     started += 1;
+    room -= 1;
   }
   if (completed > 0 || started > 0 || failed > 0) {
-    logger.info({ ready, target, completed, started, failed }, 'sandbox volume pool refill');
+    logger.info({ ready, target, inFlight, completed, started, failed }, 'sandbox volume pool refill');
   }
 }
 
@@ -110,24 +124,10 @@ export async function refillPoolVolumes(opts: VolumePoolOptions): Promise<void> 
 }
 
 export function startPoolVolumeLoop(opts: VolumePoolOptions): VolumePool {
-  let running = false;
-  let stopped = false;
-  const tick = (): void => {
-    if (stopped || running) return;
-    running = true;
-    void refillPoolVolumes(opts)
-      .catch((err: unknown) => opts.logger.warn({ err }, 'sandbox volume pool refill failed'))
-      .finally(() => {
-        running = false;
-      });
-  };
-  tick();
-  const timer = setInterval(tick, opts.tickMs ?? POOL_REFILL_TICK_MS);
-  return {
-    notify: tick,
-    stop() {
-      stopped = true;
-      clearInterval(timer);
-    },
-  };
+  return startPacedRefillLoop({
+    tickMs: opts.tickMs,
+    schedule: opts.schedule,
+    refill: () => refillPoolVolumes(opts),
+    onFail: (err: unknown) => opts.logger.warn({ err }, 'sandbox volume pool refill failed'),
+  });
 }
