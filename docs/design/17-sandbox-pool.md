@@ -94,3 +94,9 @@ while a bind is in flight on that node), and the cold target is revised to **< 5
 delivers the sub-second path; cold starts are the fallback when it's drained. Follow-ups: the runner connects to the
 broker before probing the browser; RBD attach latency could be removed with node-local workspaces (trading away
 resume on another node).
+
+### Measured after SB-04 (mcnug, pool 2, 7 sequential binds)
+
+Warm binds 87–208 ms end to end. Cold binds 4.1, 9.5 and 6.9 s: each cold bind ran while the pod refill (debounced 2 s after the warm claims) was booting replacement pool pods on the same nodes, so the cold pod's attach, mount and gVisor start queued behind them. Pacing refills by time can't fix a steady stream of binds; the cold path has to stop competing with the pool.
+
+**D69 · A cold bind adopts a booting pool pod.** When no online pool runner is free, `bind` claims the oldest unclaimed pool runner whose pod is live but not yet online (same skip-locked claim, without the online filter) and waits for it with the normal `waitOnline`; it only creates a fresh sandbox when no pool pod exists at all. The pod refill starts at most one pool pod per pass, so a claim burst never puts more than one extra boot on the cluster. Pool pods are scheduled with the default spread, so the adopted pod is no worse placed than a fresh one.
