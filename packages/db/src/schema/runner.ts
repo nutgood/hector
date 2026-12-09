@@ -8,9 +8,7 @@ export const runners = pgTable(
   'runners',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    ownerId: uuid('owner_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     kind: text('kind').notNull(),
     platform: text('platform').notNull(),
@@ -23,12 +21,14 @@ export const runners = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+    pooledAt: timestamp('pooled_at', { withTimezone: true, mode: 'date' }),
     threadId: uuid('thread_id'),
     integrationId: uuid('integration_id').references(() => integrations.id, { onDelete: 'cascade' }),
     workspaceClaim: text('workspace_claim'),
   },
   (t) => [
     check('runners_kind_check', sql`${t.kind} in ('personal', 'sandbox')`),
+    check('runners_pool_or_owner_check', sql`${t.ownerId} is not null or ${t.pooledAt} is not null`),
     uniqueIndex('runners_owner_integration_unique').on(t.ownerId, t.integrationId),
   ],
 );
