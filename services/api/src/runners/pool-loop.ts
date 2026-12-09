@@ -41,7 +41,7 @@ export function startPacedRefillLoop(opts: PacedRefillOptions): PacedRefillLoop 
   };
   const tick = (): void => {
     if (stopped) return;
-    run();
+    if (cancelDebounce === undefined) run();
     cancelTick = schedule(tick, tickMs);
   };
   tick();
