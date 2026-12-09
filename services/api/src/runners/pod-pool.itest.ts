@@ -210,7 +210,8 @@ test(
       poolPods.every((pod) => (pod.spec as { runtimeClassName?: string }).runtimeClassName === RUNTIME_CLASS),
     ).toBe(true);
     expect(
-      poolPods.map((pod) => (pod.spec as { volumes: { persistentVolumeClaim?: { claimName?: string } }[] }).volumes)
+      poolPods
+        .map((pod) => (pod.spec as { volumes: { persistentVolumeClaim?: { claimName?: string } }[] }).volumes)
         .map((volumes) => volumes[0]?.persistentVolumeClaim?.claimName)
         .sort(),
     ).toEqual(['pool-warm-a', 'pool-warm-b']);
@@ -375,15 +376,15 @@ test(
     const staleId = podRunnerId(poolPods[0]);
     const staleName = poolPods[0]?.metadata.name ?? '';
     const staleVolume = (
-      poolPods[0]?.spec as { volumes: { persistentVolumeClaim?: { claimName?: string } }[] }
-    ).volumes[0]?.persistentVolumeClaim?.claimName;
+      poolPods[0]?.spec as { volumes?: { persistentVolumeClaim?: { claimName?: string } }[] } | undefined
+    )?.volumes?.[0]?.persistentVolumeClaim?.claimName;
 
     await refillPoolPods(poolOptsFor(fake, 1, 'hector-sandbox:newer'));
     const replacement = await waitPoolPods(fake, 1);
     expect(replacement[0]?.metadata.name).not.toBe(staleName);
-    expect((replacement[0]?.spec as { containers: { image?: string }[] }).containers[0]?.image).toBe(
-      'hector-sandbox:newer',
-    );
+    const replacementImage = (replacement[0]?.spec as { containers?: { image?: string }[] } | undefined)
+      ?.containers?.[0]?.image;
+    expect(replacementImage).toBe('hector-sandbox:newer');
     expect(fake.find('pods', staleName)).toBeUndefined();
     expect(fake.find('secrets', sandboxName(staleId))).toBeUndefined();
     if (staleVolume !== undefined) expect(fake.find('persistentvolumeclaims', staleVolume)).toBeUndefined();

@@ -689,6 +689,70 @@ async function deleteSandboxThread(bearer: string, sandbox: SandboxThread): Prom
 }
 
 // served on the pod's loopback, so the sandbox NetworkPolicy stays untouched
+function poolReadyCount(): number {
+  const result = kubectl([
+    '-n',
+    SANDBOX_NAMESPACE,
+    'get',
+    'pods',
+    '-l',
+    'hector.io/pool=pod',
+    '--field-selector',
+    'status.phase=Running',
+    '-o',
+    'jsonpath={.items[*].metadata.name}',
+  ]);
+  if (result.code !== 0) {
+    fail(`kubectl get pool pods failed: ${result.stderr.trim()}`);
+  }
+  return result.stdout.split(' ').filter((name) => name.trim() !== '').length;
+}
+
+async function awaitWarmPool(minimum: number): Promise<void> {
+  const deadline = Date.now() + 180_000;
+  for (;;) {
+    if (poolReadyCount() >= minimum) {
+      await Bun.sleep(2000);
+      return;
+    }
+    if (Date.now() > deadline) {
+      fail(`the sandbox pool never held ${minimum} running pods`);
+    }
+    await Bun.sleep(1000);
+  }
+}
+
+async function bindThreadTimed(bearer: string, modelRef: string): Promise<{ sandbox: SandboxThread; ms: number }> {
+  const threadsPath = '/api/v1/threads';
+  const created = await api('POST', threadsPath, { bearer, body: {} });
+  expectStatus(created, 'POST', threadsPath, 201);
+  const threadId = parseBody(`POST ${threadsPath}`, created, ThreadResponse).thread.id;
+  const threadPath = `${threadsPath}/${threadId}`;
+  const boundAt = Date.now();
+  const bound = await api('PATCH', threadPath, { bearer, body: { runnerId: 'sandbox', model: modelRef } });
+  expectStatus(bound, 'PATCH', threadPath, 200);
+  const runnerId = requireString(
+    parseBody(`PATCH ${threadPath}`, bound, ThreadResponse).thread.runnerId ?? undefined,
+    'sandbox runner id',
+  );
+  const deadline = Date.now() + 180_000;
+  for (;;) {
+    const reply = await api('GET', '/api/v1/runners', { bearer });
+    expectStatus(reply, 'GET', '/api/v1/runners', 200);
+    const runner = parseBody('GET /api/v1/runners', reply, RunnerList).items.find((item) => item.id === runnerId);
+    if (runner?.kind !== 'sandbox') {
+      fail(`runner ${runnerId} is not listed as a sandbox: ${reply.text}`);
+    }
+    if (runner.online) {
+      return { sandbox: { threadId, threadPath, runnerId, pod: `sandbox-${runnerId}` }, ms: Date.now() - boundAt };
+    }
+    if (Date.now() > deadline) {
+      fail(`sandbox runner ${runnerId} never came online`);
+    }
+    await Bun.sleep(25);
+  }
+}
+
 function serveSandboxPage(pod: string): void {
   const script = [
     'mkdir -p /tmp/smoke-page',
@@ -1194,6 +1258,36 @@ async function runAll(): Promise<void> {
     console.log(`  sandbox browser tools: ${results.map((event) => event.name).join(', ')}`);
 
     await deleteSandboxThread(adminAccess, sandbox);
+  });
+
+  await step(20, 'a warm pool bind shows an online runner within 500 ms', async () => {
+    await awaitWarmPool(1);
+    const modelRef = await ensureMockModel(adminAccess, 'mock-shell');
+    const warm = await bindThreadTimed(adminAccess, modelRef);
+    console.log(`  warm bind took ${warm.ms} ms to an online runner`);
+    if (warm.ms >= 500) {
+      fail(`the warm bind took ${warm.ms} ms, expected under 500 ms`);
+    }
+    await deleteSandboxThread(adminAccess, warm.sandbox);
+  });
+
+  await step(21, 'binds beyond the warm pool fall back to cold sandboxes within 10 s', async () => {
+    await awaitWarmPool(1);
+    const modelRef = await ensureMockModel(adminAccess, 'mock-shell');
+    const binds = await Promise.all([
+      bindThreadTimed(adminAccess, modelRef),
+      bindThreadTimed(adminAccess, modelRef),
+      bindThreadTimed(adminAccess, modelRef),
+      bindThreadTimed(adminAccess, modelRef),
+    ]);
+    console.log(`  drained-pool bind times: ${binds.map((bind) => `${bind.ms}ms`).join(', ')}`);
+    for (const bind of binds) {
+      if (bind.ms >= 10_000) {
+        fail(`a cold bind took ${bind.ms} ms to an online runner, expected under 10 s`);
+      }
+    }
+    for (const bind of binds) await deleteSandboxThread(adminAccess, bind.sandbox);
+    await awaitWarmPool(2);
   });
 
   await step(
