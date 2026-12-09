@@ -57,6 +57,7 @@ test('integration pods use an emptyDir workspace, the integration role and read-
   expect(pod.metadata.labels).not.toHaveProperty('hector.io/integration');
   const spec = JSON.stringify(pod.spec);
   expect(spec).not.toContain('persistentVolumeClaim');
+  expect(spec).not.toContain('nix');
   expect(pod.spec).toMatchObject({
     volumes: expect.arrayContaining([
       { name: 'workspace', emptyDir: { sizeLimit: '256Mi' } },

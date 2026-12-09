@@ -33,7 +33,9 @@ export const POOL_POD_ONLINE_TIMEOUT_MS = 2 * 60 * 1000;
 const CONFIG_DIR = '/etc/hector';
 const CONFIG_FILE = 'runner.json';
 export const SANDBOX_BROWSER = '/usr/local/bin/chrome-headless-shell';
-export const SANDBOX_STORAGE = '5Gi';
+export const SANDBOX_STORAGE = '20Gi';
+const NIX_MOUNT = '/nix';
+const NIX_SUBPATH = '.nix';
 const FAILED_PHASES = new Set(['Failed', 'Succeeded']);
 
 export interface SandboxSpec {
@@ -158,6 +160,7 @@ export interface RunnerPodShape {
   extraMounts?: Record<string, unknown>[];
   extraVolumes?: Record<string, unknown>[];
   resources: { requests: Record<string, string>; limits: Record<string, string> };
+  nix?: boolean;
 }
 
 export const SANDBOX_POD_SECURITY_CONTEXT = {
@@ -173,6 +176,21 @@ export const SANDBOX_CONTAINER_SECURITY_CONTEXT = {
   readOnlyRootFilesystem: true,
   capabilities: { drop: ['ALL'] },
 };
+
+const NIX_DIR_RESOURCES = { requests: { cpu: '10m', memory: '32Mi' }, limits: { cpu: '200m', memory: '128Mi' } };
+
+function nixDirInitContainer(image: string) {
+  return {
+    name: 'nix-dir',
+    image,
+    imagePullPolicy: 'IfNotPresent',
+    // kubelet would otherwise create the subPath directory as root and nix could not write it
+    command: ['install', '-d', `${SANDBOX_WORKSPACE}/${NIX_SUBPATH}`],
+    securityContext: SANDBOX_CONTAINER_SECURITY_CONTEXT,
+    resources: NIX_DIR_RESOURCES,
+    volumeMounts: [{ name: 'workspace', mountPath: SANDBOX_WORKSPACE }],
+  };
+}
 
 export function runnerPod(
   spec: Pick<SandboxSpec, 'namespace' | 'image' | 'runtimeClassName'>,
@@ -191,6 +209,7 @@ export function runnerPod(
       terminationGracePeriodSeconds: 10,
       ...(spec.runtimeClassName ? { runtimeClassName: spec.runtimeClassName } : {}),
       securityContext: SANDBOX_POD_SECURITY_CONTEXT,
+      ...(shape.nix === true ? { initContainers: [nixDirInitContainer(spec.image)] } : {}),
       containers: [
         {
           name: 'runner',
@@ -203,6 +222,7 @@ export function runnerPod(
           resources: shape.resources,
           volumeMounts: [
             { name: 'workspace', mountPath: SANDBOX_WORKSPACE },
+            ...(shape.nix === true ? [{ name: 'workspace', mountPath: NIX_MOUNT, subPath: NIX_SUBPATH }] : []),
             { name: 'tmp', mountPath: '/tmp' },
             { name: 'config', mountPath: CONFIG_DIR, readOnly: true },
             ...(shape.extraMounts ?? []),
@@ -229,6 +249,7 @@ export function sandboxPod(spec: SandboxSpec, runnerId: string, workspaceClaim?:
     labels: sandboxLabels(runnerId),
     workspace: { persistentVolumeClaim: { claimName: workspaceClaim ?? sandboxName(runnerId) } },
     resources: SANDBOX_POD_RESOURCES,
+    nix: true,
   });
 }
 
@@ -237,6 +258,7 @@ export function poolRunnerPod(spec: SandboxSpec, runnerId: string, workspaceClai
     labels: poolRunnerLabels(runnerId),
     workspace: { persistentVolumeClaim: { claimName: workspaceClaim ?? sandboxName(runnerId) } },
     resources: SANDBOX_POD_RESOURCES,
+    nix: true,
   });
 }
 

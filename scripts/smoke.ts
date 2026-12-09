@@ -1241,6 +1241,27 @@ async function runAll(): Promise<void> {
       `  sandbox network: kubernetes api curl-exit=${apiServer}, postgres curl-exit=${postgres}, broker curl-exit=${broker}, egress curl-exit=${egress}`,
     );
 
+    const nixVersion = kubectl(['-n', SANDBOX_NAMESPACE, 'exec', pod, '--', 'nix', '--version']);
+    if (nixVersion.code !== 0 || !nixVersion.stdout.includes('2.31.5')) {
+      fail(
+        `nix --version in ${pod} exited ${nixVersion.code}: ${nixVersion.stdout.trim()} ${nixVersion.stderr.trim()}`,
+      );
+    }
+    const nixWritable = kubectl([
+      '-n',
+      SANDBOX_NAMESPACE,
+      'exec',
+      pod,
+      '--',
+      'bash',
+      '-c',
+      'test -w /nix/store || test -w /nix',
+    ]);
+    if (nixWritable.code !== 0) {
+      fail(`/nix is not writable in ${pod} (exit ${nixWritable.code}): ${nixWritable.stderr.trim()}`);
+    }
+    console.log(`  sandbox nix: ${nixVersion.stdout.trim()}, /nix writable`);
+
     await deleteSandboxThread(adminAccess, sandbox);
   });
 

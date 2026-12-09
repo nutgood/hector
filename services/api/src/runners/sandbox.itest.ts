@@ -224,7 +224,7 @@ test(
       browser: { enabled: true, executable: SANDBOX_BROWSER },
     });
     expect(k8s.find('persistentvolumeclaims', name)).toMatchObject({
-      spec: { resources: { requests: { storage: '5Gi' } } },
+      spec: { resources: { requests: { storage: '20Gi' } } },
     });
     expect(k8s.find('pods', name)).toMatchObject({
       metadata: {
@@ -235,6 +235,23 @@ test(
         enableServiceLinks: false,
         automountServiceAccountToken: false,
         securityContext: { runAsNonRoot: true, runAsUser: SANDBOX_UID, seccompProfile: { type: 'RuntimeDefault' } },
+        initContainers: [
+          {
+            name: 'nix-dir',
+            image: 'hector-sandbox:test',
+            command: ['install', '-d', '/workspace/.nix'],
+            volumeMounts: [{ name: 'workspace', mountPath: '/workspace' }],
+          },
+        ],
+        containers: [
+          {
+            name: 'runner',
+            volumeMounts: expect.arrayContaining([
+              { name: 'workspace', mountPath: '/workspace' },
+              { name: 'workspace', mountPath: '/nix', subPath: '.nix' },
+            ]),
+          },
+        ],
       },
     });
 

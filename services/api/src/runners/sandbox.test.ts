@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { formatterPod, poolVolumePvc, sandboxPod, sandboxSecret } from './sandbox';
+import { formatterPod, poolRunnerPod, poolVolumePvc, sandboxPod, sandboxSecret } from './sandbox';
 
 const spec = {
   namespace: 'hector-sandbox',
@@ -72,13 +72,44 @@ test('a pool volume carries the pool labels and the sandbox size and class', () 
   });
   expect(volume.spec).toMatchObject({
     accessModes: ['ReadWriteOnce'],
-    resources: { requests: { storage: '5Gi' } },
+    resources: { requests: { storage: '20Gi' } },
     storageClassName: 'fast',
   });
   expect(poolVolumePvc({ namespace: 'hector-sandbox', storageClass: undefined }, 'pool-7').spec).not.toHaveProperty(
     'storageClassName',
   );
 });
+
+const nixRunnerPods: Record<string, ReturnType<typeof sandboxPod>> = {
+  'a sandbox runner pod': sandboxPod(spec, runnerId),
+  'a pool runner pod': poolRunnerPod(spec, runnerId),
+};
+
+for (const [name, pod] of Object.entries(nixRunnerPods)) {
+  test(`${name} mounts /nix from the workspace volume behind a nix-dir init container`, () => {
+    const podSpec = pod.spec as { containers: { volumeMounts: unknown[] }[]; initContainers: unknown[] };
+    expect(podSpec.containers[0]?.volumeMounts).toContainEqual({
+      name: 'workspace',
+      mountPath: '/nix',
+      subPath: '.nix',
+    });
+    expect(podSpec.initContainers).toEqual([
+      {
+        name: 'nix-dir',
+        image: 'sandbox:test',
+        imagePullPolicy: 'IfNotPresent',
+        command: ['install', '-d', '/workspace/.nix'],
+        securityContext: {
+          allowPrivilegeEscalation: false,
+          readOnlyRootFilesystem: true,
+          capabilities: { drop: ['ALL'] },
+        },
+        resources: { requests: { cpu: '10m', memory: '32Mi' }, limits: { cpu: '200m', memory: '128Mi' } },
+        volumeMounts: [{ name: 'workspace', mountPath: '/workspace' }],
+      },
+    ]);
+  });
+}
 
 for (const [name, tc] of Object.entries(runtimeClasses)) {
   test(`formatter pod spec: ${name}`, () => {
@@ -98,6 +129,7 @@ test('the formatter pod formats the volume once with sandbox restrictions and no
     labels: { 'app.kubernetes.io/part-of': 'hector', 'hector.io/pool': 'volume' },
   });
   expect(pod.metadata.labels).not.toHaveProperty('hector.io/role');
+  expect(JSON.stringify(pod.spec)).not.toContain('nix');
   expect(pod.spec).toMatchObject({
     restartPolicy: 'Never',
     securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 },
