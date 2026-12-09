@@ -104,3 +104,14 @@ Warm binds 87–208 ms end to end. Cold binds 4.1, 9.5 and 6.9 s: each cold bind
 ### Measured after SB-05 (mcnug, pool 2, 7 sequential binds)
 
 Warm binds 96–219 ms end to end. The two cold binds (the refill debounce had not started a pool pod yet, so there was nothing to adopt) took about 10 s. The kubelet journal shows the RBD attach finishing in 0.5 s, then about 7 s before the kubelet started mounting the volume. The suspected cause is the kubelet's attach-confirmation retry backoff under load, but this is not confirmed. It is outside Hector. Skipping the attach step with `attachRequired: false` on the Rook RBD Driver would remove it, but that applies cluster-wide; the admin chose not to change storage for now. Cold binds stay above the 5 s target, and warm binds meet theirs.
+
+## Installing software (D70)
+
+**D70 · Agents install anything with Nix, stored on the workspace volume.** The sandbox image ships common tools (bun with `bun`/`bunx`/`node` wrappers, Python with pip user installs, ripgrep, ffmpeg, procps and the like) and a static `nix` binary. `/nix` is the workspace PVC's `.nix` directory mounted via `subPath`. Installs therefore persist with the thread, like the rest of `/workspace`. They need no root, and the root filesystem stays read-only. Agents run `nix profile add nixpkgs#<pkg>`; `~/.nix-profile/bin` is on `PATH`.
+
+- The image builds `pkgsStatic.nix` in a pinned `nixos/nix` stage from a pinned nixpkgs revision (cache.nixos.org has it, so nothing compiles) and copies the single binary to `/usr/local/bin/nix`.
+- `/etc/nix/nix.conf`: `experimental-features = nix-command flakes`, `store = local`, `sandbox = false`, `build-users-group =` (empty), `auto-optimise-store = true`. `store = local` matters: with `auto`, a fresh empty `/nix` makes Nix fall back to a chroot store under `~/.local/share/nix`, which can't run binaries.
+- `/etc/nix/registry.json` pins `nixpkgs` to the image's nixpkgs revision, so `nixpkgs#x` resolves without a network lookup of the global registry, and the same image always gives the same versions.
+- An init container (sandbox image, uid 10001) runs `install -d /workspace/.nix` before the runner starts. kubelet would otherwise create the `subPath` directory as root, and Nix couldn't write it. This applies to every sandbox pod (cold, resumed, pool) and adds a short step to the cold path only; warm pool pods have already paid it.
+- Nix closures are large (glibc, perl and so on: `hello` plus `cowsay` came to about 490 MB), so the workspace PVC default rises from 5 Gi to 20 Gi. Ceph RBD is thin-provisioned, so the cost is what's used. Existing volumes keep their size.
+- Measured locally: the first `nix profile add` of a small package took about 20 s (nixpkgs tarball plus closure); later adds took under 1 s.

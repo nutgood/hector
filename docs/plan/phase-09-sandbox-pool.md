@@ -53,3 +53,24 @@ SB-01 runtime class + online wait + pre-pull ──► SB-02 volume pool ──�
   - An api itest for `sandboxEnabled` true and false.
   - Web build green.
   - Selecting "Sandbox" on a new thread binds it, and the thread's runner shows as Sandbox.
+
+### SB-07 · Nix in the sandbox
+- **Deps:** SB-06
+- **Read:** 17-sandbox-pool § D70; `Dockerfile` (stage `hector-sandbox`); `services/api/src/runners/sandbox.ts` (`runnerPod`, `SANDBOX_STORAGE`, security contexts, `formatterPod`); `scripts/smoke.ts` (sandbox steps)
+- **Do:**
+  - **Dockerfile:**
+    - New stage `FROM nixos/nix:2.31.2@sha256:29fc5fe207f159ceb0143c25c19c774062fee02ce5eda118f3067547b3054894 AS nix-static`. It runs `nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths github:NixOS/nixpkgs/b6018f87da91d19d0ab4cf979885689b469cdd41#pkgsStatic.nix`; the output has two lines, so drop the `-man` one. Copy `bin/nix` (`cp -L`) out of it.
+    - The sandbox stage copies the binary to `/usr/local/bin/nix`.
+    - It writes `/etc/nix/nix.conf` per D70 and `/etc/nix/registry.json` mapping `nixpkgs` to `github:NixOS/nixpkgs/b6018f87da91d19d0ab4cf979885689b469cdd41` (version 2 registry format).
+    - It creates `/nix` owned by 10001.
+    - It prepends `/workspace/.nix-profile/bin` to the existing `PATH`.
+  - **Pod spec (all sandbox runner pods, incl. pool pods):**
+    - Add a second `workspace` volumeMount at `/nix` with `subPath: .nix`.
+    - Add an init container `nix-dir`: same image, same security context, mounts the workspace at `/workspace`, command `install -d /workspace/.nix`, small resources.
+    - Formatter pods are unchanged.
+  - **Volume size:** `SANDBOX_STORAGE` becomes `20Gi`. Pool volumes use the same size; update the tests that pin 5Gi.
+  - **Smoke:** the sandbox shell step also runs `nix --version` and `test -w /nix/store || test -w /nix`.
+- **Accept:**
+  - `mise run check` and `mise run test:integration` are green.
+  - Local `docker build --target hector-sandbox .` succeeds, and in that image `nix --version` prints 2.31.5.
+  - Kind smoke is green.
