@@ -89,6 +89,8 @@ sandbox:
   # pre-formatted workspace volumes kept ready for sandbox binds; 0 disables the pool
   pool:
     volumes: 3
+    # warm sandbox pods kept online so a bind reuses a connected runner; 0 disables the pool
+    pods: 2
   # test-only: origins the sandbox browser may open despite the private-address guard; set only by deploy/kind
   browserTestOrigins: []
   # sandbox egress may reach the internet but never these ranges; add the cluster pod and service CIDRs when they differ

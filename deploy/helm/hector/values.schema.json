@@ -210,7 +210,8 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "volumes": { "type": "integer", "minimum": 0, "maximum": 100 }
+            "volumes": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "pods": { "type": "integer", "minimum": 0, "maximum": 20 }
           }
         },
         "prePull": {

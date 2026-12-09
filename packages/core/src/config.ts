@@ -57,6 +57,7 @@ export interface SandboxConfig {
   storageClass: string | undefined;
   runtimeClassName: string | undefined;
   poolVolumes: number;
+  poolPods: number;
   browserTestOrigins: string[];
 }
 
@@ -206,6 +207,7 @@ const envSchema = z
       .regex(/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/, { error: 'must be a Kubernetes label value' })
       .optional(),
     HECTOR_SANDBOX_POOL_VOLUMES: integerVar(0, 100, '3'),
+    HECTOR_SANDBOX_POOL_PODS: integerVar(0, 20, '2'),
     HECTOR_SANDBOX_BROWSER_TEST_ORIGINS: z
       .string()
       .default('')
@@ -323,6 +325,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       storageClass: raw.HECTOR_SANDBOX_STORAGE_CLASS,
       runtimeClassName: raw.HECTOR_SANDBOX_RUNTIME_CLASS,
       poolVolumes: Number(raw.HECTOR_SANDBOX_POOL_VOLUMES),
+      poolPods: Number(raw.HECTOR_SANDBOX_POOL_PODS),
       browserTestOrigins: splitProxies(raw.HECTOR_SANDBOX_BROWSER_TEST_ORIGINS).map((origin) => new URL(origin).origin),
     },
     push: {

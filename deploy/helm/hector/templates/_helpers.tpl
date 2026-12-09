@@ -83,6 +83,8 @@ app.kubernetes.io/component: api
 {{- end }}
 - name: HECTOR_SANDBOX_POOL_VOLUMES
   value: {{ .Values.sandbox.pool.volumes | quote }}
+- name: HECTOR_SANDBOX_POOL_PODS
+  value: {{ .Values.sandbox.pool.pods | quote }}
 {{- with .Values.sandbox.browserTestOrigins }}
 - name: HECTOR_SANDBOX_BROWSER_TEST_ORIGINS
   value: {{ join "," . | quote }}

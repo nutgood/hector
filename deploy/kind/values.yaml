@@ -28,6 +28,8 @@ sandbox:
   image:
     repository: hector-sandbox
     tag: dev
+  pool:
+    pods: 2
   browserTestOrigins:
     - http://127.0.0.1:8099
 egress:
