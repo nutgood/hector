@@ -16,6 +16,7 @@ export interface AppData {
   threadsLoaded: boolean;
   models: Model[];
   runners: Runner[];
+  sandboxEnabled: boolean;
   pendingApprovals: Approval[];
   unreadCount: number;
   runningPursuits: number;
@@ -35,6 +36,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [models, setModels] = useState<Model[]>([]);
   const [runners, setRunners] = useState<Runner[]>([]);
+  const [sandboxEnabled, setSandboxEnabled] = useState(false);
   const [pendingApprovals, setPendingApprovals] = useState<Approval[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [runningPursuits, setRunningPursuits] = useState(0);
@@ -52,7 +54,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reloadRunners = useCallback(async (): Promise<void> => {
-    setRunners(await listRunners(api));
+    const roster = await listRunners(api);
+    setRunners(roster.items);
+    setSandboxEnabled(roster.sandboxEnabled);
   }, []);
 
   const reloadApprovals = useCallback(async (): Promise<void> => {
@@ -96,6 +100,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       threadsLoaded,
       models,
       runners,
+      sandboxEnabled,
       pendingApprovals,
       unreadCount,
       runningPursuits,
@@ -112,6 +117,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       threadsLoaded,
       models,
       runners,
+      sandboxEnabled,
       pendingApprovals,
       unreadCount,
       runningPursuits,

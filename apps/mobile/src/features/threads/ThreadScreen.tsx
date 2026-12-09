@@ -19,6 +19,7 @@ import {
   type LiveTools,
   upsertApproval,
 } from '@hector/client/live-tools';
+import { runnerBindingLabel, SANDBOX_PICKER_ID } from '@hector/client/runner-format';
 import { setThreadRunner } from '@hector/client/runners-api';
 import { secretRequestOf } from '@hector/client/secrets-api';
 import { appendStreamEvent } from '@hector/client/tool-parts';
@@ -177,7 +178,7 @@ export function ThreadScreen({ navigation, route }: Props) {
   const keyboardHeight = useKeyboardState((state) => state.height);
   const [composerHeight, setComposerHeight] = useState(120);
   const routeId = route.params?.threadId ?? null;
-  const { me, models, runners, reloadThreads, reloadApprovals } = useAppData();
+  const { me, models, runners, reloadThreads, reloadRunners, reloadApprovals } = useAppData();
   const initial = routeId === null ? undefined : cachedThread(routeId);
   const [threadId, setThreadId] = useState<string | null>(routeId);
   const [thread, setThread] = useState<Thread | null>(initial?.thread ?? null);
@@ -334,6 +335,9 @@ export function ThreadScreen({ navigation, route }: Props) {
         let created = await createThread(api, draftSettings.model === null ? {} : { model: draftSettings.model });
         if (draftSettings.binding.runnerId !== null) {
           created = await setThreadRunner(api, created.id, draftSettings.binding);
+          if (draftSettings.binding.runnerId === SANDBOX_PICKER_ID) {
+            void reloadRunners().catch(() => undefined);
+          }
         }
         id = created.id;
         createdHere.current = created.id;
@@ -461,8 +465,11 @@ export function ThreadScreen({ navigation, route }: Props) {
   const loose = approvals.filter((approval) => approval.callId === null && approval.status === 'pending');
   const selectedModel = threadId === null ? draftSettings.model : (thread?.model ?? null);
   const modelName = selectedModel === null ? 'Default chain' : modelLabel(selectedModel, models).model;
-  const runnerName = binding.runnerId === null ? 'No runner' : (boundRunner?.name ?? 'Unknown runner');
-  const runnerOnline = binding.runnerId === null ? undefined : (boundRunner?.online ?? false);
+  const runnerName = runnerBindingLabel(runners, binding.runnerId);
+  const runnerOnline =
+    binding.runnerId === null || (binding.runnerId === SANDBOX_PICKER_ID && boundRunner === null)
+      ? undefined
+      : (boundRunner?.online ?? false);
   const empty = loaded && messages.length === 0 && streamParts === null && loose.length === 0;
   const title = thread?.title ?? 'New chat';
   const keyboardOffset = Math.max(insets.bottom, 12) - 8;

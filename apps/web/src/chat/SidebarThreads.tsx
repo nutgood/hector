@@ -1,5 +1,6 @@
 import { filterThreads } from '@hector/client/chat-view';
 import { groupThreads, modelLabel, timeAgo } from '@hector/client/format';
+import { runnerDisplayName } from '@hector/client/runner-format';
 import type { Thread } from '@hector/protocol';
 import { Link, useLocation } from '@tanstack/react-router';
 import { EllipsisIcon, MonitorIcon, PencilIcon, ShieldAlertIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
@@ -46,7 +47,10 @@ function ThreadMenu({ thread, onOpenChange }: { thread: Thread; onOpenChange: (o
 }
 
 function ThreadMeta({ thread, now }: { thread: Thread; now: Date }) {
-  const runner = useChatData((state) => state.runners.find((entry) => entry.id === thread.runnerId)?.name ?? null);
+  const runner = useChatData((state) => {
+    const entry = state.runners.find((candidate) => candidate.id === thread.runnerId);
+    return entry === undefined ? null : runnerDisplayName(entry);
+  });
   const models = useChatData((state) => state.models);
   const model = thread.model === null ? null : modelLabel(thread.model, models).model;
   const Icon = runner !== null ? MonitorIcon : model !== null ? SparklesIcon : null;

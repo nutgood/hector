@@ -1,5 +1,5 @@
 import { errorText } from '@hector/client/format';
-import { sortRunners } from '@hector/client/runner-format';
+import { runnerPickerEntries, SANDBOX_PICKER_ID, SANDBOX_SUBTITLE } from '@hector/client/runner-format';
 import { setThreadRunner } from '@hector/client/runners-api';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
@@ -17,6 +17,7 @@ import { cachedThread } from '../../state/thread-cache';
 import {
   cwdProblem,
   publishThread,
+  type RunnerBinding,
   threadBinding,
   updateDraft,
   useDraftSettings,
@@ -27,25 +28,33 @@ type Props = NativeStackScreenProps<RootParamList, 'RunnerPicker'>;
 
 export function RunnerPickerScreen({ navigation, route }: Props) {
   const threadId = route.params?.threadId ?? null;
-  const { runners } = useAppData();
+  const { runners, sandboxEnabled, reloadRunners } = useAppData();
   const draft = useDraftSettings();
   const override = useThreadOverride(threadId);
   const thread = override ?? (threadId === null ? null : (cachedThread(threadId)?.thread ?? null));
   const current = threadId === null ? draft.binding : threadBinding(thread);
-  const [runnerId, setRunnerId] = useState<string | null>(current.runnerId);
+  const [selection, setSelection] = useState<string | null>(current.runnerId);
   const [cwd, setCwd] = useState(current.cwd ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const selected = runners.find((runner) => runner.id === runnerId) ?? null;
+  const entries = runnerPickerEntries({ runners, boundRunnerId: current.runnerId, selection, sandboxEnabled });
+  const sandboxChosen = entries.some((entry) => entry.selected && entry.sandbox);
+  const chosenRunner = entries.find((entry) => entry.selected && !entry.sandbox);
+  const selected = chosenRunner !== undefined ? chosenRunner.runner : null;
 
   async function save(): Promise<void> {
-    const problem = runnerId === null ? null : cwdProblem(cwd);
-    if (problem !== null) {
-      setError(problem);
-      return;
+    let binding: RunnerBinding;
+    if (sandboxChosen) {
+      binding = { runnerId: SANDBOX_PICKER_ID, cwd: null };
+    } else {
+      const problem = selection === null ? null : cwdProblem(cwd);
+      if (problem !== null) {
+        setError(problem);
+        return;
+      }
+      const value = cwd.trim();
+      binding = { runnerId: selection, cwd: selection === null || value.length === 0 ? null : value };
     }
-    const value = cwd.trim();
-    const binding = { runnerId, cwd: runnerId === null || value.length === 0 ? null : value };
     setBusy(true);
     setError(null);
     try {
@@ -53,6 +62,9 @@ export function RunnerPickerScreen({ navigation, route }: Props) {
         updateDraft({ binding });
       } else {
         publishThread(await setThreadRunner(api, threadId, binding));
+        if (binding.runnerId === SANDBOX_PICKER_ID) {
+          void reloadRunners().catch(() => undefined);
+        }
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       navigation.goBack();
@@ -75,49 +87,71 @@ export function RunnerPickerScreen({ navigation, route }: Props) {
         <AppText textRole="footnote" tone="foregroundMuted" style={styles.intro}>
           Tools in this chat run on the device you pick. Without one, Hector only chats.
         </AppText>
-        <ListSection footer={runners.length === 0 ? 'No runners yet. Pair one from Hector on the web.' : undefined}>
+        <ListSection
+          footer={
+            runners.length === 0 && !sandboxEnabled ? 'No runners yet. Pair one from Hector on the web.' : undefined
+          }
+        >
           <ListRow
             label="No runner"
             description="Chat only, no shell or files"
             icon="bubble.left"
-            selected={runnerId === null}
-            onPress={() => setRunnerId(null)}
+            selected={selection === null}
+            onPress={() => setSelection(null)}
           />
-          {sortRunners(runners).map((runner) => (
+          {entries.map((entry) => (
             <ListRow
-              key={runner.id}
-              label={runner.name}
-              description={`${runner.platform} · ${runner.kind} · ${runner.online ? 'online' : 'offline'}`}
-              icon={runner.online ? 'desktopcomputer' : 'desktopcomputer.trianglebadge.exclamationmark'}
-              selected={runnerId === runner.id}
-              onPress={() => setRunnerId(runner.id)}
+              key={entry.value}
+              label={entry.label}
+              description={
+                entry.sandbox
+                  ? entry.online === null
+                    ? SANDBOX_SUBTITLE
+                    : `${SANDBOX_SUBTITLE} · ${entry.online ? 'online' : 'offline'}`
+                  : `${entry.runner.platform} · ${entry.runner.kind} · ${entry.online ? 'online' : 'offline'}`
+              }
+              icon={
+                entry.sandbox
+                  ? 'cloud'
+                  : entry.online
+                    ? 'desktopcomputer'
+                    : 'desktopcomputer.trianglebadge.exclamationmark'
+              }
+              selected={entry.selected}
+              onPress={() => setSelection(entry.value)}
             />
           ))}
         </ListSection>
-        <View style={styles.field}>
-          <AppText textRole="footnote" weight="medium">
-            Working directory
-          </AppText>
-          <AppTextInput
-            mono
-            placeholder={selected?.allowedDirs[0] ?? '/home/you/project'}
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={runnerId !== null}
-            value={runnerId === null ? '' : cwd}
-            onChangeText={(text) => {
-              setCwd(text);
-              setError(null);
-            }}
-            onSubmitEditing={() => void save()}
-            accessibilityLabel="Working directory"
-          />
+        {sandboxChosen ? (
           <AppText textRole="footnote" tone="foregroundMuted">
-            {selected === null
-              ? 'Pick a runner to set where commands run.'
-              : `Relative paths resolve here. Allowed: ${selected.allowedDirs.join(', ') || 'none reported'}`}
+            The sandbox runs its tools in its own workspace, no folder to pick.
           </AppText>
-        </View>
+        ) : (
+          <View style={styles.field}>
+            <AppText textRole="footnote" weight="medium">
+              Working directory
+            </AppText>
+            <AppTextInput
+              mono
+              placeholder={selected?.allowedDirs[0] ?? '/home/you/project'}
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={selection !== null}
+              value={selection === null ? '' : cwd}
+              onChangeText={(text) => {
+                setCwd(text);
+                setError(null);
+              }}
+              onSubmitEditing={() => void save()}
+              accessibilityLabel="Working directory"
+            />
+            <AppText textRole="footnote" tone="foregroundMuted">
+              {selected === null
+                ? 'Pick a runner to set where commands run.'
+                : `Relative paths resolve here. Allowed: ${selected.allowedDirs.join(', ') || 'none reported'}`}
+            </AppText>
+          </View>
+        )}
         {error !== null ? <Notice message={error} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>

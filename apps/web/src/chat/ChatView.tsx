@@ -18,6 +18,7 @@ import {
   type LiveTools,
   upsertApproval,
 } from '@hector/client/live-tools';
+import { SANDBOX_PICKER_ID } from '@hector/client/runner-format';
 import { setThreadRunner } from '@hector/client/runners-api';
 import { appendStreamEvent } from '@hector/client/tool-parts';
 import type { Approval, ApprovalStatus, AttachmentInfo, Message, MessagePart, Thread } from '@hector/protocol';
@@ -114,6 +115,7 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
   const user = useSession((state) => state.user);
   const models = useChatData((state) => state.models);
   const runners = useChatData((state) => state.runners);
+  const sandboxEnabled = useChatData((state) => state.sandboxEnabled);
   const storeThread = useChatData((state) => state.threads.find((item) => item.id === routeId) ?? null);
   const initial = routeId === null ? undefined : cachedThread(routeId);
   const [threadId, setThreadId] = useState<string | null>(routeId);
@@ -230,6 +232,9 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
         let created = await createThread(api, draftModel === null ? {} : { model: draftModel });
         if (draftBinding.runnerId !== null) {
           created = await setThreadRunner(api, created.id, draftBinding);
+          if (draftBinding.runnerId === SANDBOX_PICKER_ID) {
+            useChatData.getState().reloadRunners().catch(ignore);
+          }
         }
         id = created.id;
         activeThread.current = created.id;
@@ -380,6 +385,9 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
     const updated = await setThreadRunner(api, threadId, next);
     setThread(updated);
     useChatData.getState().upsertThread(updated);
+    if (next.runnerId === SANDBOX_PICKER_ID) {
+      useChatData.getState().reloadRunners().catch(ignore);
+    }
   }
 
   async function pickModel(model: string | null): Promise<void> {
@@ -431,7 +439,9 @@ export function ChatView({ threadId: routeId }: { threadId: string | null }) {
       modelControl={
         <ModelPicker models={models} selected={selectedModel} onSelect={(model) => void pickModel(model)} />
       }
-      contextStrip={<RunnerPicker runners={runners} binding={binding} onSave={saveBinding} />}
+      contextStrip={
+        <RunnerPicker runners={runners} binding={binding} sandboxEnabled={sandboxEnabled} onSave={saveBinding} />
+      }
     />
   );
 

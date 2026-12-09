@@ -189,7 +189,8 @@ export const Runner = z.object({
   online: z.boolean(),
 });
 export type Runner = z.infer<typeof Runner>;
-export const RunnerList = list(Runner);
+export const RunnerList = list(Runner).extend({ sandboxEnabled: z.boolean() });
+export type RunnerList = z.infer<typeof RunnerList>;
 export const RunnerResponse = z.object({ runner: Runner });
 export const RunnerUpdateRequest = z.strictObject({
   name: NameString.optional(),

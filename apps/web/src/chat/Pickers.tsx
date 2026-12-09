@@ -1,10 +1,16 @@
 import { cwdProblem, filterModels, groupModelsByProvider, providerMonogram } from '@hector/client/chat-view';
 import { errorText, modelLabel } from '@hector/client/format';
-import { sortRunners } from '@hector/client/runner-format';
+import {
+  runnerBindingLabel,
+  runnerPickerEntries,
+  SANDBOX_PICKER_ID,
+  SANDBOX_SUBTITLE,
+} from '@hector/client/runner-format';
 import type { Model, Runner } from '@hector/protocol';
 import {
   CheckIcon,
   ChevronDownIcon,
+  CloudIcon,
   FolderIcon,
   LayersIcon,
   MonitorIcon,
@@ -246,48 +252,61 @@ function RunnerDot({ online }: { online: boolean }) {
 export function RunnerPicker({
   runners,
   binding,
+  sandboxEnabled,
   onSave,
 }: {
   runners: Runner[];
   binding: RunnerBinding;
+  sandboxEnabled: boolean;
   onSave: (binding: RunnerBinding) => Promise<void>;
 }) {
   const open = useComposerPickers((state) => state.open === 'runner');
   const setOpen = useComposerPickers((state) => state.setOpen);
-  const [runnerId, setRunnerId] = useState<string | null>(binding.runnerId);
+  const [selection, setSelection] = useState<string | null>(binding.runnerId);
   const [cwd, setCwd] = useState(binding.cwd ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const bound = runners.find((runner) => runner.id === binding.runnerId) ?? null;
-  const selected = runners.find((runner) => runner.id === runnerId) ?? null;
-  const label = binding.runnerId === null ? 'No runner' : (bound?.name ?? 'Unknown runner');
+  const entries = runnerPickerEntries({ runners, boundRunnerId: binding.runnerId, selection, sandboxEnabled });
+  const sandboxChosen = entries.some((entry) => entry.selected && entry.sandbox);
+  const selectedRunner = entries.find((entry) => entry.selected && !entry.sandbox);
+  const selected = selectedRunner !== undefined ? selectedRunner.runner : null;
+  const label = runnerBindingLabel(runners, binding.runnerId);
 
   useEffect(() => {
     if (open) {
-      setRunnerId(binding.runnerId);
+      setSelection(binding.runnerId);
       setCwd(binding.cwd ?? '');
       setError(null);
     }
   }, [open, binding.runnerId, binding.cwd]);
 
-  async function save(): Promise<void> {
-    const problem = runnerId === null ? null : cwdProblem(cwd);
-    if (problem !== null) {
-      setError(problem);
-      return;
-    }
-    const value = cwd.trim();
+  async function persist(next: RunnerBinding): Promise<void> {
     setBusy(true);
     setError(null);
     try {
-      await onSave({ runnerId, cwd: runnerId === null || value.length === 0 ? null : value });
+      await onSave(next);
       setOpen(null);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
       setBusy(false);
     }
+  }
+
+  function save(): void {
+    if (sandboxChosen) {
+      void persist({ runnerId: SANDBOX_PICKER_ID, cwd: null });
+      return;
+    }
+    const problem = selection === null ? null : cwdProblem(cwd);
+    if (problem !== null) {
+      setError(problem);
+      return;
+    }
+    const value = cwd.trim();
+    void persist({ runnerId: selection, cwd: selection === null || value.length === 0 ? null : value });
   }
 
   return (
@@ -312,7 +331,7 @@ export function RunnerPicker({
           className="flex flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            void save();
+            save();
           }}
         >
           <p className="px-3 pt-3 pb-1 text-muted-foreground text-xs">
@@ -326,49 +345,67 @@ export function RunnerPicker({
             className="max-h-60 overflow-y-auto p-1.5"
           >
             <PickerRow
-              selected={runnerId === null}
+              selected={selection === null}
               title="No runner"
               description="Chat only, no shell or files"
               icon={<MonitorIcon className="size-4" />}
-              onSelect={() => setRunnerId(null)}
+              onSelect={() => setSelection(null)}
             />
-            {sortRunners(runners).map((runner) => (
+            {entries.map((entry) => (
               <PickerRow
-                key={runner.id}
-                selected={runnerId === runner.id}
-                title={runner.name}
-                description={`${runner.online ? 'Online' : 'Offline'} · ${runner.platform} · ${runner.kind}`}
-                icon={<RunnerDot online={runner.online} />}
-                onSelect={() => setRunnerId(runner.id)}
+                key={entry.value}
+                selected={entry.selected}
+                title={entry.label}
+                description={
+                  entry.sandbox
+                    ? SANDBOX_SUBTITLE
+                    : `${entry.online ? 'Online' : 'Offline'} · ${entry.runner.platform} · ${entry.runner.kind}`
+                }
+                icon={
+                  entry.online === null ? (
+                    <CloudIcon className="size-4" />
+                  ) : (
+                    <RunnerDot online={entry.online === true} />
+                  )
+                }
+                onSelect={() => setSelection(entry.value)}
               />
             ))}
-            {runners.length === 0 ? (
+            {runners.length === 0 && !sandboxEnabled ? (
               <p className="px-2 py-2 text-muted-foreground text-xs">No runners yet. Pair one in Settings, Runners.</p>
             ) : null}
           </div>
           <div className="flex flex-col gap-1.5 border-border/70 border-t px-3 py-3">
-            <label htmlFor="runner-cwd" className="font-medium text-muted-foreground text-xs">
-              Working directory
-            </label>
-            <Input
-              id="runner-cwd"
-              size="sm"
-              className="font-mono"
-              placeholder={selected?.allowedDirs[0] ?? '/home/you/project'}
-              disabled={runnerId === null}
-              value={runnerId === null ? '' : cwd}
-              aria-invalid={error !== null || undefined}
-              onChange={(event) => {
-                setCwd(event.currentTarget.value);
-                setError(null);
-              }}
-            />
-            <p className={cn('text-xs', error === null ? 'text-muted-foreground' : 'text-destructive')}>
-              {error ??
-                (selected === null
-                  ? 'Pick a runner to set where commands run.'
-                  : `Allowed: ${selected.allowedDirs.join(', ') || 'none reported'}`)}
-            </p>
+            {sandboxChosen ? (
+              <p className={cn('text-xs', error === null ? 'text-muted-foreground' : 'text-destructive')}>
+                {error ?? 'The sandbox runs its tools in its own workspace, no folder to pick.'}
+              </p>
+            ) : (
+              <>
+                <label htmlFor="runner-cwd" className="font-medium text-muted-foreground text-xs">
+                  Working directory
+                </label>
+                <Input
+                  id="runner-cwd"
+                  size="sm"
+                  className="font-mono"
+                  placeholder={selected?.allowedDirs[0] ?? '/home/you/project'}
+                  disabled={selection === null}
+                  value={selection === null ? '' : cwd}
+                  aria-invalid={error !== null || undefined}
+                  onChange={(event) => {
+                    setCwd(event.currentTarget.value);
+                    setError(null);
+                  }}
+                />
+                <p className={cn('text-xs', error === null ? 'text-muted-foreground' : 'text-destructive')}>
+                  {error ??
+                    (selected === null
+                      ? 'Pick a runner to set where commands run.'
+                      : `Allowed: ${selected.allowedDirs.join(', ') || 'none reported'}`)}
+                </p>
+              </>
+            )}
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" size="sm" variant="ghost-muted" onClick={() => setOpen(null)}>
                 Cancel

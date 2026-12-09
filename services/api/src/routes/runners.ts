@@ -162,7 +162,12 @@ export function runnersRoutes(deps: Deps): Hono<AppEnv> {
       tx.select(columns).from(runners).where(isNull(runners.revokedAt)),
     );
     const online = await onlineRunners(deps);
-    return c.json(RunnerList.parse({ items: rows.map((row) => mapRunner(row, online)) }));
+    return c.json(
+      RunnerList.parse({
+        items: rows.map((row) => mapRunner(row, online)),
+        sandboxEnabled: deps.sandbox !== undefined,
+      }),
+    );
   });
   routes.patch('/api/v1/runners/:id', async (c) => {
     const auth = c.var.auth;

@@ -21,6 +21,7 @@ type ChatDataState = {
   threadsLoaded: boolean;
   models: Model[];
   runners: Runner[];
+  sandboxEnabled: boolean;
   pendingThreadIds: ReadonlySet<string>;
   streamingThreadId: string | null;
   reloadThreads: () => Promise<void>;
@@ -37,6 +38,7 @@ export const useChatData = create<ChatDataState>((set) => ({
   threadsLoaded: false,
   models: [],
   runners: [],
+  sandboxEnabled: false,
   pendingThreadIds: new Set(),
   streamingThreadId: null,
   reloadThreads: async () => {
@@ -47,7 +49,10 @@ export const useChatData = create<ChatDataState>((set) => ({
     }
   },
   reloadModels: async () => set({ models: (await fetchModels(api)).models }),
-  reloadRunners: async () => set({ runners: await listRunners(api) }),
+  reloadRunners: async () => {
+    const roster = await listRunners(api);
+    set({ runners: roster.items, sandboxEnabled: roster.sandboxEnabled });
+  },
   reloadPending: async () =>
     set({ pendingThreadIds: new Set((await listApprovals(api, 'pending')).map((approval) => approval.threadId)) }),
   setStreamingThread: (id) => set({ streamingThreadId: id }),

@@ -48,7 +48,10 @@ function usePursuitDetail(id: string) {
 
   useEffect(() => {
     void load();
-    listRunners(api).then(setRunners, () => undefined);
+    listRunners(api).then(
+      (roster) => setRunners(roster.items),
+      () => undefined,
+    );
     fetchModels(api).then(
       (data) => setModels(data.models),
       () => undefined,

@@ -215,7 +215,7 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
     try {
       const before = await listRunners(api);
       await approvePairing(api, formatUserCode(code), name);
-      const added = newRunners(before, await listRunners(api));
+      const added = newRunners(before.items, (await listRunners(api)).items);
       setPaired(added[0] ?? 'unknown');
       onPaired();
     } catch (cause) {
@@ -545,7 +545,7 @@ export function RunnersSettings() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [pairing, setPairing] = useState(false);
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
-  const all = sortRunners(runners.data ?? []);
+  const all = sortRunners(runners.data?.items ?? []);
   const mine = all.filter((runner) => runner.ownerId === user?.id);
   const shared = all.filter((runner) => runner.ownerId !== user?.id);
   const open = all.find((runner) => runner.id === openId) ?? null;

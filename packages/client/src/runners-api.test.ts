@@ -71,14 +71,14 @@ function fakeClient(status: number, payload?: unknown): { client: Api; calls: Re
   return { client, calls };
 }
 
-test('listRunners returns the parsed items', async () => {
-  const { client, calls } = fakeClient(200, { items: [runnerRow] });
-  expect(await listRunners(client)).toEqual([runnerRow]);
+test('listRunners returns the parsed roster', async () => {
+  const { client, calls } = fakeClient(200, { items: [runnerRow], sandboxEnabled: true });
+  expect(await listRunners(client)).toEqual({ items: [runnerRow], sandboxEnabled: true });
   expect(calls).toEqual([{ url: 'http://api.test/api/v1/runners', method: 'GET', body: null }]);
 });
 
 test('listRunners rejects a response that breaks the contract', async () => {
-  const { client } = fakeClient(200, { items: [{ ...runnerRow, kind: 'cloud' }] });
+  const { client } = fakeClient(200, { items: [{ ...runnerRow, kind: 'cloud' }], sandboxEnabled: true });
   await expect(listRunners(client)).rejects.toBeInstanceOf(ApiError);
 });
 

@@ -13109,10 +13109,14 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "sandboxEnabled": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "items"
+                    "items",
+                    "sandboxEnabled"
                   ],
                   "additionalProperties": false
                 }

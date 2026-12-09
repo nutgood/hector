@@ -46,7 +46,10 @@ function usePursuitsData() {
   }, []);
 
   useEffect(() => {
-    listRunners(api).then(setRunners, () => undefined);
+    listRunners(api).then(
+      (roster) => setRunners(roster.items),
+      () => undefined,
+    );
     fetchUserSettings(api).then(
       (settings) => setFlags({ enabled: settings.pursuits.enabled, paused: settings.pursuitsPaused }),
       () => undefined,

@@ -10,8 +10,8 @@ import type { Api } from './api';
 
 const USER_CODE_LENGTH = 8;
 
-export function listRunners(client: Api): Promise<Runner[]> {
-  return client.request('/runners', 'GET', RunnerList).then((data) => data.items);
+export function listRunners(client: Api): Promise<RunnerList> {
+  return client.request('/runners', 'GET', RunnerList);
 }
 
 export function updateRunner(client: Api, id: string, update: RunnerUpdateRequest): Promise<Runner> {

@@ -22,7 +22,7 @@ function LiveViewPage() {
   const runners = useResource(() => listRunners(api), []);
   const live = useBrowserLive(id);
   const [busy, setBusy] = useState(false);
-  const runnerName = runners.data?.find((runner) => runner.id === id)?.name ?? 'Runner';
+  const runnerName = runners.data?.items.find((runner) => runner.id === id)?.name ?? 'Runner';
   const takeover: LiveTakeover | null =
     search.takeover === undefined
       ? null
