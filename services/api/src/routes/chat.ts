@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { requireSession } from '../auth/require-session';
 import { resolveChain } from '../chat/chain';
-import { loadTurnTools, markTurnCrashed, NEW_THREAD_TITLE, runTurn } from '../chat/engine';
+import { loadTurnTools, lockThread, markTurnCrashed, NEW_THREAD_TITLE, runTurn } from '../chat/engine';
 import { loadProviderConfigs } from '../chat/providers';
 import { limitReplayedScreenshots } from '../chat/replay';
 import { beginTurn, cancelTurn } from '../chat/turns';
@@ -225,6 +225,7 @@ async function insertTurnMessages(
   body: SendMessageRequest,
 ): Promise<TurnStart> {
   return withUser(deps.db.app, dbCtx(auth), async (tx) => {
+    await lockThread(tx, threadId);
     await tx.insert(messages).values({
       threadId,
       userId: auth.userId,

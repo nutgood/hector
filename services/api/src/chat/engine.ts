@@ -10,7 +10,7 @@ import {
   type ToolLoopResult,
   type ToolLoopStopReason,
 } from '@hector/agent-core';
-import { eq, messages, threads, withUser } from '@hector/db';
+import { eq, messages, type Tx, threads, withUser } from '@hector/db';
 import { type MessagePart, type StreamEvent, ToolThumbnail } from '@hector/protocol';
 import type { Deps } from '../deps';
 import type { UserContext } from '../http/env';
@@ -110,6 +110,7 @@ async function writeTerminalTurn(
   outcome: TurnOutcome,
 ): Promise<void> {
   await withUser(deps.db.app, auth, async (tx) => {
+    const threadRows = await lockThread(tx, args.threadId);
     await tx
       .update(messages)
       .set({
@@ -124,11 +125,6 @@ async function writeTerminalTurn(
             : { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
       })
       .where(eq(messages.id, args.assistantId));
-    const threadRows = await tx
-      .select({ title: threads.title })
-      .from(threads)
-      .where(eq(threads.id, args.threadId))
-      .limit(1);
     const thread = threadRows[0];
     const patch: { updatedAt: Date; title?: string } = { updatedAt: deps.clock.now() };
     if (args.setTitle !== null && thread !== undefined && thread.title === NEW_THREAD_TITLE) {
@@ -136,6 +132,11 @@ async function writeTerminalTurn(
     }
     await tx.update(threads).set(patch).where(eq(threads.id, args.threadId));
   });
+}
+
+// Turn writes lock the thread before its messages, the same order a thread DELETE cascades in, so the two can't deadlock.
+export function lockThread(tx: Tx, threadId: string) {
+  return tx.select({ title: threads.title }).from(threads).where(eq(threads.id, threadId)).for('no key update');
 }
 
 export async function finalizeTurn(
