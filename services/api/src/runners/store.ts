@@ -1,4 +1,4 @@
-import { and, type Db, eq, gt, inArray, isNull, providers, runnerPairings, runners } from '@hector/db';
+import { and, type Db, eq, gt, inArray, isNotNull, isNull, providers, runnerPairings, runners, sql } from '@hector/db';
 import type { RunnerMcpServer } from '@hector/protocol';
 import { generateRunnerUserCode, generateToken, hashToken, normalizeRunnerUserCode } from '../auth/tokens';
 
@@ -242,6 +242,69 @@ export async function setWorkspaceClaim(db: Db, runnerId: string, claim: string)
     .update(runners)
     .set({ workspaceClaim: claim })
     .where(and(eq(runners.id, runnerId), eq(runners.kind, 'sandbox'), isNull(runners.revokedAt)))
+    .returning({ id: runners.id });
+  return rows.length > 0;
+}
+
+export async function createPoolRunner(
+  db: Db,
+  input: { token: string; now: Date; workspaceClaim: string | null },
+): Promise<string> {
+  const rows = await db
+    .insert(runners)
+    .values({
+      ownerId: null,
+      threadId: null,
+      name: 'sandbox',
+      kind: 'sandbox',
+      platform: 'linux',
+      capabilities: SANDBOX_CAPABILITIES,
+      allowedDirs: [SANDBOX_WORKSPACE],
+      tokenHash: hashToken(input.token),
+      createdAt: input.now,
+      pooledAt: input.now,
+      workspaceClaim: input.workspaceClaim,
+    })
+    .returning({ id: runners.id });
+  const row = rows[0];
+  if (row === undefined) throw new Error('pool runner insert returned no row');
+  return row.id;
+}
+
+export interface ClaimedPoolRunner {
+  id: string;
+  workspaceClaim: string | null;
+}
+
+export async function claimPoolRunner(
+  db: Db,
+  input: { ownerId: string; threadId: string; onlineIds: readonly string[] },
+): Promise<ClaimedPoolRunner | null> {
+  if (input.onlineIds.length === 0) return null;
+  const onlineCsv = input.onlineIds.join(',');
+  const rows = await db.execute<{ id: string; workspace_claim: string | null }>(sql`
+    update runners
+    set owner_id = ${input.ownerId}, thread_id = ${input.threadId}, pooled_at = null
+    where id = (
+      select id from runners
+      where pooled_at is not null and owner_id is null and kind = 'sandbox'
+        and revoked_at is null
+        and id = any(string_to_array(${onlineCsv}, ',')::uuid[])
+      order by pooled_at
+      limit 1
+      for update skip locked
+    )
+    returning id, workspace_claim
+  `);
+  const row = rows[0];
+  if (row === undefined) return null;
+  return { id: row.id, workspaceClaim: row.workspace_claim };
+}
+
+export async function deleteUnclaimedPoolRunner(db: Db, runnerId: string): Promise<boolean> {
+  const rows = await db
+    .delete(runners)
+    .where(and(eq(runners.id, runnerId), isNull(runners.ownerId), isNotNull(runners.pooledAt)))
     .returning({ id: runners.id });
   return rows.length > 0;
 }

@@ -27,6 +27,7 @@ import { refreshAutoModels } from './providers/refresh';
 import { startBroker } from './runners/broker';
 import { createBrokerClient } from './runners/broker-client';
 import { createIntegrationPods } from './runners/integration-pods';
+import { type PodPool, startPoolPodLoop } from './runners/pod-pool';
 import { createSandboxReaper, REAP_INTERVAL_MS } from './runners/reaper';
 import { createSandboxManager } from './runners/sandbox';
 import { startPoolVolumeLoop, type VolumePool } from './runners/volume-pool';
@@ -67,6 +68,7 @@ async function serve(config: Config): Promise<void> {
   const wsHub = createWsFanout({ hub, notifications, logger });
   await wsHub.start();
   let volumePool: VolumePool | undefined;
+  let podPool: PodPool | undefined;
   const deps: Deps = {
     config,
     logger,
@@ -104,6 +106,17 @@ async function serve(config: Config): Promise<void> {
         target: config.sandbox.poolVolumes,
       });
     }
+    if (config.sandbox.poolPods > 0) {
+      podPool = startPoolPodLoop({
+        ...cluster,
+        image: config.sandbox.image,
+        storageClass: config.sandbox.storageClass,
+        serverUrl: config.brokerUrl,
+        browserTestOrigins,
+        broker,
+        target: config.sandbox.poolPods,
+      });
+    }
     deps.sandbox = createSandboxManager({
       ...cluster,
       image: config.sandbox.image,
@@ -111,7 +124,9 @@ async function serve(config: Config): Promise<void> {
       serverUrl: config.brokerUrl,
       browserTestOrigins,
       poolVolumes: config.sandbox.poolVolumes > 0,
+      poolPods: config.sandbox.poolPods > 0,
       onVolumeClaimed: () => volumePool?.notify(),
+      onPoolClaimed: () => podPool?.notify(),
     });
     if (config.egressUrl !== undefined) {
       deps.integrationPods = createIntegrationPods({
@@ -158,6 +173,7 @@ async function serve(config: Config): Promise<void> {
     clearInterval(embeddingTimer);
     clearInterval(refreshTimer);
     volumePool?.stop();
+    podPool?.stop();
     providersConfig.stop();
     scheduler.stop();
     void (async () => {

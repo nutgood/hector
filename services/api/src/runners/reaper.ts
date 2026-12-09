@@ -3,7 +3,15 @@ import type { Db } from '@hector/db';
 import type { K8sClient, K8sObject } from '../k8s/client';
 import { revokeEgressTokens } from '../vault/egress-tokens';
 import { INTEGRATION_ID_LABEL, INTEGRATION_ROLE, INTEGRATION_USER_LABEL, ROLE_LABEL } from './integration-pods';
-import { isPodLive, POOL_SELECTOR, RUNNER_ID_LABEL, SANDBOX_SELECTOR, sandboxName } from './sandbox';
+import {
+  isPodLive,
+  POOL_LABEL,
+  POOL_POD,
+  POOL_SELECTOR,
+  RUNNER_ID_LABEL,
+  SANDBOX_SELECTOR,
+  sandboxName,
+} from './sandbox';
 import { activeSandboxRunners } from './store';
 
 export const SANDBOX_IDLE_MS = 30 * 60 * 1000;
@@ -39,6 +47,10 @@ function isIntegration(object: K8sObject | undefined): boolean {
   return object?.metadata.labels?.[ROLE_LABEL] === INTEGRATION_ROLE;
 }
 
+function isPoolPod(object: K8sObject): boolean {
+  return object.metadata.labels?.[POOL_LABEL] === POOL_POD;
+}
+
 export function createSandboxReaper(opts: ReaperOptions): SandboxReaper {
   const { db, k8s, clock, logger, namespace } = opts;
   const idleMs = opts.idleMs ?? SANDBOX_IDLE_MS;
@@ -64,11 +76,13 @@ export function createSandboxReaper(opts: ReaperOptions): SandboxReaper {
       lastActivity.set(runnerId, clock.now().getTime());
     },
     async sweep() {
-      const [pods, claims, formatters] = await Promise.all([
+      const [allPods, allClaims, formatters] = await Promise.all([
         k8s.list('pods', namespace, SANDBOX_SELECTOR),
         k8s.list('persistentvolumeclaims', namespace, SANDBOX_SELECTOR),
         k8s.list('pods', namespace, POOL_SELECTOR),
       ]);
+      const pods = allPods.filter((pod) => !isPoolPod(pod));
+      const claims = allClaims.filter((claim) => !isPoolPod(claim));
       const podsByRunner = new Map<string, K8sObject>();
       for (const pod of pods) {
         const runnerId = runnerIdOf(pod);

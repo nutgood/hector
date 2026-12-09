@@ -40,8 +40,13 @@ export async function findUsableRunner(deps: Deps, auth: UserContext, runnerId: 
       .limit(1),
   );
   const row = rows[0];
-  if (row === undefined) return null;
-  return { ...row, kind: RunnerKind.parse(row.kind), mcpTools: ReportedMcpTools.parse(row.mcpTools) };
+  if (row === undefined || row.ownerId === null) return null;
+  return {
+    ...row,
+    ownerId: row.ownerId,
+    kind: RunnerKind.parse(row.kind),
+    mcpTools: ReportedMcpTools.parse(row.mcpTools),
+  };
 }
 
 function isUnavailable(error: unknown): boolean {
